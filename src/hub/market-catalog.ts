@@ -125,6 +125,11 @@ export function supportCatalog(data: ChessData) {
       };
     })
     .sort((a, b) => a.tier - b.tier || a.name.localeCompare(b.name, 'zh'));
-  return { version, roster, limit: db.config.economy.borrowCount };
+  // Simulated deployments may include temporary and support-only operators.
+  // A portrait lookup must not expand the selectable personal roster.
+  const portraits = new Map(roster.map((o) => [o.name, o.av]));
+  for (const [av, name] of chess.charNames) if (!portraits.has(name)) portraits.set(name, av);
+  portraits.set('Pith（优等生）', 'char_616_pithst');
+  return { version, roster, limit: db.config.economy.borrowCount, portraits: [...portraits] };
 }
 export type SupportCatalog = ReturnType<typeof supportCatalog>;

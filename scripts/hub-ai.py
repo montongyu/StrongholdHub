@@ -89,9 +89,20 @@ def play(seed, model):
             # Count the invalid choice and stop this run before the simulator can replace it.
             return dict(steps=step, invalid=1, p95=float(np.percentile(timings, 95)))
         trace.update(bytes([action]))
+        current_round = int(info["round"])
+        previous_leaks = int(info["leaks"])
         obs, _, done, truncated, info = env.step(action)
         if truncated:
             raise ValueError("Truncated game")
+        if info["round_ended"]:
+            placed = [
+                dict(name=p.unit.name, elite=bool(p.unit.elite), tier=int(p.unit.tier),
+                     cell=int(p.row * 7 + p.col), facing=p.facing)
+                for p in env.last_placement.placed
+            ]
+            emit(seed=seed, policy="rule" if model is None else "ai",
+                 wave=current_round, hp=int(info["hp"]),
+                 lost=int(info["leaks"]) - previous_leaks, placed=placed)
         if done:
             return dict(steps=step, invalid=0, p95=float(np.percentile(timings, 95)),
                         cleared=bool(info["cleared"]), leaks=int(info["leaks"]),

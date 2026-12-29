@@ -3,6 +3,15 @@ const path = require('node:path');
 const { benchmark, consume } = require('../dist/hub/benchmark');
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 const root = path.resolve(__dirname, '..');
+const chess = require('../dist/engine/chess').loadChessData(root);
+const { roster, portraits } = require('../dist/hub/market-catalog').supportCatalog(chess);
+assert.equal(roster.length, 142);
+const faces = new Map(portraits);
+for (const name of ['Pith（优等生）', '预备干员-医疗', 'Touch', '烈夏']) {
+  assert.ok(
+    require('node:fs').existsSync(path.join(root, 'assets/operator-avatars', faces.get(name) + '.png')),
+  );
+}
 const missing = benchmark(path.join(root, 'nonexistent', 'fixture'));
 assert.equal(missing('start', 1).status, 'missing');
 const state = { games: [], count: 1 };
@@ -18,9 +27,22 @@ const game = {
   p95: 1.5,
   cleared: false,
   leaks: 1,
-  last: 4,
+  last: 1,
   trace: 'a'.repeat(64),
 };
+const placement = { name: '陨星', tier: 3, cell: 10, elite: true, facing: 'up' };
+const wave = { seed: 90000, policy: 'ai', wave: 1, hp: 20, lost: 1, placed: [placement] };
+for (const bad of [
+  { wave: 0 },
+  { wave: 2 },
+  { lost: -1 },
+  { placed: [placement, placement] },
+  { placed: [{ ...placement, cell: 28 }] },
+  { placed: [{ ...placement, facing: 'south' }] },
+])
+  assert.throws(() => input({ ...wave, ...bad }));
+assert.throws(() => input(game));
+input(wave);
 for (const bad of [
   { policy: 'rule' },
   { seed: 90001 },
@@ -29,10 +51,13 @@ for (const bad of [
   { trace: '' },
   { invalid: 2 },
   { leaks: -1 },
+  { leaks: 5 },
 ]) {
   assert.throws(() => input({ ...game, ...bad }));
 }
 input(game);
+assert.equal(state.games[0].waves.length, 1);
+assert.equal(state.pending, undefined);
 input({ ...game, policy: 'rule', invalid: 1 });
 assert.ok(!('leaks' in state.games[1]));
 assert.throws(() => input(game));

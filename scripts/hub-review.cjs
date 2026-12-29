@@ -301,8 +301,24 @@ module.exports = async (win) => {
     assert.equal(await run('document.querySelectorAll(".ai-pair").length'), 1);
     await click('.ai-pair');
     await shows('P95 · ms');
+    await waitFor(() => run('document.querySelectorAll(".ai-grid img").length>0'), 'simulation portraits');
+    await run('document.querySelector(".ai-scrub input").focus()');
+    await press('Home');
+    await shows('第 1 回合');
+    await press('End');
+    await shows('第 14 回合');
+    await click('.ai-grid button');
+    assert.match(await run('document.querySelector(".ai-caption").innerText'), /行 .*列/);
+    await click('.ai-scrub button:first-child');
+    await shows('第 13 回合');
+    assert.ok(await run('!document.querySelector(".ai-grid [aria-pressed=true]")'));
+    await click('.ai-grid button');
+    await run('document.querySelector(".ai-rounds").scrollIntoView({block:"center"})');
     await shot('hub-ai', 1220, 880, 'light');
     await shot('hub-ai-compact', 360, 740, 'dark');
+    await run('document.querySelector(".ai-rounds").scrollIntoView({block:"center"})');
+    await shot('hub-ai-boards', 360, 740, 'dark');
+    await run('document.querySelector("main").scrollTo(0,0)');
   }
   await shot('hub-ai-page', 1280, 850, 'light');
   await page(1);

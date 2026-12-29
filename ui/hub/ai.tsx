@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'preact/hooks';
 import { Play, Square, Cpu, Split, ChevronDown, Check, RefreshCw } from 'lucide-preact';
 import type { Benchmark } from '../../src/hub/benchmark';
 import { useRail } from './motion';
+import { AiRounds } from './ai-rounds';
 import './ai.css';
 
 type Game = Benchmark['games'][number];
@@ -73,6 +74,7 @@ export function AiPage() {
     };
   }, []);
   const active = view?.status === 'running';
+  const wave = view?.pending?.length ?? 0;
   const games = view?.games ?? [];
   const pairs = Math.floor(games.length / 2);
   const ai = stats(games.filter((g, i) => i < pairs * 2 && g.policy === 'ai'));
@@ -133,14 +135,24 @@ export function AiPage() {
             {active
               ? games.length === total * 2
                 ? '整理中'
-                : (games.length % 2 ? '规则' : '模型') + ' · 种子 ' + (90000 + pairs)
+                : (games.length % 2 ? '规则' : '模型') +
+                  ' · 种子 ' +
+                  (90000 + pairs) +
+                  (wave ? ' · R' + wave : '')
               : status === 'idle'
                 ? '每组各跑一局'
                 : pairs + ' / ' + total + ' 组'}
           </span>
         )}
       </div>
-      {active && <progress class="ai-progress" aria-label="评测进度" value={games.length} max={total * 2} />}
+      {active && (
+        <progress
+          class="ai-progress"
+          aria-label="评测进度"
+          value={games.length + wave / 15}
+          max={total * 2}
+        />
+      )}
       <div class="ai-board" role="table" aria-label="相同种子评测结果">
         <div class="ai-versus" role="row">
           <div role="columnheader">
@@ -189,27 +201,30 @@ export function AiPage() {
                     </span>
                   </button>
                   {focus === i && (
-                    <div class="ai-inspect">
-                      {(['漏怪', '决策次数', 'P95 · ms'] as const).map((key, n) => {
-                        const cell = (g?: Game) =>
-                          !g
-                            ? '—'
-                            : n === 2
-                              ? g.p95.toFixed(2)
-                              : n === 1
-                                ? g.steps
-                                : g.invalid
-                                  ? '—'
-                                  : g.leaks;
-                        return (
-                          <div key={key}>
-                            <b>{cell(selected[0])}</b>
-                            <span>{key}</span>
-                            <b>{cell(selected[1])}</b>
-                          </div>
-                        );
-                      })}
-                    </div>
+                    <>
+                      <div class="ai-inspect">
+                        {(['漏怪', '决策次数', 'P95 · ms'] as const).map((key, n) => {
+                          const cell = (g?: Game) =>
+                            !g
+                              ? '—'
+                              : n === 2
+                                ? g.p95.toFixed(2)
+                                : n === 1
+                                  ? g.steps
+                                  : g.invalid
+                                    ? '—'
+                                    : g.leaks;
+                          return (
+                            <div key={key}>
+                              <b>{cell(selected[0])}</b>
+                              <span>{key}</span>
+                              <b>{cell(selected[1])}</b>
+                            </div>
+                          );
+                        })}
+                      </div>
+                      <AiRounds left={left.waves} right={right?.waves} />
+                    </>
                   )}
                 </div>
               );
