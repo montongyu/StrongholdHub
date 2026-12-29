@@ -20,6 +20,7 @@ export function Finder({
   close,
   back,
   initialQuery = '',
+  initialCursor,
   onQuery,
 }: {
   items: Choice[];
@@ -28,12 +29,13 @@ export function Finder({
   close: () => void;
   back?: () => void;
   initialQuery?: string;
+  initialCursor?: string;
   onQuery?: (s: string) => void;
 }) {
   const uid = useId(),
     list = useRef<HTMLDivElement>(null);
   const [query, search] = useState(initialQuery);
-  const [cursor, move] = useState(selected);
+  const [cursor, move] = useState(initialCursor ?? selected);
   const term = clean(query);
   const rows = term
     ? items
@@ -72,7 +74,7 @@ export function Finder({
           onInput={(e) => {
             search(e.currentTarget.value);
             onQuery?.(e.currentTarget.value);
-            move(e.currentTarget.value.trim() ? undefined : selected);
+            move(e.currentTarget.value.trim() ? undefined : (initialCursor ?? selected));
           }}
           onKeyDown={(e) => {
             if (e.isComposing || e.keyCode === 229) return;

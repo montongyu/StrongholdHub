@@ -43,6 +43,7 @@ import { pages, ToolPage } from './pages';
 import { Tier } from './tier';
 import './tier.css';
 import { Timeline } from './timeline';
+import { Events } from './events';
 import { Bookmarks, loadMarks } from './bookmarks';
 import { Report, type ReportStatus } from './report';
 import { stamp, type Bookmark } from '../../src/hub/bookmarks';
@@ -604,6 +605,7 @@ function App() {
     if (c === 'find') show('find');
     if (realtime) return;
     if (c === 'notes' && rec) show('notes');
+    if (c === 'events' && rec) show('events');
     if (c === 'shelf') openShelf(item ? productKey(item) : undefined);
     if (c === 'import') void open(-1);
     if (c === 'prev' || c === 'next') go(rounds[pos + (c === 'prev' ? -1 : 1)]);
@@ -620,10 +622,11 @@ function App() {
     mq.addEventListener('change', onSize);
     const esc = (e: KeyboardEvent) => {
       if (modal.current?.open || e.isComposing || e.defaultPrevented) return;
-      if (e.ctrlKey && (e.code === 'KeyK' || e.code === 'KeyM' || e.code === 'KeyH') && !e.repeat) {
+      const findKeys: Record<string, string> = { KeyK: 'find', KeyM: 'notes', KeyH: 'shelf', KeyG: 'events' };
+      if (e.ctrlKey && !e.shiftKey && !e.altKey && findKeys[e.code] && !e.repeat) {
         e.preventDefault();
         document.querySelector<HTMLElement>('.pick-pop:popover-open')?.hidePopover();
-        cmd.current(e.code === 'KeyM' ? 'notes' : e.code === 'KeyH' ? 'shelf' : 'find');
+        cmd.current(findKeys[e.code]);
         return;
       }
       if (e.key === 'Escape') {
@@ -705,6 +708,14 @@ function App() {
         icon: <History />,
         hint: <kbd>Ctrl H</kbd>,
         run: () => openShelf(),
+      });
+      entries.push({
+        id: 'events',
+        label: '回放事件',
+        keywords: '时间轴 快照 换位 升本 激活 装备',
+        icon: <History />,
+        hint: <kbd>Ctrl G</kbd>,
+        run: () => show('events'),
       });
       entries.push({
         id: 'report',
@@ -1106,7 +1117,13 @@ function App() {
                   >
                     <ChevronRight />
                   </button>
-                  <Timeline steps={steps} index={index} jump={jump} marks={marks ?? []} />
+                  <Timeline
+                    steps={steps}
+                    index={index}
+                    jump={jump}
+                    marks={marks ?? []}
+                    events={() => command('events')}
+                  />
                   <button
                     class="rate"
                     aria-label={'播放速度 ' + speed + ' 倍'}
@@ -1388,20 +1405,24 @@ function App() {
             ? currentRequest?.manual
               ? 'forecast manual'
               : 'forecast'
-            : panel === 'shelf'
-              ? 'commands shelf-dialog'
-              : panel === 'find'
-                ? 'commands'
-                : panel === 'notes' || panel === 'report'
-                  ? 'notes'
-                  : ''
+            : panel === 'events'
+              ? 'commands shelf-dialog event-dialog'
+              : panel === 'shelf'
+                ? 'commands shelf-dialog'
+                : panel === 'find'
+                  ? 'commands'
+                  : panel === 'notes' || panel === 'report'
+                    ? 'notes'
+                    : ''
         }
         ref={modal}
         data-scroll-pane
         aria-labelledby="heading"
         onCancel={() => show('')}
       >
-        {panel === 'shelf' && rec && !realtime ? (
+        {panel === 'events' && rec && !realtime ? (
+          <Events steps={steps} index={index} jump={returnToBoard} close={() => show('')} />
+        ) : panel === 'shelf' && rec && !realtime ? (
           <Shelf
             market={rec.market}
             cycle={rec.cycle}

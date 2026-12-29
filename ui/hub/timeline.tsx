@@ -1,17 +1,19 @@
 import { useMemo, useState } from 'preact/hooks';
 import type { Moment } from '../../src/hub/state';
-import { Heart, Coins, Users } from 'lucide-preact';
+import { Heart, Coins, Users, History } from 'lucide-preact';
 import { stamp as clock, type Bookmark } from '../../src/hub/bookmarks';
 export function Timeline({
   steps,
   index,
   jump,
   marks,
+  events,
 }: {
   steps: Moment[];
   index: number;
   jump: (at: number) => void;
   marks: Bookmark[];
+  events: () => void;
 }) {
   const [hover, setHover] = useState<number | null>(null);
   const max = Math.max(1, steps.length - 1);
@@ -67,7 +69,16 @@ export function Timeline({
           )}
         </div>
       </div>
-      <time>{clock(steps[index].time)}</time>
+      <button
+        class="event-open"
+        aria-label={'回放事件 · ' + clock(steps[index].time)}
+        aria-keyshortcuts="Control+G"
+        title="回放事件  Ctrl+G"
+        onClick={events}
+      >
+        <History />
+        <time>{clock(steps[index].time)}</time>
+      </button>
     </>
   );
 }

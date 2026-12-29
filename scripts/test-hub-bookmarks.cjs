@@ -1,6 +1,7 @@
 const assert = require('node:assert/strict');
 const { readdirSync } = require('node:fs');
 const { analyze } = require('../dist/hub/replay');
+const { replayEvents } = require('../dist/hub/events');
 const {
   decodeLayouts,
   layoutOrder,
@@ -16,6 +17,18 @@ const path = 'scripts/fixtures/records/';
 const keys = new Set();
 for (const file of readdirSync(path).filter((x) => x.endsWith('.jsonl'))) {
   const rec = analyze('.', path + file);
+  const events = replayEvents(rec.steps);
+  assert.ok(
+    events.every(
+      (e, i) => e.text.length > 0 && (!i || events[i - 1].at <= e.at) && !rec.steps[e.at].state.layoutPending,
+    ),
+  );
+  assert.ok(
+    events.every((e) => {
+      const v = rec.steps[e.at].state;
+      return v.mySeat && (!v.viewingSeat || v.viewingSeat === v.mySeat);
+    }),
+  );
   if (file.includes('v3_1_1-single-full')) {
     const s = rec.steps.find((s) => s.state.round === 8);
     const { frame, state } = s;
@@ -127,6 +140,21 @@ for (const file of readdirSync(path).filter((x) => x.endsWith('.jsonl'))) {
     [-3, null, 1, 1, 0, 1],
   );
   assert.equal(changes(next, v).gold, 3);
+  assert.deepEqual(
+    events.filter((e) => e.text.startsWith('升本')).map((e) => e.at),
+    [27, 87, 132, 281, 552],
+  );
+  for (const kind of ['阵容', '盟约', '商店', '回合']) assert.ok(events.some((e) => e.kind === kind));
+  assert.deepEqual(
+    replayEvents([v, watch, next]).map((e) => e.kind),
+    ['回合'],
+  );
+  assert.deepEqual(
+    replayEvents([v, { state: { ...next.state, layoutPending: true } }, v]).map((e) => e.kind),
+    ['回合'],
+  );
+  assert.ok(replayEvents([v, next]).some((e) => e.text.startsWith('换位')));
+  console.log('PASS replay events, pending seats and upgrade snapshots', events.length);
 }
 assert.equal(stamp(610222), '10:10');
 assert.equal(keys.size, 6);

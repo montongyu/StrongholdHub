@@ -137,6 +137,25 @@ module.exports = async (win) => {
   await press('Escape');
   await waitFor(() => run('!document.querySelector("dialog").open'), 'close settings');
   const initialAt = await run('document.querySelector(".timeline input").value');
+  await click('.event-open');
+  await waitFor(
+    () => run('document.querySelector(".event-dialog .current .finder-name")?.textContent==="第 8 回合"'),
+    'events open near board',
+  );
+  await shot('hub-events', 1250, 810, 'light');
+  await searchFor('升本');
+  await click('.event-tabs button:nth-child(3)');
+  assert.equal(await run('document.querySelector(".finder-field input").value'), '升本');
+  assert.equal(await run('document.querySelectorAll(".event-dialog [role=option]").length'), 5);
+  await shot('hub-events-compact', 360, 740, 'dark');
+  await accept();
+  assert.equal(await run('document.querySelector(".timeline input").value'), '27');
+  await press('G', ['control']);
+  await searchFor('第8回合');
+  await accept();
+  assert.equal(await run('document.querySelector(".timeline input").value'), initialAt);
+  win.setContentSize(1250, 810);
+  await pause(280);
   const notes = async () => {
     await press('M', ['control']);
     await waitFor(() => run('document.activeElement.matches(".mark-edit input")'), 'bookmark editor');
@@ -1085,6 +1104,8 @@ module.exports = async (win) => {
   await waitFor(() => run('document.querySelector(".shell").dataset.source==="live"'), 'live view');
   onlyMain();
   await shot('hub-live', 360, 720, 'dark');
+  await press('G', ['control']);
+  assert.ok(await run('!document.querySelector("dialog").open&&!document.querySelector(".event-open")'));
   await press('M', ['control']);
   assert.ok(
     await run('!document.querySelector("dialog").open && !document.querySelector(".marks-open,.shelf-open")'),
