@@ -55,6 +55,7 @@ import { MarketPage } from './market';
 import { blocked } from '../../src/hub/market';
 import { SupportPage } from './support';
 import { CyclePage } from './cycle';
+import { QuickKeep } from './quick-keep';
 import { AiPage } from './ai';
 import type { Benchmark } from '../../src/hub/benchmark';
 import type { SupportCatalog } from '../../src/hub/market-catalog';
@@ -336,6 +337,8 @@ function App() {
   const selection = focus?.state === v ? focus : undefined;
   const inspecting = !playing && !preview && !panel && glance?.state === v ? glance : undefined;
   const item = v?.shop.find((u) => u.i === selection?.item);
+  const source = realtime ? live : rec;
+  const [cycleTarget, chooseCycle] = useState<{ state: Position; i: number }>();
   const [shelfKey, chooseShelf] = useState<string>();
   const needShelf = !!rec && !realtime && (panel === 'find' || panel === 'shelf');
   const catalog = useMemo(
@@ -381,6 +384,7 @@ function App() {
     main.current?.scrollTo(0, 0);
   }, [page, rec, realtime]);
   const navigate = (i: number, requested?: number) => {
+    if (i !== page) chooseCycle(i === 11 && item && v ? { state: v, i: item.i } : undefined);
     if (i === 9 && (page !== 9 || requested != null)) {
       const target =
         requested ??
@@ -900,6 +904,7 @@ function App() {
           <AiPage />
         ) : !busy && page === 11 ? (
           <CyclePage
+            initial={cycleTarget}
             key={realtime ? 'live' : rec?.revision}
             source={realtime ? { live } : { rec, index, jump }}
             locks={locks}
@@ -1113,6 +1118,20 @@ function App() {
                   </button>
                 ))}
               </div>
+              {item &&
+                source?.market &&
+                source.cycle &&
+                !blocked(v, source.market) &&
+                !v.pendingCommand &&
+                (!realtime || (live?.listening && !live.stale && !live.warning)) && (
+                  <QuickKeep
+                    key={[source.market.version, item.kind, item.chess, item.i].join('/')}
+                    cell={item}
+                    market={source.market}
+                    cycle={source.cycle}
+                    plan={() => navigate(11)}
+                  />
+                )}
               {!v.shop.length && <p>本次快照没有商品。</p>}
             </section>
             <section class="inspector">

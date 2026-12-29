@@ -1,0 +1,84 @@
+.quick-keep {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px;
+  background: var(--surface);
+  border-radius: 16px;
+  flex-wrap: wrap;
+  margin-top: 10px;
+}
+.quick-plan {
+  min-width: 0;
+  flex: 1;
+  justify-content: flex-start;
+}
+.quick-plan b,
+.quick-plan span {
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.quick-plan b {
+  flex-shrink: 0;
+  max-width: 55%;
+}
+.quick-plan svg {
+  color: var(--blue);
+  flex-shrink: 0;
+}
+.quick-save {
+  color: var(--blue);
+  background: var(--pane);
+  border-radius: 11px;
+  padding-inline: 14px;
+  min-height: 38px;
+}
+.quick-save[aria-pressed='true'] {
+  color: var(--pos);
+}
+.quick-error {
+  flex-basis: 100%;
+  color: var(--neg);
+  padding: 6px;
+}
+@media (width<520px) {
+  .quick-plan {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 0;
+    position: relative;
+    padding: 2px 23px 2px 7px;
+  }
+  .quick-plan svg {
+    position: absolute;
+    top: 50%;
+    right: 0;
+    translate: 0 -50%;
+  }
+  .quick-plan b,
+  .quick-plan span {
+    max-width: 100%;
+  }
+  .quick-save {
+    padding-inline: 10px;
+    gap: 4px;
+  }
+  .shop-heading:has(.shop-focus) .shop-focus {
+    order: 3;
+    flex-basis: 100%;
+    padding: 0;
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .quick-keep {
+    animation: quick-keep-in 0.17s var(--ease-sheet);
+  }
+  @keyframes quick-keep-in {
+    from {
+      opacity: 0;
+      transform: translateY(-4px);
+    }
+  }
+}

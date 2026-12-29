@@ -573,6 +573,8 @@ module.exports = async (win) => {
   await click('[aria-label="删除保留方案"]');
   await click('[aria-label="确认删除"]');
   assert.equal((await readBook()).entries[1].name, '灵巧过渡');
+  win.setContentSize(360, 740);
+  await pause(260);
   await run('document.querySelector(".preset-tools").scrollIntoView({block:"center"})');
   await shot('hub-presets', 360, 740, 'light');
   await run(
@@ -606,6 +608,30 @@ module.exports = async (win) => {
     `(()=>{const n=document.querySelector('.timeline input');n.value='${original}';n.dispatchEvent(new Event('input',{bubbles:true}))})()`,
   );
   await shows('风丸');
+  await click('.shop button:last-child');
+  await click('.quick-save');
+  assert.deepEqual((await readBook()).entries[0].keep, ['item:400']);
+  await shot('hub-quick-keep', 1250, 810, 'light');
+  win.setContentSize(360, 740);
+  await pause(230);
+  await run('document.querySelector(".quick-keep").scrollIntoView({block:"center"})');
+  await shot('hub-quick-keep-compact', 360, 740, 'dark');
+  win.setContentSize(1250, 810);
+  await pause(230);
+  await click('.quick-plan');
+  await shows('买入后保留道具');
+  assert.equal(await run('document.querySelector(".cycle-detail h2").textContent'), '驱逐者警棍');
+  await page(1);
+  await click('.shop button:last-child');
+  await run(
+    `localStorage.setItem('${cycleKey}',JSON.stringify({active:0,entries:[{name:'另一方案',keep:['item:400']}]}))`,
+  );
+  await click('.quick-save');
+  await shows('方案已变化');
+  assert.deepEqual((await readBook()).entries[0].keep, ['item:400']);
+  await click('.quick-save');
+  assert.deepEqual((await readBook()).entries[0].keep, []);
+  await run(`localStorage.removeItem('${cycleKey}')`);
   await page(2);
   await shows('卡涅利安');
   assert.deepEqual(

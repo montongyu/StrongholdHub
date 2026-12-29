@@ -15,7 +15,8 @@ import {
   Repeat2,
 } from 'lucide-preact';
 import { keepKey, opportunities, preview } from '../../src/hub/cycle';
-import { readBook, editBook, presetKey, type Action } from '../../src/hub/presets';
+import type { Action } from '../../src/hub/presets';
+import { useBook } from './keep';
 import { Presets } from './presets';
 import { blocked } from '../../src/hub/market';
 import { basket } from '../../src/hub/basket';
@@ -29,6 +30,7 @@ import './cycle.css';
 
 type Source = { live: Live | null } | { rec: Recording | null; index: number; jump: (index: number) => void };
 type Props = {
+  initial?: { state: Position; i: number };
   source: Source;
   back: () => void;
   reserve: number;
@@ -80,17 +82,8 @@ export function CyclePage(props: Props) {
     </section>
   );
 }
-function load(version: string) {
-  try {
-    return readBook(
-      localStorage.getItem(presetKey(version)),
-      localStorage.getItem('hub.cycle.v1.' + version),
-    );
-  } catch {
-    return null;
-  }
-}
 function Desk({
+  initial,
   source,
   v,
   m,
@@ -101,13 +94,19 @@ function Desk({
 }: Props & { v: Position; m: Market; c: CycleCatalog }) {
   const rec = 'rec' in source ? source.rec : null;
   const index = 'rec' in source ? source.index : -1;
-  const [book, update] = useState(() => load(m.version));
+  const { book, apply } = useBook(m.version, () => {
+    filter(false);
+    focus(undefined);
+    setOmit(undefined);
+    pick(0);
+    search('');
+  });
   const keep = book?.entries[book.active].keep;
   const [failed, fail] = useState('');
   const [tab, pick] = useState(0);
   const [query, search] = useState('');
   // A refreshed shop can reuse every slot number. Selection belongs to one snapshot only.
-  const [selection, focus] = useState<{ state: Position; i: number }>();
+  const [selection, focus] = useState<Props['initial']>(initial);
   const policy = useMemo(() => ({ keep: keep ?? [], locks, reserve }), [keep, locks, reserve]);
   const [onlyKeep, filter] = useState(false);
   const [batch, setBatch] = useState(false);
@@ -148,28 +147,17 @@ function Desk({
       [o.name, ...o.traits].some((n) => n.toLowerCase().includes(query.trim().toLowerCase())),
   );
   function change(action: Action) {
-    if (!book) return '无法读取保留方案';
-    let next;
-    try {
-      next = editBook(book, action);
-    } catch (e) {
-      return e instanceof Error ? e.message : '请检查方案名称';
+    const next = apply(action);
+    if (typeof next === 'string') return next;
+    if (!all.some((o) => next.entries[next.active].keep.includes(o.key))) filter(false);
+    if (action.kind !== 'toggle' && action.kind !== 'rename') {
+      search('');
+      focus(undefined);
+      setOmit(undefined);
+      if (!next.entries[next.active].keep.length && tab === 2) pick(0);
     }
-    try {
-      localStorage.setItem(presetKey(m.version), JSON.stringify(next));
-      update(next);
-      if (!all.some((o) => next.entries[next.active].keep.includes(o.key))) filter(false);
-      if (action.kind !== 'toggle' && action.kind !== 'rename') {
-        search('');
-        focus(undefined);
-        setOmit(undefined);
-        if (!next.entries[next.active].keep.length && tab === 2) pick(0);
-      }
-      fail('');
-      return '';
-    } catch {
-      return '无法保存保留名单，本次修改未生效。';
-    }
+    fail('');
+    return '';
   }
   function toggle(key: string) {
     fail(change({ kind: 'toggle', key }));
