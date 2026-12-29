@@ -336,6 +336,23 @@ module.exports = async (win) => {
   await click('.cycle-offers button:last-child');
   await click('.cycle-detail button');
   await shows('买入后保留道具');
+  await click('.basket-switch button');
+  await shows('交易顺序');
+  assert.equal(await run('document.querySelectorAll(".basket li").length'), 2);
+  const basketBalance = () => run('document.querySelector(".basket-total .rolling")?.textContent');
+  assert.equal(await basketBalance(), '7');
+  await shot('hub-basket', 1250, 850, 'light');
+  await click('.cycle-offers button:last-child');
+  assert.equal(await basketBalance(), '9');
+  await click('.basket-switch .text');
+  assert.equal(await basketBalance(), '7');
+  await shot('hub-basket-compact', 360, 720, 'dark');
+  await run('document.querySelector(".basket").scrollIntoView({block:"center"})');
+  await shot('hub-basket-items',360,720,'dark');
+  assert.ok(await run('Array.from(document.querySelectorAll(".basket li .face")).every(el=>el.offsetWidth<=36)'));
+  win.setContentSize(1250, 810);
+  await pause(280);
+  await click('.basket-switch button');
   await click('.cycle .segments button:last-child');
   assert.equal(await run('document.querySelectorAll(".cycle-list button").length'), 2);
   const opportunities = await run('document.querySelector(".cycle-controls select").options.length');
@@ -665,17 +682,25 @@ module.exports = async (win) => {
   await shows('买入后保留道具');
   await click('.cycle-detail button');
   const { opportunities: cycleHits } = require('../dist/hub/cycle');
+  await click('.basket-switch button');
+  await click('.cycle-offers button:nth-child(3)');
+  assert.ok(await run('!!document.querySelector(".cycle-offers .omitted")'));
   const firstCycle = cycleHits(steps, market, cycle, { keep: [], locks: [], reserve: 0 }).find(
     (h) => h.index > steps.findIndex((s) => s.state === eight),
   );
   const frost = steps[firstCycle.index].state;
   current = { ...current, state: frost };
+  await waitFor(async () => (await basketBalance()) === '6', 'new shop clears exclusions');
+  assert.ok(await run('!document.querySelector(".cycle-offers .omitted")'));
+  await click('.basket-switch button');
   await shows('灵巧 +2');
   assert.equal(await run('document.querySelector(".cycle-math span:last-child b").innerText'), '6');
   await shot('hub-cycle-live-compact', 360, 720, 'dark');
   await shot('hub-cycle-live', 1250, 810, 'light');
   const listThumb = () =>
-    run('getComputedStyle(document.querySelector(".cycle-list"), "::-webkit-scrollbar-thumb").backgroundColor');
+    run(
+      'getComputedStyle(document.querySelector(".cycle-list"), "::-webkit-scrollbar-thumb").backgroundColor',
+    );
   assert.equal(await listThumb(), clear);
   await run('document.querySelector(".cycle-list").scrollTop = 72');
   await waitFor(async () => (await listThumb()) !== clear, 'retention list scroll hint');

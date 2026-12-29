@@ -239,6 +239,119 @@
 .cycle-list button svg {
   margin-left: auto;
 }
+.basket-switch,
+.basket-head,
+.basket-total,
+.basket-skip {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+.basket-switch {
+  margin-top: 6px;
+}
+.basket-switch button:first-child {
+  background: var(--surface);
+  border-radius: 12px;
+  padding: 6px 12px;
+  font-weight: 600;
+}
+.basket-switch button[aria-pressed='true'] {
+  background: var(--strong);
+  color: white;
+}
+.cycle-offers button.included {
+  position: relative;
+}
+.cycle-offers button.pending[aria-pressed='true'] {
+  background: var(--surface);
+  color: var(--ink);
+}
+.cycle-offers button.omitted {
+  opacity: 0.58;
+}
+.cycle-offers .basket-order {
+  position: absolute;
+  right: 3px;
+  top: 2px;
+  z-index: 4;
+  background: var(--strong);
+  color: white;
+  width: 1.5rem;
+  height: 1.5rem;
+  border-radius: 50%;
+  font-size: 0.93rem;
+  font-weight: 650;
+}
+.basket {
+  border-top: 1px solid var(--line);
+  padding-top: 14px;
+  container-type: inline-size;
+}
+.basket-head h2 {
+  font-size: 1.12rem;
+}
+.basket-head span {
+  font-size: 0.94rem;
+}
+.basket ol {
+  margin: 10px 0;
+  padding: 0;
+  list-style: none;
+}
+.basket li {
+  display: grid;
+  grid-template-columns: auto 36px minmax(0, 1fr) auto 5em 5em;
+  align-items: center;
+  gap: 11px;
+  padding: 12px 0;
+}
+.basket li + li {
+  border-top: 1px solid var(--line);
+}
+.basket li > b:first-child {
+  color: var(--muted);
+}
+.basket li > b:last-child {
+  text-align: right;
+}
+.basket li > span:last-of-type {
+  text-align: center;
+}
+.basket-total {
+  padding: 13px;
+  border-radius: 13px;
+  background: var(--selection);
+}
+.basket-total strong {
+  font-size: 1.1rem;
+  color: var(--blue);
+}
+.basket details {
+  margin-top: 14px;
+}
+.basket-skip {
+  padding-top: 9px;
+}
+@container (max-width:490px) {
+  .basket li {
+    grid-template-columns: 1em 34px 1fr auto;
+    gap: 4px 9px;
+  }
+  .basket li > b:first-child,
+  .basket .face {
+    grid-row: span 2;
+  }
+  .basket li > strong + span {
+    grid-column: 3;
+    grid-row: 2;
+  }
+  .basket li > span:last-of-type {
+    text-align: right;
+  }
+}
 .cycle [role='alert'] {
   margin-bottom: 15px;
   color: var(--neg);

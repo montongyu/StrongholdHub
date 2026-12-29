@@ -1,6 +1,7 @@
 const assert = require('node:assert/strict');
 const { readdirSync, existsSync } = require('node:fs');
 const { analyze } = require('../dist/hub/replay');
+const { basket } = require('../dist/hub/basket');
 const { opportunities, preview, inspect, readKeep, keepKey } = require('../dist/hub/cycle');
 const path = 'scripts/fixtures/records/';
 const policy = { reserve: 0, keep: [], locks: [] };
@@ -33,6 +34,16 @@ for (const file of readdirSync(path).filter((f) => f.endsWith('.jsonl'))) {
   }
   const keep = [...m.cards.map((o) => keepKey('char', o.id)), ...c.gear.map((o) => keepKey('item', o.id))];
   for (const { state: v } of steps) {
+    const { plan, skipped } = basket(v, m, c, { ...policy, keep });
+    if (plan) {
+      const ids = [...plan.actions, ...skipped].map(({ row }) => row.cell.i);
+      assert.equal(new Set(ids).size, v.shop.length);
+      assert.equal(ids.length, v.shop.length);
+      assert.ok(plan.actions.every(({ row }) => row.kind === 'hold'));
+      assert.equal(plan.balance, v.gold - plan.actions.reduce((n, a) => n + a.row.cell.p, 0));
+      if (plan.actions.length) assert.ok(plan.floor >= 0);
+      assert.ok(plan.bench.length + v.bench.length <= m.benchSize && plan.gear.length + v.gear.length <= 5);
+    }
     const all = preview(v, m, c, { ...policy, keep, locks: v.board.map((u) => u.id) });
     assert.ok(
       all.rows.every(
@@ -88,6 +99,27 @@ for (const file of readdirSync(path).filter((f) => f.endsWith('.jsonl'))) {
   assert.equal(inspect({ ...v, gear }, m, c, itemPolicy, item).kind, 'pass');
   assert.equal(inspect({ ...v, gear: [{ ...gear[0], full: item.n }] }, m, c, itemPolicy, item).kind, 'pass');
   assert.equal(inspect(v, m, c, { ...itemPolicy, reserve: 11 }, item).kind, 'pass');
+  const wind = v.shop[0];
+  const both = { ...itemPolicy, keep: [...itemPolicy.keep, keepKey('char', wind.chess)] };
+  const pair = basket(v, m, c, both).plan;
+  assert.deepEqual([pair.kept, pair.balance, pair.floor], [2, 7, 7]);
+  assert.equal(basket(v, m, c, both, [item.i]).plan.balance, 9);
+  assert.equal(basket(v, m, c, { ...both, reserve: 8 }).plan.balance, 10);
+  const duplicate = { ...v, shop: [item, { ...item, i: 99 }] };
+  assert.equal(basket(duplicate, m, c, both).plan.kept, 1);
+  const copies = { ...v, shop: [wind, { ...wind, i: 1 }, { ...wind, i: 2 }] };
+  assert.equal(basket(copies, m, c, both).plan.kept, 2);
+  const funding = { ...v, gold: 2, shop: [wind, { ...row.cell, i: 1, p: 2 }] };
+  const profit = { ...c, rules: { ...c.rules, [row.cell.chess]: { sell: 3, layers: [] } } };
+  const funded = basket(funding, m, profit, both).plan;
+  assert.deepEqual(
+    funded.actions.map(({ row }) => row.cell.i),
+    [1, 0],
+  );
+  assert.equal(funded.balance, 0);
+  assert.equal(basket(funding, m, profit, { ...both, reserve: 1 }).plan.actions.length, 0);
+  assert.equal(basket({ ...v, viewingSeat: 9 }, m, c, both).plan, null);
+  assert.equal(basket({ ...v, shop: [wind, wind] }, m, c, both).plan, null);
   const op = v.shop[0],
     charPolicy = { ...policy, keep: [keepKey('char', op.chess)] };
   assert.equal(inspect(v, m, c, charPolicy, op).balance, 9);

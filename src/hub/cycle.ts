@@ -9,6 +9,7 @@ export type Choice = {
   cell: Cell;
   key: string;
   kind: 'hold' | 'cycle' | 'pass';
+  shortFunds?: boolean;
   reason: string;
   buy?: number;
   balance?: number;
@@ -45,9 +46,12 @@ export function unavailable(v: Position, m: Market, c: CycleCatalog, reserve: nu
     return '等待装备栏同步';
   return '';
 }
-function gains(v: Position, rule: Rule) {
+export function investorTimes(v: Position) {
   const investor = v.covenants.find((x) => x.id === 'investShip' && x.active);
-  const times = investor ? (investor.stackCount != null && investor.stackCount >= 100 ? 3 : 2) : 1;
+  return investor ? (investor.stackCount != null && investor.stackCount >= 100 ? 3 : 2) : 1;
+}
+function gains(v: Position, rule: Rule) {
+  const times = investorTimes(v);
   const effects: string[] = [];
   let bonus = 0;
   for (const g of rule.layers) {
@@ -75,6 +79,7 @@ export function inspect(v: Position, m: Market, c: CycleCatalog, policy: Policy,
     return pass('货架信息不全');
   const keep = policy.keep.includes(key);
   const buy = v.gold! - cell.p;
+  if (buy < policy.reserve) return { ...pass('超出可用金币'), shortFunds: true };
   const hold = (): Choice => ({
     cell,
     key,
@@ -88,7 +93,6 @@ export function inspect(v: Position, m: Market, c: CycleCatalog, policy: Policy,
     const item = c.gear.find((o) => o.id === cell.chess);
     if (!item || item.name !== cell.n) return pass('未识别的道具');
     if (!keep) return pass('未列入保留名单');
-    if (buy < policy.reserve) return pass('超出可用金币');
     if (v.gear.length >= 5) return pass('装备栏已满');
     if (
       v.gear.some((u) => u.full === item.name) ||

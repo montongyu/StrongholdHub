@@ -16,6 +16,7 @@ import {
 } from 'lucide-preact';
 import { keepKey, opportunities, preview, readKeep } from '../../src/hub/cycle';
 import { blocked } from '../../src/hub/market';
+import { basket } from '../../src/hub/basket';
 import type { Position, Recording } from '../../src/hub/state';
 import type { Live } from '../../src/hub/live';
 import type { Market } from '../../src/hub/market-catalog';
@@ -105,6 +106,13 @@ function Desk({
   const [selection, focus] = useState<{ state: Position; i: number }>();
   const policy = useMemo(() => ({ keep: keep ?? [], locks, reserve }), [keep, locks, reserve]);
   const [onlyKeep, filter] = useState(false);
+  const [batch, setBatch] = useState(false);
+  const [omit, setOmit] = useState<{ state: Position; slots: number[] }>();
+  const excluded = useMemo(() => (omit?.state === v ? omit.slots : []), [omit, v]);
+  const group = useMemo(
+    () => (batch ? basket(v, m, c, policy, excluded) : null),
+    [batch, v, m, c, policy, excluded],
+  );
   const hits = useMemo(
     () => (rec && keep ? opportunities(rec.steps, m, c, policy, onlyKeep) : []),
     [rec, m, c, policy, onlyKeep],
@@ -248,90 +256,186 @@ function Desk({
                 <span role="status">{count ? count + ' 件可选' : '暂无可保留或倒转的商品'}</span>
               )}
             </div>
+            <div class="basket-switch">
+              <button aria-pressed={batch} onClick={() => setBatch(!batch)} disabled={!!reason}>
+                <Repeat2 />
+                整店试算
+              </button>
+              {batch && (
+                <button class="text" disabled={!excluded.length} onClick={() => setOmit(undefined)}>
+                  恢复全部
+                </button>
+              )}
+            </div>
             {reason || !active ? (
               <div class="cycle-empty">{reason || '当前没有可预览的商品'}</div>
             ) : (
               <>
                 <div class="cycle-offers">
-                  {rows.map((r) => (
-                    <button
-                      key={r.cell.i}
-                      aria-pressed={active === r}
-                      title={r.reason}
-                      onClick={() => focus({ state: v, i: r.cell.i })}
-                    >
-                      <Face
-                        op={{ name: r.cell.n, tier: r.cell.tier ?? 0, av: r.cell.av, id: r.cell.chess ?? -1 }}
-                      />
-                      <span>{r.cell.n}</span>
-                      <b>
-                        {r.kind === 'cycle' ? (
-                          <Repeat2 aria-label="可倒转" class="cycle-ready" />
-                        ) : r.kind === 'hold' ? (
-                          <ShieldCheck aria-label="可保留" class="cycle-ready" />
-                        ) : r.cell.lock ? (
-                          <LockKeyhole aria-label="已锁定" />
-                        ) : keep.includes(r.key) ? (
-                          <ShieldCheck aria-label="已列入保留名单" />
-                        ) : null}
-                        {r.cell.p} 金
-                      </b>
-                    </button>
-                  ))}
+                  {rows.map((r) => {
+                    const slot = r.cell.i;
+                    const step = group?.plan?.actions.findIndex((a) => a.row.cell.i === slot) ?? -1;
+                    const omitted = excluded.includes(slot);
+                    return (
+                      <button
+                        key={r.cell.i}
+                        aria-pressed={batch ? !omitted : active === r}
+                        class={batch ? (omitted ? 'omitted' : step >= 0 ? 'included' : 'pending') : ''}
+                        title={batch ? (omitted ? '恢复' : '排除') + r.cell.n : r.reason}
+                        onClick={() =>
+                          batch
+                            ? setOmit({
+                                state: v,
+                                slots: omitted ? excluded.filter((s) => s !== slot) : [...excluded, slot],
+                              })
+                            : focus({ state: v, i: slot })
+                        }
+                      >
+                        {step >= 0 && (
+                          <span class="basket-order" aria-label={'第 ' + (step + 1) + ' 步'}>
+                            {step + 1}
+                          </span>
+                        )}
+                        <Face
+                          op={{
+                            name: r.cell.n,
+                            tier: r.cell.tier ?? 0,
+                            av: r.cell.av,
+                            id: r.cell.chess ?? -1,
+                          }}
+                        />
+                        <span>{r.cell.n}</span>
+                        <b>
+                          {batch ? (
+                            step >= 0 ? (
+                              <Check class="cycle-ready" />
+                            ) : null
+                          ) : r.kind === 'cycle' ? (
+                            <Repeat2 aria-label="可倒转" class="cycle-ready" />
+                          ) : r.kind === 'hold' ? (
+                            <ShieldCheck aria-label="可保留" class="cycle-ready" />
+                          ) : r.cell.lock ? (
+                            <LockKeyhole aria-label="已锁定" />
+                          ) : keep.includes(r.key) ? (
+                            <ShieldCheck aria-label="已列入保留名单" />
+                          ) : null}
+                          {r.cell.p} 金
+                        </b>
+                      </button>
+                    );
+                  })}
                 </div>
-                <div class="cycle-heading cycle-detail">
-                  <h2>{active.cell.n}</h2>
-                  {movable && (
-                    <button class="text" aria-pressed={protectedNow} onClick={() => toggle(active.key)}>
-                      {protectedNow ? <Check /> : <Plus />}
-                      {protectedNow ? '已保留' : '加入保留'}
-                    </button>
-                  )}
-                </div>
-                <div class="cycle-flow" role="status">
-                  {active.kind === 'pass' ? (
-                    <>
-                      <b>{active.reason}</b>
-                      {after != null && (
-                        <button class="text" onClick={() => go(after)}>
-                          下一个机会
-                          <ArrowRight />
+                {group ? (
+                  <div class="basket">
+                    <div class="basket-head">
+                      <h2>交易顺序</h2>
+                      <span>点商品排除或恢复</span>
+                    </div>
+                    {group.plan?.actions.length ? (
+                      <>
+                        <ol>
+                          {group.plan.actions.map(({ row, buy, balance }, i) => (
+                            <li key={row.cell.i}>
+                              <b>{i + 1}</b>
+                              <Face
+                                op={{
+                                  name: row.cell.n,
+                                  tier: row.cell.tier ?? 0,
+                                  av: row.cell.av,
+                                  id: row.cell.chess!,
+                                }}
+                              />
+                              <strong>{row.cell.n}</strong>
+                              <span>买入后 {buy} 金</span>
+                              <span>{row.kind === 'cycle' ? '卖回 +' + row.sell : '保留'}</span>
+                              <b>余 {balance} 金</b>
+                            </li>
+                          ))}
+                        </ol>
+                        <div class="basket-total" role="status">
+                          <span>
+                            保留 {group.plan.kept} · 倒转 {group.plan.actions.length - group.plan.kept}
+                          </span>
+                          <span>最低 {group.plan.floor} 金</span>
+                          <strong>
+                            结余 <Roll value={group.plan.balance} /> 金
+                          </strong>
+                        </div>
+                      </>
+                    ) : (
+                      <div class="cycle-empty" role="status">
+                        {group.reason || '没有可组合的交易'}
+                      </div>
+                    )}
+                    {!!group.skipped.length && (
+                      <details>
+                        <summary>跳过 {group.skipped.length} 件</summary>
+                        {group.skipped.map(({ row, reason }) => (
+                          <div class="basket-skip" key={row.cell.i}>
+                            <b>{row.cell.n}</b>
+                            <span>{reason}</span>
+                          </div>
+                        ))}
+                      </details>
+                    )}
+                  </div>
+                ) : (
+                  <>
+                    <div class="cycle-heading cycle-detail">
+                      <h2>{active.cell.n}</h2>
+                      {movable && (
+                        <button class="text" aria-pressed={protectedNow} onClick={() => toggle(active.key)}>
+                          {protectedNow ? <Check /> : <Plus />}
+                          {protectedNow ? '已保留' : '加入保留'}
                         </button>
                       )}
-                    </>
-                  ) : (
-                    <>
-                      <div class="cycle-math">
-                        <span>
-                          持有<b>{v.gold}</b>
-                        </span>
-                        <ArrowRight />
-                        <span>
-                          买入 −{active.cell.p}
-                          <b>
-                            <Roll value={active.buy!} />
-                          </b>
-                        </span>
-                        <ArrowRight />
-                        <span>
-                          {active.kind === 'hold' ? '保留' : '卖回 +' + active.sell}
-                          <b>
-                            <Roll value={active.balance!} />
-                          </b>
-                        </span>
-                      </div>
-                      <div class="cycle-effects">
-                        {active.kind === 'hold' && (
-                          <b>买入后保留{active.cell.kind === 'item' ? '道具' : '干员'}</b>
-                        )}
-                        {active.effects.map((x) => (
-                          <b>{x}</b>
-                        ))}
-                        {!!active.bonus && <b>远见可能返还 {active.bonus} 金</b>}
-                      </div>
-                    </>
-                  )}
-                </div>
+                    </div>
+                    <div class="cycle-flow" role="status">
+                      {active.kind === 'pass' ? (
+                        <>
+                          <b>{active.reason}</b>
+                          {after != null && (
+                            <button class="text" onClick={() => go(after)}>
+                              下一个机会
+                              <ArrowRight />
+                            </button>
+                          )}
+                        </>
+                      ) : (
+                        <>
+                          <div class="cycle-math">
+                            <span>
+                              持有<b>{v.gold}</b>
+                            </span>
+                            <ArrowRight />
+                            <span>
+                              买入 −{active.cell.p}
+                              <b>
+                                <Roll value={active.buy!} />
+                              </b>
+                            </span>
+                            <ArrowRight />
+                            <span>
+                              {active.kind === 'hold' ? '保留' : '卖回 +' + active.sell}
+                              <b>
+                                <Roll value={active.balance!} />
+                              </b>
+                            </span>
+                          </div>
+                          <div class="cycle-effects">
+                            {active.kind === 'hold' && (
+                              <b>买入后保留{active.cell.kind === 'item' ? '道具' : '干员'}</b>
+                            )}
+                            {active.effects.map((x) => (
+                              <b>{x}</b>
+                            ))}
+                            {!!active.bonus && <b>远见可能返还 {active.bonus} 金</b>}
+                          </div>
+                        </>
+                      )}
+                    </div>
+                  </>
+                )}
               </>
             )}
           </section>
@@ -365,7 +469,7 @@ function Desk({
             <details>
               <summary>试算规则</summary>
               <p>
-                只试算当前货架的一笔交易，卖回仅指刚买的干员。原阵、备战席和已有装备不动。保留名单在本机按版本保存，点击头像可增删。
+                卖回仅指刚买的干员。原阵、备战席和已有装备不动。整店试算先尽量满足保留名单，再增加倒转次数，同等条件优先结余更多、过程最低余额更高的顺序。只用当前标价，特殊刷新后停止。
               </p>
               <p>
                 基础售价按内置数据计算。获得效果按当前投资人倍率估算，层数只列出直接增量。额外返金、道具兑现和刷新收益不计入余额。不会模拟后续货架或操作游戏。
