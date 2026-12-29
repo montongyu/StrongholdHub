@@ -69,6 +69,27 @@ export function caption() {
   };
 }
 export function setupWindow(win: BrowserWindow, root: string, check: boolean) {
+  // Keep text, icons and hit targets at the same scale. Handle the physical
+  // equals key and keypad separately from Electron's default menu accelerator.
+  const zoom = (delta: number) => {
+    const scale = Math.round(win.webContents.getZoomFactor() * 10);
+    win.webContents.setZoomFactor(delta ? Math.max(7, Math.min(20, scale + delta)) / 10 : 1);
+  };
+  win.webContents.on('before-input-event', (event, input) => {
+    if (input.type !== 'keyDown' || !input.control || input.alt || input.meta || input.isComposing) return;
+    const { code, key } = input;
+    const delta =
+      key === '+' || key === '=' || code === 'Equal' || code === 'NumpadAdd'
+        ? 1
+        : key === '-' || code === 'Minus' || code === 'NumpadSubtract'
+          ? -1
+          : key === '0' || code === 'Digit0' || code === 'Numpad0'
+            ? 0
+            : null;
+    if (delta === null) return;
+    event.preventDefault();
+    zoom(delta);
+  });
   const retint = () => {
     if (!win.isDestroyed()) win.setTitleBarOverlay(caption());
   };
@@ -93,9 +114,9 @@ export function setupWindow(win: BrowserWindow, root: string, check: boolean) {
         label: '显示',
         submenu: [
           { label: '切换侧栏', accelerator: 'Ctrl+B', click: send('sidebar') },
-          { role: 'zoomIn', label: '放大' },
-          { role: 'zoomOut', label: '缩小' },
-          { role: 'resetZoom', label: '实际大小' },
+          { label: '放大', accelerator: 'Ctrl+Plus', click: () => zoom(1) },
+          { label: '缩小', accelerator: 'Ctrl+-', click: () => zoom(-1) },
+          { label: '实际大小', accelerator: 'Ctrl+0', click: () => zoom(0) },
         ],
       },
     ]),

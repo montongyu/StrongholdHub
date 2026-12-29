@@ -542,7 +542,7 @@ input[type='number'] {
   gap: 10px;
   margin-top: 9px;
 }
-.shop > div {
+.shop > button {
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -1081,7 +1081,7 @@ main {
 .segments {
   background: var(--fill-2);
 }
-.shop > div {
+.shop > button {
   border-radius: 16px;
 }
 .bench > div {

@@ -1,4 +1,4 @@
-import type { ChessData } from '../engine/chess';
+import { chessTier, type ChessData } from '../engine/chess';
 import type { BanPoolView, ViewState } from '../engine/engine';
 
 // One archive per replay. Never duplicate the full operator pool in each shop snapshot.
@@ -47,7 +47,14 @@ export function analysis(v: ViewState, data: ChessData, prematch?: BanPoolView |
     defeated,
     dpsSeconds,
     operators: operators
-      .map(({ seat, name, avatar, damage, hits }) => ({ seat, name, avatar, damage, hits }))
+      .map(({ seat, name, avatar, damage, hits, chess: id }) => ({
+        seat,
+        name,
+        avatar,
+        damage,
+        hits,
+        tier: id == null ? 0 : chessTier(chess, id),
+      }))
       .sort((a, b) => b.damage - a.damage),
   }));
   return { groups, assists, damage, waves: v.wavePlan };

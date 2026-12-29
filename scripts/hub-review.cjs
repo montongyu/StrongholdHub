@@ -46,6 +46,26 @@ module.exports = async (win) => {
   }
   await shot('hub-light', 1280, 850, 'light');
   onlyMain();
+  const zoomKey = async (keyCode, expected, shift = false) => {
+    const modifiers = shift ? ['control', 'shift'] : ['control'];
+    for (const type of ['keyDown', 'keyUp']) wc.sendInputEvent({ type, keyCode, modifiers });
+    await waitFor(
+      () => Math.abs(wc.getZoomFactor() - expected) < 0.001,
+      'zoom ' + keyCode + ' to ' + expected,
+    );
+  };
+  const initialWidth = await run('innerWidth');
+  await zoomKey('=', 1.1);
+  await zoomKey('=', 1.2, true);
+  await waitFor(() => run('innerWidth').then((w) => w < initialWidth * 0.85), 'zoomed viewport');
+  await shot('hub-zoom', 1280, 850, 'dark');
+  await zoomKey('-', 1.1);
+  await zoomKey('0', 1);
+  await zoomKey('numadd', 1.1);
+  await zoomKey('numsub', 1);
+  assert.equal(await run('document.querySelectorAll(".piece .rank").length'), 8);
+  assert.equal(await run('document.querySelector(".shop .rank").innerText'), 'III');
+  assert.equal(await run('document.querySelectorAll(".bench .rank").length'), 3);
   const page = async (i) => {
     if (!(await run('!!document.querySelector(".page-nav")'))) await click('[aria-label="切换侧栏"]');
     await click('.page-nav button:nth-child(' + i + ')');
@@ -59,11 +79,22 @@ module.exports = async (win) => {
   await waitFor(() => nativeTheme.themeSource === 'light', 'light theme');
   await page(2);
   await shows('卡涅利安');
+  assert.deepEqual(
+    await run(
+      '[...document.querySelectorAll(".roster:not(.retained) .tier-line > .rank")].map(e=>e.textContent)',
+    ),
+    ['I', 'II', 'III', 'IV', 'V', 'VI'],
+  );
   await shot('hub-bans', 1250, 810, 'dark');
   await click('.retained .person');
   await shows('莱塔尼亚');
+  await run(
+    'document.querySelector(".filter input").value="卡涅利安";document.querySelector(".filter input").dispatchEvent(new Event("input",{bubbles:true}))',
+  );
+  assert.equal(await run('document.querySelector(".person mark").textContent'), '卡涅利安');
   await click('.page-controls button:last-child');
   await shows('赛前候选');
+  assert.equal(await run('document.querySelector(".filter input").value'), '卡涅利安');
   await run(
     'const q=document.querySelector(".filter input");q.value="不存在";q.dispatchEvent(new Event("input",{bubbles:true}))',
   );
@@ -97,8 +128,39 @@ module.exports = async (win) => {
   await shot('hub-boss', 1150, 790, 'light');
   await page(1);
   await shot('hub-home', 1250, 798, 'dark');
+  await click('.bond');
+  assert.equal(await run('document.querySelectorAll(".piece.related").length'), 4);
+  await click('.shop button:first-child');
+  await shows('不屈');
+  await click('.compare');
+  assert.equal(
+    await run('document.querySelector(".simulated .piece.change").getAttribute("aria-label")'),
+    '风丸 · 退出预览',
+  );
+  assert.equal(await run('document.querySelectorAll(".bench .rank").length'), 4);
+  await shot('hub-preview', 1250, 798, 'dark');
+  await click('.exit-preview');
+  assert.ok(await run('!document.querySelector(".simulated")'));
+  await click('.compare');
+  wc.sendInputEvent({ type: 'keyDown', keyCode: 'Escape' });
+  wc.sendInputEvent({ type: 'keyUp', keyCode: 'Escape' });
+  await waitFor(() => run('!document.querySelector(".simulated")'), 'escape from preview');
+  for (const [keyCode, title] of [
+    ['2', 'Ban 位检测'],
+    ['1', '第 8 回合'],
+  ]) {
+    for (const type of ['keyDown', 'keyUp']) wc.sendInputEvent({ type, keyCode, modifiers: ['control'] });
+    await waitFor(async () => (await state()) === title, 'keyboard navigation ' + keyCode);
+  }
+  await click('.rate');
+  assert.equal(await run('document.querySelector(".rate").innerText'), '2×');
+  await run(
+    'document.querySelector(".timeline input").dispatchEvent(new PointerEvent("pointermove",{bubbles:true,clientX:520}))',
+  );
+  assert.ok(await run('document.querySelector(".ticks output").textContent.includes("R")'));
   await click('.segments button:last-child');
   assert.match(await run('document.querySelector(".exchange").innerText'), /青枳/);
+  await click('.compare');
   await click('.piece.change');
   assert.equal(await run('document.querySelectorAll(".piece:not(:disabled)[aria-pressed=true]").length'), 1);
   await click('[aria-label="下一回合"]');

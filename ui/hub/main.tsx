@@ -28,12 +28,19 @@ import {
   ChevronsUp,
   RefreshCw,
   Monitor,
+  Eye,
+  Undo2,
 } from 'lucide-preact';
-import { advise, modes, targets, type Options } from '../../src/hub/advice.mjs';
+import { advise, modes, targets, type Options, type Plan } from '../../src/hub/advice.mjs';
 import type { Position, Recording } from '../../src/hub/state';
 import './tokens.css';
 import './hub.css';
 import { pages, ToolPage } from './pages';
+import { Tier } from './tier';
+import './tier.css';
+import { Timeline } from './timeline';
+import './interaction.css';
+import roster from '../../vendor/stronghold-lab/db.json';
 
 import type { Live, Probe } from '../../src/hub/live';
 type Unit = Position['board'][number] | Position['bench'][number] | Position['shop'][number];
@@ -60,8 +67,6 @@ const samples = [
   ['联合 · 中途加入', '缺少开局'],
   ['联合 · 提前结束', '短局'],
 ];
-const clock = (t: number) =>
-  [Math.floor(t / 60000), Math.floor(t / 1000) % 60].map((x) => String(x).padStart(2, '0')).join(':');
 const asset = (dir: string, name: string, ext = 'png') =>
   '../../../assets/' + dir + '/' + encodeURIComponent(name) + '.' + ext;
 const defaults = { mode: '综合', target: '', reserve: 0 };
@@ -91,6 +96,7 @@ function Avatar({ u }: { u: Unit }) {
       ) : (
         <img src={url} alt="" draggable={false} onError={() => fail(url)} />
       )}
+      <Tier value={'i' in u ? u.tier || u.lv : u.lv} />
     </span>
   );
 }
@@ -99,25 +105,38 @@ function Field({
   locks,
   toggle,
   swap,
+  preview,
+  revert,
+  highlight,
 }: {
   v: Position;
   locks: number[];
   toggle: (id: number) => void;
   swap?: number;
+  preview?: Plan;
+  revert: () => void;
+  highlight?: string[];
 }) {
+  const previewSlot = preview?.shop
+    ? Array.from({ length: 10 }, (_, i) => i).find((i) => !v.bench.some((u) => u.slot === i))
+    : preview && 'slot' in preview.unit
+      ? preview.unit.slot
+      : undefined;
   const map = v.mapId?.match(/^act3autochess_(m\d\d)$/)?.[1];
   const spectator = !v.mySeat || (v.viewingSeat != null && v.viewingSeat !== v.mySeat);
   const image = map ? asset('maps/tunlab/maps', map + '-initial', 'webp') : '';
   return (
     <>
-      <div class="board" aria-label="当前视角站位示意">
+      <div class={preview ? 'board simulated' : 'board'} aria-label="当前视角站位示意">
         {image && v.round < 14 && <div class="land" style={{ backgroundImage: 'url("' + image + '")' }} />}
         <div class="grid">
           {v.board.map((u) => {
+            const replaced = preview?.out.id === u.id;
             const locked = !spectator && locks.includes(u.id),
               auto = !!u.star || !!u.eq.length || !!u.standInFor;
             const info = [
               u.n,
+              u.lv ? u.lv + ' 阶' : '',
               u.star ? '精锐' : '',
               u.eqn.join('、'),
               u.d,
@@ -128,29 +147,45 @@ function Field({
               .join(' · ');
             return (
               <button
-                class={'piece' + (u.star ? ' elite' : '') + (u.id === swap ? ' change' : '')}
+                class={
+                  'piece' +
+                  (u.star ? ' elite' : '') +
+                  (u.id === swap ? ' change' : '') +
+                  (highlight?.length ? (highlight.includes(u.n) ? ' related' : ' muted') : '')
+                }
                 key={u.id}
                 style={{ gridRow: 7 - u.x, gridColumn: u.y - 1 }}
-                title={info}
-                aria-label={info}
+                title={replaced ? preview.unit.n + ' · 退出预览' : info}
+                aria-label={replaced ? preview.unit.n + ' · 退出预览' : info}
                 aria-pressed={locked || auto}
                 disabled={auto || spectator}
-                onClick={() => toggle(u.id)}
+                onClick={() => (replaced ? revert() : toggle(u.id))}
               >
-                <Avatar u={u} />
+                <Avatar key={replaced ? preview.unit.n : u.n} u={replaced ? preview.unit : u} />
                 {u.dn >= 0 && <i class="dir" style={{ transform: 'rotate(' + u.dn * 90 + 'deg)' }} />}
                 {(locked || auto) && <b>{u.star ? <ChevronsUp /> : <LockKeyhole />}</b>}
               </button>
             );
           })}
         </div>
+        {preview && (
+          <button class="exit-preview" onClick={revert}>
+            <Undo2 />
+            退出预览
+          </button>
+        )}
       </div>
       <div class="bench">
         <span>备战席</span>
         {Array.from({ length: Math.max(10, ...v.bench.map((u) => Math.min(14, u.slot + 1))) }, (_, slot) => {
-          const u = v.bench.find((b) => b.slot === slot);
+          const u = slot === previewSlot ? preview?.out : v.bench.find((b) => b.slot === slot);
           return (
-            <div key={slot} title={u?.n || '空位'} aria-label={u?.n || '空位'}>
+            <div
+              key={slot}
+              class={slot === previewSlot ? 'bench-in' : ''}
+              title={u?.n || '空位'}
+              aria-label={u?.n || '空位'}
+            >
               {u ? <Avatar u={u} /> : <span aria-hidden="true">·</span>}
             </div>
           );
@@ -206,6 +241,32 @@ function App() {
   const round = v?.round ?? 0;
   const result = useMemo(() => (v ? advise(v, { ...prefsState, locks }) : null), [v, prefsState, locks]);
   const chosen = result?.plans[variant] ?? result?.plans[0];
+  const [trial, setTrial] = useState<Plan>();
+  const preview = trial === chosen ? chosen : undefined;
+  const [speed, setSpeed] = useState(1);
+  const [focus, setFocus] = useState<{ state: Position; bond?: string; item?: number }>();
+  const selection = focus?.state === v ? focus : undefined;
+  const item = v?.shop.find((u) => u.i === selection?.item);
+  const traits =
+    item && item.kind === 'char'
+      ? ((roster.o as Record<string, unknown[]>)[item.n]?.[1] as string[] | undefined)
+      : undefined;
+  const members = v?.covenants
+    .filter((b) => selection?.bond === b.id || traits?.includes(b.name))
+    .flatMap((b) => b.members);
+  function compare(plan?: Plan) {
+    play(false);
+    setTrial(plan);
+    setFocus(undefined);
+    if (plan && main.current) {
+      const board = main.current.querySelector('.board');
+      if (board && board.getBoundingClientRect().top < 0)
+        main.current.scrollTo({
+          top: 0,
+          behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth',
+        });
+    }
+  }
   const name = realtime ? '实时对局' : id < 0 ? rec?.name : samples[id][0];
   const [page, setPage] = useState(0);
   const data = realtime ? live?.analysis : rec?.analysis;
@@ -214,7 +275,7 @@ function App() {
     main.current?.scrollTo(0, 0);
   }, [page, rec, realtime]);
   const navigate = (i: number) => {
-    play(false);
+    compare();
     setPage(i);
     dismiss();
   };
@@ -222,7 +283,7 @@ function App() {
     if (narrow) hide(true);
   };
   const jump = (at: number) => {
-    play(false);
+    compare();
     seek(at);
     pick(0);
   };
@@ -332,9 +393,9 @@ function App() {
     const timer = setTimeout(() => {
       seek(index + 1);
       pick(0);
-    }, 1100);
+    }, 1100 / speed);
     return () => clearTimeout(timer);
-  }, [index, playing]);
+  }, [index, playing, speed]);
   useEffect(() => {
     localStorage.setItem('strategy', JSON.stringify(prefsState));
     pick(0);
@@ -364,6 +425,16 @@ function App() {
   const pos = rounds.indexOf(round);
   function command(c: string) {
     if (panel || busy) return;
+    if (c === 'escape') {
+      setTrial(undefined);
+      setFocus(undefined);
+    }
+    if (c.startsWith('tool:')) navigate(Number(c.slice(5)));
+    if (c === 'play' && !page && !realtime && steps.length) {
+      setTrial(undefined);
+      if (index === steps.length - 1) jump(0);
+      play(!playing);
+    }
     if (c === 'sidebar') hide(!hidden);
     if (c === 'settings') show('settings');
     if (realtime) return;
@@ -381,7 +452,25 @@ function App() {
     };
     mq.addEventListener('change', onSize);
     const esc = (e: KeyboardEvent) => {
-      if (e.key === 'Escape' && mq.matches) hide(true);
+      if (modal.current?.open) return;
+      if (e.key === 'Escape') {
+        if (mq.matches) hide(true);
+        cmd.current('escape');
+      }
+      if (e.defaultPrevented || e.altKey || e.metaKey || e.repeat) return;
+      if (e.ctrlKey && /^[1-8]$/.test(e.key)) {
+        e.preventDefault();
+        cmd.current('tool:' + (Number(e.key) - 1));
+      }
+      if (
+        e.code === 'Space' &&
+        !e.ctrlKey &&
+        e.target instanceof HTMLElement &&
+        !e.target.closest('input,select,button,summary,[contenteditable]')
+      ) {
+        e.preventDefault();
+        cmd.current('play');
+      }
     };
     window.addEventListener('keydown', esc);
     return () => {
@@ -419,6 +508,7 @@ function App() {
             {pages.map(([label, Icon], i) => (
               <button
                 key={label}
+                title={label + '　Ctrl+' + (i + 1)}
                 class={i === page ? 'active' : ''}
                 aria-current={i === page ? 'page' : undefined}
                 onClick={() => navigate(i)}
@@ -531,7 +621,7 @@ function App() {
             )}
           </div>
         ) : (
-          <div class="content change-view">
+          <div class={'content change-view' + (preview ? ' comparing' : '')}>
             <section class="overview">
               <div class="title">
                 <h1 key={v.round} class="change-view">
@@ -566,7 +656,7 @@ function App() {
                   <span title="资金">
                     <Coins />
                     <span class="sr">资金</span>
-                    {v.gold ?? '—'}
+                    {preview?.balance ?? v.gold ?? '—'}
                   </span>
                   <span title="商店等级">
                     <Store />
@@ -579,8 +669,11 @@ function App() {
                 v={v}
                 locks={locks}
                 swap={chosen?.out.id}
+                preview={preview}
+                revert={() => compare()}
+                highlight={members}
                 toggle={(uid) => {
-                  play(false);
+                  compare();
                   pick(0);
                   lock(locks.includes(uid) ? locks.filter((i) => i !== uid) : [...locks, uid]);
                 }}
@@ -599,10 +692,7 @@ function App() {
                     class="play"
                     aria-label={playing ? '暂停' : '播放休整快照'}
                     title="每次前进一个休整快照"
-                    onClick={() => {
-                      if (index === steps.length - 1) seek(0);
-                      play(!playing);
-                    }}
+                    onClick={() => command('play')}
                   >
                     {playing ? <Pause /> : <Play />}
                   </button>
@@ -614,15 +704,15 @@ function App() {
                   >
                     <ChevronRight />
                   </button>
-                  <input
-                    type="range"
-                    aria-label="休整快照"
-                    style={{ '--progress': (100 * index) / Math.max(1, steps.length - 1) + '%' }}
-                    max={steps.length - 1}
-                    value={index}
-                    onInput={(e) => jump(+e.currentTarget.value)}
-                  />
-                  <time>{clock(moment.time)}</time>
+                  <Timeline steps={steps} index={index} jump={jump} />
+                  <button
+                    class="rate"
+                    aria-label={'播放速度 ' + speed + ' 倍'}
+                    title="切换播放速度"
+                    onClick={() => setSpeed(speed === 4 ? 1 : speed * 2)}
+                  >
+                    {speed}×
+                  </button>
                   <select aria-label="跳转回合" value={round} onChange={(e) => go(+e.currentTarget.value)}>
                     {rounds.map((r) => (
                       <option value={r}>R{r}</option>
@@ -634,11 +724,22 @@ function App() {
             <section class="store">
               <div class="line">
                 <h2>当前商店</h2>
+                {item && (
+                  <button class="shop-focus" onClick={() => setFocus(undefined)}>
+                    {traits?.join(' / ') || item.n}
+                    <X />
+                  </button>
+                )}
               </div>
               <div class="shop">
                 {v.shop.map((u) => (
-                  <div
+                  <button
                     key={u.i}
+                    aria-pressed={item === u}
+                    onClick={() => {
+                      compare();
+                      if (item !== u) setFocus({ state: v, item: u.i });
+                    }}
                     class={chosen?.shop && 'i' in chosen.unit && chosen.unit.i === u.i ? 'picked' : ''}
                   >
                     <Avatar u={u} />
@@ -648,7 +749,7 @@ function App() {
                       {u.p}
                       <span class="sr"> 金币</span>
                     </small>
-                  </div>
+                  </button>
                 ))}
               </div>
               {!v.shop.length && <p>本次快照没有商品。</p>}
@@ -664,9 +765,28 @@ function App() {
               {result && chosen ? (
                 <div class="plan">
                   {result.plans.length > 1 && (
-                    <div class="segments">
+                    <div
+                      class="segments"
+                      role="group"
+                      aria-label="换人方案"
+                      onKeyDown={(e) => {
+                        if (!['ArrowLeft', 'ArrowRight'].includes(e.key)) return;
+                        e.preventDefault();
+                        const next = e.currentTarget.querySelector<HTMLButtonElement>(
+                          'button[aria-pressed=false]',
+                        );
+                        next?.focus();
+                        next?.click();
+                      }}
+                    >
                       {result.plans.map((p, i) => (
-                        <button aria-pressed={chosen === p} onClick={() => pick(i)}>
+                        <button
+                          aria-pressed={chosen === p}
+                          onClick={() => {
+                            pick(i);
+                            compare(p);
+                          }}
+                        >
                           {i ? '备选方案' : '推荐方案'}
                         </button>
                       ))}
@@ -719,16 +839,44 @@ function App() {
                       <b>{chosen.shop ? '购入 ' + chosen.cost + ' 金' : '备战席上场'}</b>
                       <b>剩 {chosen.balance} 金</b>
                     </div>
+                    <button
+                      class="compare"
+                      aria-pressed={!!preview}
+                      onClick={() => compare(preview ? undefined : chosen)}
+                    >
+                      {preview ? (
+                        <>
+                          <Undo2 />
+                          还原阵容
+                        </>
+                      ) : (
+                        <>
+                          <Eye />
+                          预览换人
+                        </>
+                      )}
+                    </button>
                   </div>
                 </div>
               ) : (
                 <p class="reason">{result?.reason}</p>
               )}
               <div class="line bonds">
-                <h2>生效盟约</h2>
+                <h2>{preview ? '原阵盟约' : '生效盟约'}</h2>
+                <button class="open-layers" aria-label="查看盟约叠层" onClick={() => navigate(4)}>
+                  <ChevronRight />
+                </button>
               </div>
               {v.bonds.map((b) => (
-                <div class="bond" key={b.id}>
+                <button
+                  class={'bond' + (traits?.includes(b.name) ? ' related' : '')}
+                  key={b.id}
+                  aria-pressed={selection?.bond === b.id}
+                  onClick={() => {
+                    compare();
+                    if (selection?.bond !== b.id) setFocus({ state: v, bond: b.id });
+                  }}
+                >
                   <img
                     alt=""
                     src={asset('covenant-icons', b.id)}
@@ -737,7 +885,7 @@ function App() {
                   <b>{b.name}</b>
                   <span>{b.count} 人</span>
                   <strong>{b.stackCount != null ? b.stackCount + ' 层' : '已激活'}</strong>
-                </div>
+                </button>
               ))}
               {locks.length > 0 && (
                 <button class="text" onClick={() => lock([])}>

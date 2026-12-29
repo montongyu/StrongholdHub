@@ -18,6 +18,7 @@ import type { Analysis } from '../../src/hub/analysis';
 import type { Position } from '../../src/hub/state';
 import { checkSkillfulAura } from '../overlay/skillful-aura';
 import './pages.css';
+import { Tier } from './tier';
 
 export const pages = [
   ['阵容建议', LayoutGrid],
@@ -36,10 +37,12 @@ function Icon({
   name,
   id,
   kind = 'operator',
+  tier,
 }: {
   name: string;
   id: string;
   kind?: 'operator' | 'covenant' | 'enemy';
+  tier?: number;
 }) {
   const [broken, fail] = useState('');
   const src =
@@ -51,6 +54,7 @@ function Icon({
   return (
     <span class={'portrait ' + kind}>
       {!id || broken === src ? name.slice(0, 1) : <img alt="" src={src} onError={() => fail(src)} />}
+      <Tier value={tier} />
     </span>
   );
 }
@@ -74,7 +78,18 @@ function Segments({
   label: string;
 }) {
   return (
-    <div class="segments" role="group" aria-label={label}>
+    <div
+      class="segments"
+      role="group"
+      aria-label={label}
+      onKeyDown={(e) => {
+        if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
+        e.preventDefault();
+        const next = (value + (e.key === 'ArrowLeft' ? -1 : 1) + names.length) % names.length;
+        e.currentTarget.querySelectorAll('button')[next].focus();
+        pick(next);
+      }}
+    >
       {names.map((n, i) => (
         <button key={i} aria-pressed={i === value} onClick={() => pick(i)}>
           {n}
@@ -83,7 +98,7 @@ function Segments({
     </div>
   );
 }
-function Roster({ list, available }: { list: Unit[]; available?: boolean }) {
+function Roster({ list, available, query }: { list: Unit[]; available?: boolean; query: string }) {
   const [selected, pick] = useState('');
   const tiers = [...new Set(list.map((u) => u.tier))].sort((a, b) => a - b);
   return (
@@ -95,13 +110,17 @@ function Roster({ list, available }: { list: Unit[]; available?: boolean }) {
           const current = people.find((u) => u.name === selected);
           return (
             <div class="tier-line" key={tier}>
-              <b>{tier} 阶</b>
+              <Tier value={tier} />
               <div class="people">
                 {people.map((u) => {
                   const face = (
                     <>
                       <Icon name={u.name} id={u.av} />
-                      <span>{u.name}</span>
+                      {query && u.name.toLowerCase().includes(query) ? (
+                        <mark>{u.name}</mark>
+                      ) : (
+                        <span>{u.name}</span>
+                      )}
                     </>
                   );
                   return available ? (
@@ -171,7 +190,12 @@ function Bans({ group }: { group: Group }) {
                   {filtered
                     .filter((x) => x.isCore === core)
                     .map((x) => (
-                      <button key={x.id} aria-pressed={b === x} onClick={() => select(x.id)}>
+                      <button
+                        key={x.id}
+                        title={x.name + ' · 剩余 ' + x.survivors.length + ' / ' + x.total}
+                        aria-pressed={b === x}
+                        onClick={() => select(x.id)}
+                      >
                         <Icon kind="covenant" id={x.id} name={x.name} />
                         <b>{x.name}</b>
                         <span>
@@ -185,15 +209,15 @@ function Bans({ group }: { group: Group }) {
         )}
       </div>
       {b ? (
-        <div class="ban-detail change-view" key={b.id}>
+        <div class="ban-detail change-view" key={group.label + b.id}>
           <div class="bond-heading">
             <Icon kind="covenant" id={b.id} name={b.name} />
             <div>
               <h2>{b.name}</h2>
             </div>
           </div>
-          <Roster list={b.survivors} available />
-          <Roster list={b.banned} />
+          <Roster list={b.survivors} available query={query.trim().toLowerCase()} />
+          <Roster list={b.banned} query={query.trim().toLowerCase()} />
         </div>
       ) : (
         <Blank text="没有匹配的盟约或干员。" />
@@ -223,14 +247,14 @@ function Combos({ group, term }: { group: Group; term?: number | null }) {
         {matches.length ? (
           matches.map((c) => (
             <div class="combo record-row">
-              <div class="person" title={c.carrierTier + ' 阶 · ' + c.firstBondName}>
-                <Icon name={c.carrier} id={c.carrierAv} />
+              <div class="person" title={c.firstBondName}>
+                <Icon name={c.carrier} id={c.carrierAv} tier={c.carrierTier} />
                 <b>{c.carrier}</b>
                 <Icon name={c.firstBondName} kind="covenant" id={c.firstBondId} />
               </div>
               <ArrowRight aria-label="招募" />
-              <div class="person" title={c.targetTier + ' 阶'}>
-                <Icon name={c.target} id={c.targetAv} />
+              <div class="person">
+                <Icon name={c.target} id={c.targetAv} tier={c.targetTier} />
                 <b>
                   {c.target}
                   {c.isSelf ? '（自印）' : ''}
@@ -273,7 +297,7 @@ function Pool({ data, term, combos }: { data: Analysis; term?: number | null; co
           />
         )}
       </div>
-      {combos ? <Combos key={g.label} group={g} term={term} /> : <Bans key={g.label} group={g} />}
+      {combos ? <Combos group={g} term={term} /> : <Bans group={g} />}
     </>
   );
 }
@@ -439,7 +463,7 @@ function Coverage({ v }: { v: Position }) {
             6 - x + ' 行 ' + (y - 1) + ' 列 ' + (u?.n ?? '') + (hit ? ' 已覆盖' : miss ? ' 未覆盖' : '');
           return (
             <div class={hit ? 'hit' : miss ? 'miss' : ''} role="img" title={desc} aria-label={desc}>
-              {u && <Icon name={u.n} id={u.av || ''} />}
+              {u && <Icon name={u.n} id={u.av || ''} tier={u.lv} />}
               {hit && <Check />}
               {miss && <b>!</b>}
             </div>
@@ -515,7 +539,7 @@ function Reports({ data, boss }: { data: Analysis; boss: boolean }) {
           <h2>干员贡献</h2>
           {d.operators.map((u) => (
             <div class="record-row">
-              <Icon name={u.name} id={u.avatar} />
+              <Icon name={u.name} id={u.avatar} tier={u.tier} />
               <div class="damage-name">
                 <b>{u.name}</b> <span class="figure">{u.seat ? u.seat + 'P' : ''}</span>
                 <div class="bar">

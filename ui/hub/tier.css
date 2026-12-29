@@ -1,0 +1,66 @@
+.rank {
+  --rank-color: #c2c7d0;
+  display: inline-grid;
+  place-items: center;
+  width: 1.62em;
+  height: 1.62em;
+  border: 0.1em solid currentColor;
+  border-radius: 23%;
+  background: #191819;
+  color: var(--rank-color);
+  font:
+    800 1.22rem/1 'Segoe UI',
+    sans-serif;
+  letter-spacing: -0.025em;
+  box-shadow:
+    0 1px 3px #0004,
+    inset 0 0 0.44em color-mix(in srgb, currentColor 18%, transparent);
+  user-select: none;
+  pointer-events: none;
+}
+.rank[data-tier='2'] {
+  --rank-color: #fffdf4;
+}
+.rank[data-tier='3'] {
+  --rank-color: #24efc1;
+}
+.rank[data-tier='4'] {
+  --rank-color: #30d8f9;
+}
+.rank[data-tier='5'] {
+  --rank-color: #ffda23;
+}
+.rank[data-tier='6'] {
+  --rank-color: #ff9422;
+}
+.tier-line > .rank {
+  margin-top: 10px;
+}
+.face,
+.portrait.operator {
+  overflow: visible;
+  container-type: inline-size;
+}
+.face img,
+.portrait.operator img {
+  border-radius: inherit;
+}
+.face > .rank,
+.portrait > .rank {
+  position: absolute;
+  top: -8%;
+  left: -8%;
+  z-index: 1;
+  font-size: clamp(9px, 26cqw, 0.9375rem);
+}
+.piece .rank {
+  top: -13%;
+  left: -13%;
+}
+@media (forced-colors: active) {
+  .rank {
+    background: Canvas;
+    color: CanvasText;
+    border-color: CanvasText;
+  }
+}

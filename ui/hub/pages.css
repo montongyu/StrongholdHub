@@ -454,13 +454,6 @@
   align-items: start;
   padding: 7px 0;
 }
-.tier-line > b {
-  color: var(--blue);
-  height: 52px;
-  display: flex;
-  align-items: center;
-  white-space: nowrap;
-}
 .people {
   display: flex;
   gap: 8px 20px;
