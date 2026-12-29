@@ -94,6 +94,8 @@ export function marketCatalog(engine: LiveEngine, data: ChessData) {
   cards.sort((a, b) => a.tier - b.tier || a.name.localeCompare(b.name, 'zh'));
   return {
     cards,
+    // A saved list can include names excluded by this match's Ban pool.
+    season: chess.regularChars.map(({ name, identifier }) => ({ name, id: identifier })),
     seat,
     version,
     modeId,

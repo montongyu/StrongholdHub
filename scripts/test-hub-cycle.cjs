@@ -2,6 +2,7 @@ const assert = require('node:assert/strict');
 const { readdirSync, existsSync } = require('node:fs');
 const { analyze } = require('../dist/hub/replay');
 const { basket } = require('../dist/hub/basket');
+const { transferCatalog, encodePreset, decodePreset } = require('../dist/hub/transfer');
 const { readBook, editBook, presetKey, limit, lineupSeed } = require('../dist/hub/presets');
 assert.notEqual(presetKey('V3_1'), presetKey('V3_1_1'));
 const legacy = readBook(null, '["char:2","item:4","char:2"]');
@@ -41,6 +42,31 @@ for (const file of readdirSync(path).filter((f) => f.endsWith('.jsonl'))) {
     continue;
   }
   assert.ok(m && c && m.version === c.version);
+  const db = transferCatalog(m, c);
+  const allKeys = [...db.byKey.keys()];
+  const sample = { name: '整套 · 方案', keep: allKeys };
+  const text = encodePreset(sample, db);
+  assert.ok(!text.includes(file) && !text.includes('char:'));
+  const parsed = decodePreset(text.replaceAll('\n', '\r\n'), db);
+  assert.equal(parsed.name, sample.name);
+  assert.deepEqual(parsed.keep, allKeys);
+  assert.equal(
+    parsed.missing.length,
+    m.season.length - m.cards.filter((x) => !x.personal && !x.substitute).length,
+  );
+  assert.ok(parsed.missing.length > 0);
+  assert.deepEqual(decodePreset(text + '\n' + text.split('\n').at(-1), db).keep, allKeys);
+  assert.throws(() => encodePreset({ name: '测试', keep: ['char:999999'] }, db));
+  assert.throws(() => transferCatalog(m, { ...c, version: 'other' }));
+  for (const raw of [
+    '',
+    'bad',
+    text + '\n道具 不存在',
+    text.replace(m.version, 'BAD'),
+    text.replace('整套 · 方案', 'x'.repeat(25)),
+    text + ' '.repeat(16000),
+  ])
+    assert.throws(() => decodePreset(raw, db));
   if (file.includes('v3_1_1-single-full')) {
     const v = steps[156].state;
     const seed = lineupSeed(v, m, c);

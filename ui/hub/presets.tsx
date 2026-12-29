@@ -1,10 +1,13 @@
 import { useState, useLayoutEffect, useRef } from 'preact/hooks';
-import { Plus, Copy, Pencil, Trash2, Check, X } from 'lucide-preact';
+import { Plus, Copy, Pencil, Trash2, Check, X, ArrowLeftRight } from 'lucide-preact';
+import { Transfer } from './transfer';
+import type { Market } from '../../src/hub/market-catalog';
+import type { CycleCatalog } from '../../src/hub/cycle-catalog';
 import { limit, type Book, type Action, type SeedItem } from '../../src/hub/presets';
 import type { ComponentChildren } from 'preact';
 import './presets.css';
 
-type Mode = 'create' | 'copy' | 'rename' | 'remove';
+type Mode = 'create' | 'copy' | 'rename' | 'remove' | 'transfer';
 const labels = { create: '新建', copy: '复制', rename: '重命名', remove: '删除' };
 type Seed = { round: number; items: SeedItem[] };
 export function Presets({
@@ -12,7 +15,11 @@ export function Presets({
   change,
   snapshot,
   icon,
+  market,
+  cycle,
 }: {
+  market: Market;
+  cycle: CycleCatalog;
   book: Book;
   change: (action: Action) => string;
   snapshot: () => Seed;
@@ -50,6 +57,8 @@ export function Presets({
     write(next === 'rename' ? current.name : next === 'copy' ? current.name.slice(0, 20) + ' 副本' : '');
     if (!next) requestAnimationFrame(() => trigger.current?.focus({ preventScroll: true }));
   }
+  if (mode === 'transfer')
+    return <Transfer book={book} market={market} cycle={cycle} close={() => start()} change={change} />;
   if (mode)
     return (
       <form
@@ -160,6 +169,15 @@ export function Presets({
           </option>
         ))}
       </select>
+      <button
+        class="preset-exchange"
+        type="button"
+        aria-label="导入或导出保留方案"
+        title="导入或导出保留方案"
+        onClick={() => start('transfer')}
+      >
+        <ArrowLeftRight />
+      </button>
       {(
         [
           ['create', Plus],

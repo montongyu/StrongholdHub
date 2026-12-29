@@ -515,6 +515,8 @@ function Desk({
             )}
           </div>
           <Presets
+            market={m}
+            cycle={c}
             book={book}
             change={change}
             snapshot={() => ({ round: v.round, items: lineupSeed(v, m, c) })}

@@ -1,0 +1,67 @@
+.preset-transfer {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 10px;
+  margin-block: 12px;
+  padding: 12px;
+  background: var(--surface);
+  border-radius: 16px;
+}
+.transfer-top,
+.transfer-actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  justify-content: space-between;
+}
+.cycle .transfer-top .segments {
+  flex: 1;
+  margin: 0;
+  background: var(--fill);
+}
+.preset-transfer textarea,
+.preset-transfer input {
+  width: 100%;
+  min-width: 0;
+  resize: none;
+  border: none;
+  background: var(--pane);
+  border-radius: 11px;
+  padding: 10px 12px;
+  font: inherit;
+  color: var(--ink);
+  line-height: 1.55;
+  cursor: text;
+  user-select: text;
+  -webkit-user-select: text;
+}
+.preset-transfer textarea {
+  min-height: 100px;
+  max-height: 29dvh;
+  overflow-wrap: anywhere;
+}
+.preset-transfer textarea:focus-visible,
+.preset-transfer input:focus-visible {
+  outline: 2px solid var(--blue);
+  outline-offset: 1px;
+}
+.preset-transfer [role='alert'] {
+  color: var(--neg);
+  overflow-wrap: anywhere;
+}
+.transfer-actions button {
+  min-height: 38px;
+  padding: 6px 12px;
+}
+.transfer-missing summary {
+  color: var(--blue);
+}
+.transfer-missing div {
+  margin-top: 6px;
+  overflow-wrap: anywhere;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .preset-transfer {
+    animation: reveal 0.18s ease-out;
+  }
+}

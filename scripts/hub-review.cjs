@@ -758,6 +758,50 @@ module.exports = async (win) => {
     await click('.preset-form [type=submit]');
   };
   const readBook = () => run(`JSON.parse(localStorage.getItem('${cycleKey}'))`);
+  const originalBook = await readBook();
+  await click('.preset-exchange');
+  const exported = await run('document.querySelector(".preset-transfer textarea").value');
+  // Keep the OS clipboard untouched in the hidden test profile.
+  await run(
+    "Object.defineProperty(navigator,'clipboard',{configurable:true,value:{writeText:async text=>{window.__testCopy=text}}});void 0",
+  );
+  try {
+    await click('.transfer-actions .primary');
+    assert.equal(await run('window.__testCopy'), exported);
+    await shows('已复制');
+    await run("navigator.clipboard.writeText=async()=>{throw Error('denied')};void 0");
+    await click('.transfer-actions .primary');
+    await shows('请按 Ctrl+C');
+  } finally {
+    await run('delete navigator.clipboard;delete window.__testCopy');
+  }
+  assert.match(exported, /卫戍终端 保留方案 V3_1_1[\s\S]*干员 风丸[\s\S]*道具 /);
+  await click('.transfer-top .segments button:last-child');
+  const pastePreset = async (text) =>
+    run(
+      `(()=>{const el=document.querySelector('.preset-transfer textarea');el.value=${JSON.stringify(text)};el.dispatchEvent(new Event('input',{bubbles:true}))})()`,
+    );
+  await pastePreset(exported.replace('V3_1_1', 'V3_1'));
+  assert.ok(await run('document.querySelector(".transfer-actions .primary").disabled'));
+  assert.deepEqual(await readBook(), originalBook);
+  await pastePreset(exported);
+  await click('.transfer-actions .primary');
+  await shows('已有同名方案');
+  assert.deepEqual(await readBook(), originalBook);
+  await run(
+    `(()=>{const el=document.querySelector('.preset-transfer input');el.value='本地备份';el.dispatchEvent(new Event('input',{bubbles:true}));})()`,
+  );
+  win.setContentSize(360, 740);
+  await pause(250);
+  await run('document.querySelector(".preset-transfer").scrollIntoView({block:"center"})');
+  await shot('hub-transfer', 360, 740, 'light');
+  await click('.transfer-actions .primary');
+  assert.deepEqual((await readBook()).entries[1], { name: '本地备份', keep: originalBook.entries[0].keep });
+  await click('[aria-label="删除保留方案"]');
+  await click('[aria-label="确认删除"]');
+  assert.deepEqual(await readBook(), originalBook);
+  win.setContentSize(1250, 810);
+  await pause(240);
   await click('[aria-label="新建保留方案"]');
   await click('.preset-seed summary');
   await click('.seed-groups button:first-child');
