@@ -37,9 +37,11 @@ function Face({ op, tier }: { op: Operator; tier?: number }) {
     </span>
   );
 }
-export function Dps({ v }: { v?: Position | null }) {
+export type DpsTarget = { av: string; name: string };
+export function Dps({ v, target }: { v?: Position | null; target?: DpsTarget }) {
   const [catalog, set] = useState<Catalog>();
   const [failed, fail] = useState(false);
+  const [skip, skipTarget] = useState(false);
   const worker = useRef<Worker | null>(null);
   useEffect(() => {
     const w = new Worker(new URL('./dps-worker.ts', import.meta.url), { type: 'module' });
@@ -53,17 +55,38 @@ export function Dps({ v }: { v?: Position | null }) {
       {failed ? (
         <p role="alert">计算器载入失败，请重新打开本页。</p>
       ) : catalog && worker.current ? (
-        <Lab v={v} data={catalog} worker={worker.current} />
+        target && !skip && !catalog.operators.some((o) => o.id === target.av && o.name === target.name) ? (
+          <p role="alert">
+            当前 DPS 数据未收录{target.name}。
+            <button class="text" onClick={() => skipTarget(true)}>
+              打开默认计算器
+            </button>
+          </p>
+        ) : (
+          <Lab v={v} data={catalog} worker={worker.current} requested={target} />
+        )
       ) : (
         <p role="status">正在载入计算器…</p>
       )}
     </section>
   );
 }
-function Lab({ data, worker, v }: { data: Catalog; worker: Worker; v?: Position | null }) {
+function Lab({
+  data,
+  worker,
+  v,
+  requested,
+}: {
+  data: Catalog;
+  worker: Worker;
+  v?: Position | null;
+  requested?: DpsTarget;
+}) {
   const { operators, bosses, modes, items, bonds } = data;
   const initial =
-    operators.find((o) => o.id === v?.board[0]?.av) ?? operators.find((o) => o.name === '陨星')!;
+    operators.find((o) => o.id === requested?.av && o.name === requested?.name) ??
+    operators.find((o) => o.id === v?.board[0]?.av) ??
+    operators.find((o) => o.name === '陨星')!;
   const [input, set] = useState<CalcInput>(() => defaults(initial));
   const [pin, save] = useState<{ dps: number; name: string; target: string }>();
   const [reply, receive] = useState<Reply>();

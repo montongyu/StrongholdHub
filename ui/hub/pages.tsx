@@ -1,4 +1,8 @@
-import { useState } from 'preact/hooks';
+import { useState, useContext } from 'preact/hooks';
+import { createContext } from 'preact';
+import { KeepAction } from './quick-keep';
+import { keepKey } from '../../src/hub/cycle';
+import type { Market } from '../../src/hub/market-catalog';
 import {
   Ban,
   PhoneCall,
@@ -24,7 +28,7 @@ import type { Position } from '../../src/hub/state';
 import { checkSkillfulAura } from '../overlay/skillful-aura';
 import './pages.css';
 import { Tier } from './tier';
-import { Dps } from './dps';
+import { Dps, type DpsTarget } from './dps';
 
 export const pages = [
   ['阵容建议', LayoutGrid],
@@ -43,6 +47,44 @@ export const pages = [
 ] as const;
 type Group = Analysis['groups'][number];
 type Unit = { name: string; av: string; tier: number; keepBonds?: string[] };
+type Links = {
+  market?: Market | null;
+  version?: string;
+  plan: (id: number) => void;
+  calculate: (op: DpsTarget) => void;
+};
+const PoolLinks = createContext<Links | null>(null);
+function RecruitActions({ op, confirmed }: { op: Unit; confirmed: boolean }) {
+  const links = useContext(PoolLinks);
+  if (!links) return null;
+  const card =
+    confirmed &&
+    links.market?.cards.find(
+      (c) => !c.personal && !c.substitute && c.av === op.av && c.name === op.name && c.tier === op.tier,
+    );
+  return (
+    <div class="recruit-actions">
+      {card && links.version && (
+        <KeepAction
+          key={links.version + ':' + card.id}
+          version={links.version}
+          product={keepKey('char', card.id)}
+          name={op.name}
+        />
+      )}
+      {card && (
+        <button class="plan-recruit" onClick={() => links.plan(card.id)}>
+          <Wallet />
+          商店规划
+        </button>
+      )}
+      <button class="calc-recruit" onClick={() => links.calculate({ av: op.av, name: op.name })}>
+        <Calculator />
+        DPS
+      </button>
+    </div>
+  );
+}
 const format = (n: number) => n.toLocaleString('zh-CN', { maximumFractionDigits: 0 });
 function Icon({
   name,
@@ -109,7 +151,17 @@ function Segments({
     </div>
   );
 }
-function Roster({ list, available, query }: { list: Unit[]; available?: boolean; query: string }) {
+function Roster({
+  list,
+  available,
+  query,
+  confirmed = false,
+}: {
+  list: Unit[];
+  available?: boolean;
+  query: string;
+  confirmed?: boolean;
+}) {
   const [selected, pick] = useState('');
   const tiers = [...new Set(list.map((u) => u.tier))].sort((a, b) => a - b);
   return (
@@ -152,10 +204,13 @@ function Roster({ list, available, query }: { list: Unit[]; available?: boolean;
                 })}
               </div>
               {current && (
-                <div role="status" class="retention change-view">
-                  {current.keepBonds?.length
-                    ? current.name + ' 仍属于' + current.keepBonds.join('、') + '，本局可以招募。'
-                    : '本局卡池仍保留' + current.name + '。'}
+                <div class="retention change-view">
+                  <div role="status">
+                    {current.keepBonds?.length
+                      ? current.name + ' · ' + current.keepBonds.join(' / ')
+                      : (confirmed ? '本局保留 · ' : '预选保留 · ') + current.name}
+                  </div>
+                  <RecruitActions op={current} confirmed={confirmed} />
                 </div>
               )}
             </div>
@@ -227,7 +282,12 @@ function Bans({ group }: { group: Group }) {
               <h2>{b.name}</h2>
             </div>
           </div>
-          <Roster list={b.survivors} available query={query.trim().toLowerCase()} />
+          <Roster
+            list={b.survivors}
+            available
+            confirmed={group.confirmed}
+            query={query.trim().toLowerCase()}
+          />
           <Roster list={b.banned} query={query.trim().toLowerCase()} />
         </div>
       ) : (
@@ -612,6 +672,8 @@ function Reports({ data, boss }: { data: Analysis; boss: boolean }) {
   );
 }
 export function ToolPage({
+  links,
+  dpsTarget,
   page,
   data,
   v,
@@ -620,6 +682,8 @@ export function ToolPage({
   go,
 }: {
   page: number;
+  links: Links;
+  dpsTarget?: DpsTarget;
   data?: Analysis | null;
   v?: Position | null;
   realtime: boolean;
@@ -627,7 +691,7 @@ export function ToolPage({
   go: (round: number) => void;
 }) {
   const pool = page === 1 || page === 2;
-  if (page === 8) return <Dps v={v} />;
+  if (page === 8) return <Dps v={v} target={dpsTarget} />;
   return (
     <section class="tool-page change-view">
       <div class="tool-title">
@@ -643,7 +707,9 @@ export function ToolPage({
         ) : null}
       </div>
       {data && pool ? (
-        <Pool data={data} term={v?.term} combos={page === 2} key={String(data.groups[0]?.confirmed)} />
+        <PoolLinks.Provider value={links}>
+          <Pool data={data} term={v?.term} combos={page === 2} key={String(data.groups[0]?.confirmed)} />
+        </PoolLinks.Provider>
       ) : !data || !v ? (
         <Blank text={realtime ? '等待对局数据同步。' : '请选择回放。'} />
       ) : page >= 6 ? (

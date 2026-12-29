@@ -485,6 +485,32 @@ details[open] > summary svg {
   color: var(--ink);
   line-height: 1.7;
 }
+.recruit-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-top: 10px;
+}
+.recruit-actions button {
+  background: var(--surface);
+  color: var(--blue);
+  min-height: 40px;
+  gap: 6px;
+  padding-inline: 13px;
+}
+.recruit-actions svg {
+  width: 17px;
+}
+@container (width<600px) {
+  .retention {
+    grid-column: 1/-1;
+  }
+  .recruit-actions button {
+    flex: 1 0 auto;
+    padding-inline: 8px;
+  }
+}
 .tool-page .figure {
   font-size: 1rem;
   color: var(--ink);

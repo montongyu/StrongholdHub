@@ -57,6 +57,7 @@ import { blocked } from '../../src/hub/market';
 import { SupportPage } from './support';
 import { CyclePage } from './cycle';
 import { QuickKeep } from './quick-keep';
+import type { DpsTarget } from './dps';
 import { AiPage } from './ai';
 import type { Benchmark } from '../../src/hub/benchmark';
 import type { SupportCatalog } from '../../src/hub/market-catalog';
@@ -339,6 +340,15 @@ function App() {
   const inspecting = !playing && !preview && !panel && glance?.state === v ? glance : undefined;
   const item = v?.shop.find((u) => u.i === selection?.item);
   const source = realtime ? live : rec;
+  const readyMarket =
+    v &&
+    source?.market &&
+    !blocked(v, source.market) &&
+    !v.pendingCommand &&
+    (!realtime || (live?.listening && !live.stale && !live.warning))
+      ? source.market
+      : null;
+  const [dpsTarget, chooseDps] = useState<DpsTarget>();
   const [cycleTarget, chooseCycle] = useState<{ state: Position; i: number }>();
   const [shelfKey, chooseShelf] = useState<string>();
   const [savedFirst, filterShelf] = useState(false);
@@ -387,6 +397,7 @@ function App() {
     main.current?.scrollTo(0, 0);
   }, [page, rec, realtime]);
   const navigate = (i: number, requested?: number) => {
+    if (i !== 8) chooseDps(undefined);
     if (i !== page) chooseCycle(i === 11 && item && v ? { state: v, i: item.i } : undefined);
     if (i === 9 && (page !== 9 || requested != null)) {
       const target =
@@ -441,6 +452,9 @@ function App() {
       const data = await api.record(i);
       if (ticket !== generation.current || !data) return;
       setRec(data);
+      chooseDps(undefined);
+      chooseTarget(undefined);
+      chooseCycle(undefined);
       setMarks(loadMarks(data));
       select(typeof i === 'string' ? -2 : i);
       lock([]);
@@ -469,6 +483,9 @@ function App() {
     dismiss();
     try {
       await api.listen();
+      chooseDps(undefined);
+      chooseTarget(undefined);
+      chooseCycle(undefined);
       setLive(null);
       lock([]);
       pick(0);
@@ -932,6 +949,21 @@ function App() {
           />
         ) : !busy && page !== 0 ? (
           <ToolPage
+            dpsTarget={dpsTarget}
+            links={{
+              market: readyMarket,
+              version:
+                readyMarket &&
+                source?.cycle?.mode === readyMarket.modeId &&
+                source.cycle.version === readyMarket.version
+                  ? readyMarket.version
+                  : undefined,
+              plan: (id) => navigate(9, id),
+              calculate: (op) => {
+                chooseDps(op);
+                navigate(8);
+              },
+            }}
             key={page + '-' + id + '-' + realtime}
             page={page}
             data={data}
@@ -1124,20 +1156,15 @@ function App() {
                   </button>
                 ))}
               </div>
-              {item &&
-                source?.market &&
-                source.cycle &&
-                !blocked(v, source.market) &&
-                !v.pendingCommand &&
-                (!realtime || (live?.listening && !live.stale && !live.warning)) && (
-                  <QuickKeep
-                    key={[source.market.version, item.kind, item.chess, item.i].join('/')}
-                    cell={item}
-                    market={source.market}
-                    cycle={source.cycle}
-                    plan={() => navigate(11)}
-                  />
-                )}
+              {item && readyMarket && source?.cycle && (
+                <QuickKeep
+                  key={[readyMarket.version, item.kind, item.chess, item.i].join('/')}
+                  cell={item}
+                  market={readyMarket}
+                  cycle={source.cycle}
+                  plan={() => navigate(11)}
+                />
+              )}
               {!v.shop.length && <p>本次快照没有商品。</p>}
             </section>
             <section class="inspector">

@@ -660,6 +660,29 @@ module.exports = async (win) => {
   await shot('hub-bans', 1250, 810, 'dark');
   await click('.retained .person');
   await shows('莱塔尼亚');
+  await click('.recruit-actions .quick-save');
+  assert.deepEqual((await readBook()).entries[0].keep, ['char:6']);
+  await shot('hub-recruit', 1250, 810, 'dark');
+  win.setContentSize(360, 740);
+  await pause(270);
+  await run('document.querySelector(".recruit-actions").scrollIntoView({block:"center"})');
+  await shot('hub-recruit-compact', 360, 740, 'light');
+  win.setContentSize(1250, 810);
+  await pause(260);
+  await click('.plan-recruit');
+  await waitFor(
+    () => run('document.querySelector(".target-op b")?.innerText==="卡涅利安"'),
+    'confirmed recruit target',
+  );
+  await page(2);
+  await click('.retained .person');
+  assert.ok(await run('!!document.querySelector(".recruit-actions .quick-save[aria-pressed=true]")'));
+  await click('.recruit-actions .quick-save');
+  await run(`localStorage.removeItem('${cycleKey}')`);
+  await click('.calc-recruit');
+  await waitFor(() => run('!!document.querySelector(".lab-totals")'), 'recruit DPS');
+  assert.equal(await run('document.querySelector(".op-choice .pick-value").innerText'), '卡涅利安');
+  await page(2);
   await run(
     'document.querySelector(".filter input").value="卡涅利安";document.querySelector(".filter input").dispatchEvent(new Event("input",{bubbles:true}))',
   );
@@ -667,6 +690,14 @@ module.exports = async (win) => {
   await click('.page-controls button:last-child');
   await shows('赛前候选');
   assert.equal(await run('document.querySelector(".filter input").value'), '卡涅利安');
+  if (await run('!!document.querySelector(".retained .person")')) {
+    await click('.retained .person');
+    assert.ok(
+      await run(
+        '!!document.querySelector(".calc-recruit")&&!document.querySelector(".quick-save,.plan-recruit")',
+      ),
+    );
+  }
   await run(
     'const q=document.querySelector(".filter input");q.value="不存在";q.dispatchEvent(new Event("input",{bubbles:true}))',
   );
