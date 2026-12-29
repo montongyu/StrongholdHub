@@ -52,6 +52,8 @@ import { MarketPage } from './market';
 import { blocked } from '../../src/hub/market';
 import { SupportPage } from './support';
 import { CyclePage } from './cycle';
+import { AiPage } from './ai';
+import type { Benchmark } from '../../src/hub/benchmark';
 import type { SupportCatalog } from '../../src/hub/market-catalog';
 import { Roll, useRail, useScrollHint } from './motion';
 import { unavailable, type Request, type Comparison } from '../../src/hub/simulation';
@@ -65,6 +67,7 @@ type Unit = Position['board'][number] | Position['bench'][number] | Position['sh
 declare global {
   interface Window {
     hub: {
+      benchmark: (command: 'read' | 'start' | 'cancel', count?: number) => Promise<Benchmark>;
       support: () => Promise<SupportCatalog>;
       simulate: (request: Request) => Promise<Comparison>;
       cancel: () => void;
@@ -92,7 +95,7 @@ const samples = [
 const asset = (dir: string, name: string, ext = 'png') =>
   '../../../assets/' + dir + '/' + encodeURIComponent(name) + '.' + ext;
 const defaults = { mode: '综合', target: '', reserve: 0 };
-const toolKey = (i: number) => ['1', '2', '3', '4', '5', '6', '7', '8', '9', 'E', 'J', 'D'][i];
+const toolKey = (i: number) => ['1', '2', '3', '4', '5', '6', '7', '8', '9', 'E', 'J', 'D', 'I'][i];
 const aliases = [
   '棋盘 站位 换人',
   '禁用 禁选 缺卡',
@@ -106,6 +109,7 @@ const aliases = [
   '找牌 牌库 卡池',
   '好友 支援',
   '刷新 循环',
+  '强化学习 模型 离线 训练 规则 基线',
 ];
 function prefs() {
   try {
@@ -588,9 +592,10 @@ function App() {
         cmd.current('escape');
       }
       if (e.defaultPrevented || e.altKey || e.metaKey || e.repeat) return;
-      if (e.ctrlKey && (e.code === 'KeyE' || e.code === 'KeyJ' || e.code === 'KeyD')) {
+      const extra = ['KeyE', 'KeyJ', 'KeyD', 'KeyI'].indexOf(e.code);
+      if (e.ctrlKey && !e.shiftKey && extra >= 0) {
         e.preventDefault();
-        cmd.current(e.code === 'KeyE' ? 'tool:9' : e.code === 'KeyD' ? 'tool:11' : 'tool:10');
+        cmd.current('tool:' + (extra + 9));
         return;
       }
       if (e.ctrlKey && /^[1-9]$/.test(e.key)) {
@@ -859,7 +864,9 @@ function App() {
             </button>
           </div>
         )}
-        {!busy && page === 11 ? (
+        {!busy && page === 12 ? (
+          <AiPage />
+        ) : !busy && page === 11 ? (
           <CyclePage
             key={realtime ? 'live' : rec?.revision}
             source={realtime ? { live } : { rec, index, jump }}

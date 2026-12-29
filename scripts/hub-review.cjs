@@ -280,6 +280,32 @@ module.exports = async (win) => {
     await pause(100);
     onlyMain();
   };
+  await press('I', ['control']);
+  await shows('AI 评测');
+  await waitFor(() => run('!!document.querySelector(".ai-start:not(:disabled)")'), 'benchmark connected');
+  assert.ok(await run('!document.querySelector(".ai-stop")'));
+  if (process.env.HUB_CHECK_AI === '1') {
+    await shows('准备就绪');
+    await click('.ai-count button:first-child');
+    await click('.ai-start');
+    await shows('评测中');
+    await shot('hub-ai-running', 1160, 800, 'light');
+    await page(1);
+    await find('强化学习');
+    await accept();
+    for (let i = 0; i < 300; i++) {
+      if (!(await run('!!document.querySelector(".ai-stop")'))) break;
+      await pause(200);
+    }
+    await shows('评测完成');
+    assert.equal(await run('document.querySelectorAll(".ai-pair").length'), 1);
+    await click('.ai-pair');
+    await shows('P95 · ms');
+    await shot('hub-ai', 1220, 880, 'light');
+    await shot('hub-ai-compact', 360, 740, 'dark');
+  }
+  await shot('hub-ai-page', 1280, 850, 'light');
+  await page(1);
   // Screenshot capture sets the native theme directly. Wait for the renderer
   // to adopt the starting theme before testing the two user-driven changes.
   nativeTheme.themeSource = 'light';

@@ -11,6 +11,7 @@ import {
   Wallet,
   ContactRound,
   Repeat2,
+  Cpu,
   LayoutGrid,
   ArrowRight,
   Search,
@@ -38,6 +39,7 @@ export const pages = [
   ['商店规划', Wallet],
   ['助战档案', ContactRound],
   ['倒转预览', Repeat2],
+  ['AI 评测', Cpu],
 ] as const;
 type Group = Analysis['groups'][number];
 type Unit = { name: string; av: string; tier: number; keepBonds?: string[] };

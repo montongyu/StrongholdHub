@@ -13,6 +13,7 @@ import type { Recording } from './state';
 import { recentRecords } from './records';
 import { optimize } from './placement';
 import { supportCatalog } from './market-catalog';
+import { benchmark } from './benchmark';
 
 const fixtures = [
   'v3_1_1-single-full',
@@ -44,6 +45,13 @@ export function installHub(
     hostScript: ctx.hostScript,
     spRoot: ctx.spRoot,
     idleTimeoutMs: 60000,
+  });
+  const runBenchmark = benchmark(root);
+  ipcMain.handle('hub:benchmark', (event, command, count) => {
+    const owner = getWindow();
+    if (!owner || event.sender !== owner.webContents || event.senderFrame !== owner.webContents.mainFrame)
+      return null;
+    return runBenchmark(command, count);
   });
   let version = 0,
     record:
@@ -98,6 +106,7 @@ export function installHub(
     if (e.sender === getWindow()?.webContents) task?.abort();
   });
   app.once('before-quit', () => {
+    runBenchmark('cancel');
     task?.abort();
     host.dispose(true);
   });

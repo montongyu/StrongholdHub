@@ -1,6 +1,8 @@
 import { contextBridge, ipcRenderer } from 'electron';
 import type { Request } from './simulation';
 contextBridge.exposeInMainWorld('hub', {
+  benchmark: (command: 'read' | 'start' | 'cancel', count?: number) =>
+    ipcRenderer.invoke('hub:benchmark', command, count),
   simulate: (req: Request) => ipcRenderer.invoke('hub:simulate', req),
   cancel: () => ipcRenderer.send('hub:cancel'),
   theme: (value: string) => ipcRenderer.send('hub:theme', value),
