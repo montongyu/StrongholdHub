@@ -208,6 +208,28 @@ module.exports = async (win) => {
   );
   assert.match(await run('document.querySelector(".battle-check").innerText'), /与记录相同/);
   await shot('hub-battle-review', 360, 740, 'dark');
+  await click('.audit-all');
+  await waitFor(() => run('document.querySelectorAll(".estimate-dot").length>=2'), 'batch review started');
+  await click('.audit-all');
+  await waitFor(
+    () => run('document.querySelector(".audit-all")?.textContent==="整局复核"'),
+    'stopped review',
+  );
+  const finished = await run('document.querySelectorAll(".estimate-dot").length');
+  assert.ok(finished >= 2 && finished < 12);
+  await click('.audit-all');
+  for (
+    let i = 0;
+    i < 600 &&
+    (await run(
+      '!!document.querySelector(".audit-all")&&!document.querySelector(".battle-review [role=alert]")',
+    ));
+    i++
+  )
+    await pause(150);
+  assert.equal(await run('document.querySelectorAll(".estimate-dot").length'), 12);
+  assert.match(await run('document.querySelector(".audit-progress").innerText'), /平均绝对误差 0 只/);
+  await shot('hub-audit', 1250, 810, 'light');
   await run(
     '(()=>{const n=document.querySelector(".trend-control");n.value="2";n.dispatchEvent(new Event("input",{bubbles:true}))})()',
   );

@@ -3,6 +3,7 @@ const { readdirSync } = require('node:fs');
 const { analyze } = require('../dist/hub/replay');
 const { roundSummary, formatReport } = require('../dist/hub/report');
 const { settlements } = require('../dist/hub/settlements');
+const { audit, auditSummary } = require('../dist/hub/audit');
 const base = 'scripts/fixtures/records/';
 let n = 0;
 for (const file of readdirSync(base).filter((f) => f.endsWith('.jsonl'))) {
@@ -87,3 +88,58 @@ assert.doesNotMatch(result, /PRIVATE|999|666/);
 assert.ok(result.includes('2\t00:12\t—\t7\t0\t0\t1\t1\t—\t—\t—\r\n'));
 assert.ok(result.includes('3\t00:12\t—\t—\t—\t0\t1\t1\t—\t—\t—\r\n'));
 console.log('PASS report projections, seat isolation and export', n);
+async function checkBatch() {
+  const rows = [
+    { round: 1, at: 0, leaks: 0 },
+    { round: 2, at: 5, leaks: 1 },
+    { round: 3, at: null, leaks: 3 },
+    { round: 4, at: 7, leaks: 6 },
+    { round: 5, at: 9, leaks: null },
+  ];
+  const calls = [],
+    completed = [];
+  const result = async ({ step, revision }) => {
+    assert.equal(revision, 42);
+    calls.push(step);
+    return { before: { meanLeaks: step }, seeds: 4 };
+  };
+  const job = new AbortController();
+  await audit(rows, 42, completed, job.signal, result, (x) => {
+    completed.push(x);
+    job.abort();
+  });
+  assert.deepEqual(calls, [0]);
+  await audit(rows, 42, completed, new AbortController().signal, result, (x) => completed.push(x));
+  assert.deepEqual(calls, [0, 5, 7]);
+  assert.deepEqual(auditSummary(rows, completed), { total: 3, mean: 5 / 3, worst: { round: 2, delta: 4 } });
+  assert.equal(auditSummary(rows, []).mean, null);
+  const stale = new AbortController();
+  await audit(
+    rows,
+    42,
+    [],
+    stale.signal,
+    async (q) => {
+      stale.abort();
+      return result(q);
+    },
+    () => assert.fail('late result'),
+  );
+  await assert.rejects(
+    () =>
+      audit(
+        rows,
+        42,
+        [],
+        new AbortController().signal,
+        async () => ({ error: '数据变更' }),
+        () => assert.fail(),
+      ),
+    /第 1 回合/,
+  );
+  console.log('PASS batch cancellation, resume, stale results and absolute error');
+}
+checkBatch().catch((err) => {
+  console.error(err);
+  process.exitCode = 1;
+});

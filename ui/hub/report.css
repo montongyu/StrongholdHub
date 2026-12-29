@@ -42,6 +42,37 @@
 .trend-leaks {
   --plot: var(--neg);
 }
+.estimate-dot {
+  position: absolute;
+  transform: translate(-50%, -50%) rotate(45deg);
+  width: 11px;
+  height: 11px;
+  border: 2px solid var(--blue);
+  border-radius: 2px;
+  pointer-events: none;
+}
+.audit-progress {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  align-items: center;
+  gap: 6px;
+  padding-top: 8px;
+  margin-top: 8px;
+  border-top: 1px solid var(--line);
+}
+.audit-progress .text {
+  padding-inline: 4px;
+}
+.audit-progress b {
+  font-weight: 550;
+}
+@media (width<520px) {
+  .audit-progress {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+  }
+}
 .battle-check {
   display: flex;
   align-items: center;
