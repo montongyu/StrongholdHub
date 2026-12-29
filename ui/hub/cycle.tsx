@@ -14,7 +14,9 @@ import {
   Radio,
   Repeat2,
 } from 'lucide-preact';
-import { keepKey, opportunities, preview, readKeep } from '../../src/hub/cycle';
+import { keepKey, opportunities, preview } from '../../src/hub/cycle';
+import { readBook, editBook, presetKey, type Action } from '../../src/hub/presets';
+import { Presets } from './presets';
 import { blocked } from '../../src/hub/market';
 import { basket } from '../../src/hub/basket';
 import type { Position, Recording } from '../../src/hub/state';
@@ -78,9 +80,12 @@ export function CyclePage(props: Props) {
     </section>
   );
 }
-function load(key: string) {
+function load(version: string) {
   try {
-    return readKeep(localStorage.getItem(key));
+    return readBook(
+      localStorage.getItem(presetKey(version)),
+      localStorage.getItem('hub.cycle.v1.' + version),
+    );
   } catch {
     return null;
   }
@@ -96,9 +101,9 @@ function Desk({
 }: Props & { v: Position; m: Market; c: CycleCatalog }) {
   const rec = 'rec' in source ? source.rec : null;
   const index = 'rec' in source ? source.index : -1;
-  const key = 'hub.cycle.v1.' + m.version;
-  const [keep, update] = useState(() => load(key));
-  const [failed, fail] = useState(false);
+  const [book, update] = useState(() => load(m.version));
+  const keep = book?.entries[book.active].keep;
+  const [failed, fail] = useState('');
   const [tab, pick] = useState(0);
   const [query, search] = useState('');
   // A refreshed shop can reuse every slot number. Selection belongs to one snapshot only.
@@ -130,7 +135,7 @@ function Desk({
     ],
     [m, c],
   );
-  if (!keep)
+  if (!keep || !book)
     return (
       <div role="alert" class="empty">
         保留名单无法读取，已暂停预览并保留原档案。
@@ -142,17 +147,32 @@ function Desk({
       (tab === 2 ? keep.includes(o.key) : tab === Number(o.item)) &&
       [o.name, ...o.traits].some((n) => n.toLowerCase().includes(query.trim().toLowerCase())),
   );
-  function toggle(id: string) {
-    if (!keep) return;
-    const next = keep.includes(id) ? keep.filter((k) => k !== id) : [...keep, id];
+  function change(action: Action) {
+    if (!book) return '无法读取保留方案';
+    let next;
     try {
-      localStorage.setItem(key, JSON.stringify(next));
-      update(next);
-      if (!all.some((o) => next.includes(o.key))) filter(false);
-      fail(false);
-    } catch {
-      fail(true);
+      next = editBook(book, action);
+    } catch (e) {
+      return e instanceof Error ? e.message : '请检查方案名称';
     }
+    try {
+      localStorage.setItem(presetKey(m.version), JSON.stringify(next));
+      update(next);
+      if (!all.some((o) => next.entries[next.active].keep.includes(o.key))) filter(false);
+      if (action.kind !== 'toggle' && action.kind !== 'rename') {
+        search('');
+        focus(undefined);
+        setOmit(undefined);
+        if (!next.entries[next.active].keep.length && tab === 2) pick(0);
+      }
+      fail('');
+      return '';
+    } catch {
+      return '无法保存保留名单，本次修改未生效。';
+    }
+  }
+  function toggle(key: string) {
+    fail(change({ kind: 'toggle', key }));
   }
   function go(i: number | undefined) {
     if (i == null || !('jump' in source)) return;
@@ -241,7 +261,7 @@ function Desk({
           </div>
         </div>
       </div>
-      {failed && <div role="alert">无法保存保留名单，本次修改未生效。</div>}
+      {failed && <div role="alert">{failed}</div>}
       <div class="cycle-columns">
         <div class="cycle-left">
           <section class="cycle-card">
@@ -492,6 +512,7 @@ function Desk({
               <span>本局 {saved.length} 件</span>
             )}
           </div>
+          <Presets book={book} change={change} />
           <div
             class="segments"
             role="group"

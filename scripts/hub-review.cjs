@@ -505,8 +505,8 @@ module.exports = async (win) => {
   await run(`localStorage.removeItem('${supportKey}'); sessionStorage.removeItem('${supportKey}')`);
   win.setContentSize(1250, 810);
   await pause(260);
-  const cycleKey = 'hub.cycle.v1.V3_1_1';
-  await run(`localStorage.removeItem('${cycleKey}')`);
+  const cycleKey = 'hub.cycle.v2.V3_1_1';
+  await run(`localStorage.removeItem('${cycleKey}');localStorage.removeItem('hub.cycle.v1.V3_1_1')`);
   for (const type of ['keyDown', 'keyUp']) wc.sendInputEvent({ type, keyCode: 'D', modifiers: ['control'] });
   await shows('倒转预览');
   await shows('回放货架');
@@ -545,6 +545,42 @@ module.exports = async (win) => {
   await click('.cycle-only');
   assert.ok((await run('document.querySelector(".cycle-controls select").options.length')) < opportunities);
   await shot('hub-cycle-keep', 1250, 810, 'dark');
+  const presetName = async (name) => {
+    await run(
+      `(()=>{const el=document.querySelector('.preset-form input');el.value=${JSON.stringify(name)};el.dispatchEvent(new Event('input',{bubbles:true}));})()`,
+    );
+    await click('.preset-form [type=submit]');
+  };
+  const readBook = () => run(`JSON.parse(localStorage.getItem('${cycleKey}'))`);
+  await click('[aria-label="复制保留方案"]');
+  await presetName('默认方案');
+  await shows('已有同名方案');
+  await presetName('灵巧');
+  assert.equal((await readBook()).active, 1);
+  await click('.cycle-list button:first-child');
+  assert.deepEqual(
+    (await readBook()).entries.map((p) => p.keep.length),
+    [2, 1],
+  );
+  await click('[aria-label="重命名保留方案"]');
+  await presetName('灵巧过渡');
+  await click('[aria-label="新建保留方案"]');
+  await presetName('核心阵容');
+  assert.equal((await readBook()).entries[2].keep.length, 0);
+  await click('[aria-label="删除保留方案"]');
+  await click('[aria-label="取消编辑"]');
+  assert.equal((await readBook()).entries.length, 3);
+  await click('[aria-label="删除保留方案"]');
+  await click('[aria-label="确认删除"]');
+  assert.equal((await readBook()).entries[1].name, '灵巧过渡');
+  await run('document.querySelector(".preset-tools").scrollIntoView({block:"center"})');
+  await shot('hub-presets', 360, 740, 'light');
+  await run(
+    `(()=>{const s=document.querySelector('.preset-tools select');s.value='0';s.dispatchEvent(new Event('change',{bubbles:true}))})()`,
+  );
+  assert.equal((await readBook()).active, 0);
+  win.setContentSize(1250, 810);
+  await pause(250);
   await page(1);
   await page(12);
   await click('.cycle .segments button:last-child');

@@ -1,0 +1,64 @@
+.preset-tools,
+.preset-form {
+  display: flex;
+  gap: 3px;
+  align-items: center;
+  flex-wrap: wrap;
+  margin-top: 10px;
+}
+.cycle .preset-tools select,
+.preset-form input,
+.preset-form span {
+  flex: 1;
+  min-width: 0;
+  max-width: 100%;
+  font-size: 0.96rem;
+  overflow-wrap: anywhere;
+}
+.cycle .preset-tools select {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.preset-tools option {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.preset-form input {
+  background: var(--surface);
+  padding: 7px 10px;
+  cursor: text;
+}
+.preset-tools button,
+.preset-form button {
+  min-height: 36px;
+  min-width: 32px;
+  padding: 5px;
+}
+.preset-tools svg,
+.preset-form svg {
+  width: 17px;
+  height: 17px;
+}
+.preset-tools button:not(:disabled):hover {
+  background: var(--selection);
+  color: var(--blue);
+}
+.preset-form .danger,
+.preset-tools button:last-of-type:not(:disabled):hover {
+  color: var(--neg);
+}
+.preset-form .danger {
+  padding-inline: 10px;
+  background: color-mix(in srgb, var(--neg) 10%, var(--pane));
+}
+.preset-tools [role='alert'],
+.preset-form [role='alert'] {
+  flex-basis: 100%;
+  padding: 4px 0;
+}
+@media (width<370px) {
+  .preset-tools button {
+    min-width: 29px;
+  }
+}
