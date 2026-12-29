@@ -15,10 +15,12 @@ import type { Market, Card } from '../../src/hub/market-catalog';
 import type { Position } from '../../src/hub/state';
 import { blocked, budget, initialTarget, plan, type Stock } from '../../src/hub/market';
 import { Tier } from './tier';
+import { Hunt, type Browse } from './hunt';
 import './market.css';
 import { Roll, useRail } from './motion';
 
 type Props = {
+  browse?: Browse;
   v?: Position | null;
   market?: Market | null;
   target?: { id: number };
@@ -120,6 +122,7 @@ export function MarketPage(props: Props) {
 }
 function Planner({
   market: m,
+  browse,
   v,
   target: requested,
   reserve,
@@ -134,10 +137,11 @@ function Planner({
   const [cart, save] = useState<{ v: Position; reserve: number; picks: number[] }>();
   const picks = cart?.v === v && cart.reserve === reserve ? cart.picks : [];
   useLayoutEffect(() => {
-    save(undefined);
+    save((prior) => (prior?.v === v && prior.reserve === reserve ? prior : undefined));
     warn(undefined);
   }, [v, reserve]);
   const list = useRef<HTMLDivElement>(null),
+    wallet = useRef<HTMLDivElement>(null),
     hero = useRef<HTMLDivElement>(null);
   const selected = m.cards.find((c) => c.id === focus) ?? initialTarget(v, m);
   const result = plan(v, m, reserve, picks, selected.id)!;
@@ -173,7 +177,7 @@ function Planner({
   };
   return (
     <>
-      <div class="wallet">
+      <div class="wallet" ref={wallet}>
         <div class="fund">
           <span>
             <Coins />
@@ -372,6 +376,30 @@ function Planner({
                 ))}
               </div>
             )}
+            {browse && (
+              <Hunt
+                key={target.id}
+                market={m}
+                target={target}
+                reserve={reserve}
+                picks={picks}
+                browse={browse}
+                visit={(at, slots) => {
+                  const next = browse.steps[at].state;
+                  if (!budget(next, m, reserve, slots).ok) return;
+                  select(target.id);
+                  warn(undefined);
+                  save({ v: next, reserve, picks: slots });
+                  browse.jump(at);
+                  requestAnimationFrame(() =>
+                    wallet.current?.closest('main')?.scrollTo({
+                      top: 0,
+                      behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth',
+                    }),
+                  );
+                }}
+              />
+            )}
             <details>
               <summary>估算条件</summary>
               <p>
@@ -386,6 +414,11 @@ function Planner({
                 普通格按可抽余量独立抽取。当前本数可抽 {complete ? current.pool : '未知'}{' '}
                 张。保留额度与策略偏好同步，修改后重置预选。预选仅试算，不卖人、不合成。
               </p>
+              {browse && (
+                <p>
+                  本局出现次数按连续同格同价合并。每次单独试算，跳到首次可预选的快照。余款已扣除保留金额和标价。
+                </p>
+              )}
             </details>
           </div>
         </div>

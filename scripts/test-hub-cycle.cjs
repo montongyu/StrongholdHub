@@ -2,7 +2,7 @@ const assert = require('node:assert/strict');
 const { readdirSync, existsSync } = require('node:fs');
 const { analyze } = require('../dist/hub/replay');
 const { basket } = require('../dist/hub/basket');
-const { readBook, editBook, presetKey, limit } = require('../dist/hub/presets');
+const { readBook, editBook, presetKey, limit, lineupSeed } = require('../dist/hub/presets');
 assert.notEqual(presetKey('V3_1'), presetKey('V3_1_1'));
 const legacy = readBook(null, '["char:2","item:4","char:2"]');
 assert.deepEqual(legacy.entries[0].keep, ['char:2', 'item:4']);
@@ -41,6 +41,36 @@ for (const file of readdirSync(path).filter((f) => f.endsWith('.jsonl'))) {
     continue;
   }
   assert.ok(m && c && m.version === c.version);
+  if (file.includes('v3_1_1-single-full')) {
+    const v = steps[156].state;
+    const seed = lineupSeed(v, m, c);
+    const keys = seed.map((s) => s.key);
+    assert.equal(new Set(keys).size, 9);
+    assert.equal(seed.find((s) => s.group === '道具').key, 'item:313');
+    assert.equal(seed.filter((s) => s.group === '场上').length, 6);
+    assert.equal(seed.filter((s) => s.group === '备战').length, 2);
+    assert.equal(seed.find((s) => s.name === '烈夏').key, 'char:236');
+    assert.deepEqual(lineupSeed({ ...v, viewingSeat: 9 }, m, c), []);
+    assert.deepEqual(lineupSeed({ ...v, pendingCommand: true }, m, c), []);
+    assert.deepEqual(lineupSeed(v, m, { ...c, version: 'old' }), []);
+    const replace = { ...v, board: v.board.map((u) => ({ ...u, standInFor: '其他' })), bench: [], gear: [] };
+    assert.deepEqual(lineupSeed(replace, m, c), []);
+    const geared = {
+      ...v,
+      board: [{ ...v.board[0], eqn: ['维式重锤', '维式重锤', '无法识别'] }],
+      bench: [],
+      gear: [],
+    };
+    assert.deepEqual(
+      lineupSeed(geared, m, c).map((o) => o.key),
+      ['char:240', 'item:313'],
+    );
+    const seeded = editBook(legacy, { kind: 'create', name: '阵容', keep: keys });
+    assert.deepEqual(seeded.entries[1].keep, keys);
+    assert.deepEqual(seeded.entries[0], legacy.entries[0]);
+    assert.throws(() => editBook(legacy, { kind: 'create', name: '无效', keep: ['bad'] }));
+    console.log('PASS base cards from board, bench, gear and isolated preset');
+  }
   assert.ok(c.gear.every((g) => existsSync('assets/equipment-icons/' + g.name + '.png')));
   const hits = opportunities(steps, m, c, policy);
   assert.deepEqual(hits, opportunities(steps, m, c, policy));

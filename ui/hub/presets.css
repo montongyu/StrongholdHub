@@ -8,7 +8,7 @@
 }
 .cycle .preset-tools select,
 .preset-form input,
-.preset-form span {
+.preset-form > span {
   flex: 1;
   min-width: 0;
   max-width: 100%;
@@ -61,4 +61,68 @@
   .preset-tools button {
     min-width: 29px;
   }
+}
+.preset-seed {
+  flex: 1 0 100%;
+  min-width: 0;
+  padding: 6px;
+  background: var(--surface);
+  border-radius: 13px;
+  margin: 5px 0;
+}
+.preset-seed summary {
+  padding: 7px;
+  color: var(--blue);
+  cursor: pointer;
+  font-weight: 600;
+}
+.preset-seed summary b {
+  float: right;
+}
+.seed-groups {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  flex-wrap: wrap;
+  padding: 4px;
+}
+.seed-groups button {
+  flex: 1;
+  gap: 3px;
+  white-space: nowrap;
+  min-width: max-content;
+}
+.seed-items {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(116px, 100%), 1fr));
+  gap: 5px;
+  padding: 5px;
+  overflow-y: auto;
+  max-height: 30dvh;
+}
+.seed-items button {
+  justify-content: flex-start;
+  gap: 7px;
+  position: relative;
+  min-height: 50px;
+  text-align: left;
+}
+.seed-items .face {
+  flex: none;
+  width: 35px;
+  height: 35px;
+}
+.seed-items button > svg {
+  position: absolute;
+  right: 0;
+  top: 0;
+  background: var(--blue);
+  color: var(--pane);
+  border-radius: 50%;
+  padding: 2px;
+}
+.preset-seed [aria-pressed='true'] {
+  color: var(--blue);
+  background: var(--selection);
+  box-shadow: inset 0 0 0 1px currentColor;
 }

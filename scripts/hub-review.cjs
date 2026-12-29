@@ -541,6 +541,44 @@ module.exports = async (win) => {
   assert.equal(await run('document.querySelectorAll(".pool-list .pool-row").length'), 88);
   await shot('hub-market', 1280, 850, 'light');
   await scrollHint('.pool-list');
+  await click('.hunt-summary button:first-child');
+  assert.equal(await run('document.querySelectorAll(".hunt-rows button").length'), 9);
+  assert.equal(await run('document.querySelectorAll(".hunt-rows button:enabled").length'), 5);
+  await run('document.querySelector(".hunt-history").scrollIntoView({block:"center"})');
+  await shot('hub-hunt', 1280, 850, 'light');
+  win.setContentSize(360, 740);
+  await pause(240);
+  await run('document.querySelector(".hunt-history").scrollIntoView({block:"center"})');
+  await shot('hub-hunt-compact', 360, 740, 'dark');
+  assert.ok(
+    await run(
+      'document.querySelector(".hunt-rows").scrollWidth<=document.querySelector(".hunt-rows").clientWidth',
+    ),
+  );
+  win.setContentSize(1280, 850);
+  await pause(240);
+  await click('.hunt-filter');
+  assert.equal(await run('document.querySelectorAll(".hunt-rows button").length'), 5);
+  await click('.hunt-rows button:nth-child(3)');
+  assert.equal(await run('document.querySelector(".market-nav select").value'), '9');
+  assert.match(await run('document.querySelector(".market-shop [aria-pressed=true]").innerText'), /风丸/);
+  await waitFor(
+    () => run('document.querySelector("main").scrollTop===0'),
+    'market totals visible on arrival',
+  );
+  await shot('hub-hunt-jump', 1280, 850, 'dark');
+  await click('.hunt-back');
+  assert.equal(await run('document.querySelector(".market-nav select").value'), '8');
+  assert.equal(await run('document.querySelectorAll(".market-shop [aria-pressed=true]").length'), 0);
+  await click('.hunt-filter');
+  await click('.hunt-summary button:first-child');
+  await waitFor(
+    () =>
+      run(
+        'document.querySelector("main").scrollTop===0 && !document.querySelector("main[data-scrolling],.sidebar[data-scrolling]")',
+      ),
+    'market scroll settles after restore',
+  );
   const targetName = () => run('document.querySelector(".target-op b").innerText');
   const arrowX = () =>
     run('document.querySelector(".target-controls button:last-child").getBoundingClientRect().x');
@@ -703,6 +741,30 @@ module.exports = async (win) => {
     await click('.preset-form [type=submit]');
   };
   const readBook = () => run(`JSON.parse(localStorage.getItem('${cycleKey}'))`);
+  await click('[aria-label="新建保留方案"]');
+  await click('.preset-seed summary');
+  await click('.seed-groups button:first-child');
+  assert.equal(await run('document.querySelectorAll(".seed-items button[aria-pressed=true]").length'), 6);
+  await click('.seed-items button[aria-label="场上 折桠"]');
+  await click('.seed-groups button:nth-child(2)');
+  win.setContentSize(360, 740);
+  await pause(240);
+  await run('document.querySelector(".preset-form").scrollIntoView({block:"center"})');
+  await shot('hub-lineup-seed', 360, 740, 'dark');
+  assert.ok(
+    await run(
+      'document.querySelector(".seed-items").scrollWidth<=document.querySelector(".seed-items").clientWidth',
+    ),
+  );
+  await presetName('第八回合');
+  const seedEntry = (await readBook()).entries[1];
+  assert.equal(seedEntry.keep.length, 7);
+  assert.ok(!seedEntry.keep.includes('char:12') && seedEntry.keep.includes('char:236'));
+  assert.equal(await run('document.querySelectorAll(".cycle-list button").length'), 7);
+  await click('[aria-label="删除保留方案"]');
+  await click('[aria-label="确认删除"]');
+  win.setContentSize(1250, 810);
+  await pause(240);
   await click('[aria-label="复制保留方案"]');
   await presetName('默认方案');
   await shows('已有同名方案');

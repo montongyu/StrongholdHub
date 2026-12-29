@@ -3,11 +3,40 @@ const { readdirSync } = require('node:fs');
 const { analyze } = require('../dist/hub/replay');
 const { shelfHistory, productKey, regularProduct } = require('../dist/hub/shelf');
 const { own } = require('../dist/hub/bookmarks');
+const { offerWindows } = require('../dist/hub/hunt');
+const { budget } = require('../dist/hub/market');
 const base = 'scripts/fixtures/records/';
 let count = 0,
   seen = 0;
 for (const file of readdirSync(base).filter((f) => f.endsWith('.jsonl'))) {
-  const { steps } = analyze('.', base + file);
+  const { steps, market } = analyze('.', base + file);
+  if (market) {
+    const catalog = shelfHistory(steps, 0);
+    for (const target of market.cards) {
+      const windows = offerWindows(catalog, steps, market, target, 0);
+      const affordable = windows.filter((w) => w.ok);
+      if (file.includes('v3_1_1-single-full') && target.name === '风丸' && windows.length) {
+        assert.deepEqual([windows.length, affordable.length], [9, 5]);
+        assert.equal(offerWindows(catalog, steps, market, target, 99).filter((w) => w.ok).length, 0);
+      }
+      for (const w of windows) {
+        const possible = [];
+        for (let at = w.start; at <= w.end; at++) {
+          const v = steps[at].state;
+          const item = v.shop.find((c) => c.i === w.slot);
+          assert.equal(item.chess, target.id);
+          assert.equal(item.n, target.name);
+          assert.ok(!item.standInFor);
+          if (!v.pendingCommand && budget(v, market, 0, [w.slot]).ok) possible.push(at);
+        }
+        assert.equal(w.ok, possible.length > 0);
+        if (w.ok) {
+          assert.equal(w.at, possible[0]);
+          assert.equal(w.balance, steps[w.at].state.gold - w.price);
+        } else assert.ok(w.reason);
+      }
+    }
+  }
   for (const group of shelfHistory(steps, 4)) {
     for (const hit of group.hits) {
       seen++;

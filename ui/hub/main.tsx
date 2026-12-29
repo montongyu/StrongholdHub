@@ -338,7 +338,8 @@ function App() {
   const [cycleTarget, chooseCycle] = useState<{ state: Position; i: number }>();
   const [shelfKey, chooseShelf] = useState<string>();
   const [savedFirst, filterShelf] = useState(false);
-  const needShelf = !!rec && !realtime && (panel === 'find' || panel === 'shelf');
+  const [page, setPage] = useState(0);
+  const needShelf = !!rec && !realtime && (page === 9 || panel === 'find' || panel === 'shelf');
   const catalog = useMemo(
     () => (needShelf && rec ? shelfHistory(rec.steps, prefsState.reserve) : []),
     [needShelf, rec, prefsState.reserve],
@@ -373,7 +374,6 @@ function App() {
     }
   }
   const name = realtime ? '实时对局' : id < 0 ? rec?.name : samples[id][0];
-  const [page, setPage] = useState(0);
   const pageRail = useRail<HTMLElement>(page, hidden);
   const [marketTarget, chooseTarget] = useState<{ id: number }>();
   const data = realtime ? live?.analysis : rec?.analysis;
@@ -969,6 +969,7 @@ function App() {
             v={v}
             market={realtime ? live?.market : rec?.market}
             target={marketTarget}
+            browse={realtime ? undefined : { catalog, steps, index, jump }}
             reserve={prefsState.reserve}
             changeReserve={(reserve) => config({ ...prefsState, reserve })}
             rounds={realtime ? [] : rounds}

@@ -1,0 +1,83 @@
+.hunt-history {
+  margin-top: 12px;
+  border-top: 1px solid var(--line);
+  padding-top: 6px;
+}
+.hunt-summary,
+.hunt-rows button,
+.hunt-rows strong {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.hunt-summary {
+  justify-content: space-between;
+  flex-wrap: wrap;
+}
+.hunt-summary button {
+  padding: 6px;
+  gap: 4px;
+  font-weight: 600;
+}
+.hunt-summary svg,
+.hunt-rows svg {
+  width: 16px;
+  flex: none;
+}
+.hunt-summary button:first-child[aria-expanded='true'] svg {
+  transform: rotate(90deg);
+}
+.hunt-summary .hunt-filter,
+.hunt-back,
+.hunt-rows strong {
+  color: var(--blue);
+}
+.hunt-summary [aria-pressed='true'] {
+  background: var(--selection);
+  border-radius: 12px;
+}
+.hunt-rows {
+  position: relative;
+  max-height: min(228px, 36dvh);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 4px;
+}
+.hunt-rows button {
+  width: 100%;
+  min-height: 44px;
+  justify-content: space-between;
+  padding: 7px 10px;
+  flex-wrap: wrap;
+}
+.hunt-rows [aria-current] {
+  background: var(--tint);
+}
+.hunt-rows button:disabled {
+  opacity: 1;
+  color: var(--muted);
+}
+.hunt-rows button:not(.text) {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+}
+.hunt-rows button > span:first-child {
+  text-align: left;
+}
+.hunt-rows strong {
+  justify-content: flex-end;
+}
+.hunt-rows .hunt-reason {
+  text-align: right;
+}
+.hunt-rows .text {
+  justify-content: center;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .hunt-summary svg {
+    transition: transform 0.2s var(--ease-sheet);
+  }
+  .hunt-rows {
+    animation: reveal 0.18s ease-out;
+  }
+}

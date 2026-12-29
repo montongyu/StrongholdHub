@@ -16,7 +16,7 @@ import {
   Repeat2,
 } from 'lucide-preact';
 import { keepKey, opportunities, preview } from '../../src/hub/cycle';
-import type { Action } from '../../src/hub/presets';
+import { lineupSeed, type Action } from '../../src/hub/presets';
 import { useBook } from './keep';
 import { Presets } from './presets';
 import { blocked } from '../../src/hub/market';
@@ -158,6 +158,7 @@ function Desk({
       focus(undefined);
       setOmit(undefined);
       if (!next.entries[next.active].keep.length && tab === 2) pick(0);
+      if (action.kind === 'create' && action.keep?.length) pick(2);
     }
     fail('');
     return '';
@@ -513,7 +514,12 @@ function Desk({
               <span>本局 {saved.length} 件</span>
             )}
           </div>
-          <Presets book={book} change={change} />
+          <Presets
+            book={book}
+            change={change}
+            snapshot={() => ({ round: v.round, items: lineupSeed(v, m, c) })}
+            icon={(op) => <Face op={op} />}
+          />
           <div
             class="segments"
             role="group"
