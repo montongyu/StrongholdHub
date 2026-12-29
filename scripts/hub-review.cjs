@@ -588,7 +588,53 @@ module.exports = async (win) => {
   const dest = await run('document.querySelector(".destinations").textContent');
   await click('.original');
   assert.notEqual(await run('document.querySelector(".destinations").textContent'), dest);
+  await click('.refine');
+  await waitFor(
+    () => run('document.querySelectorAll(".manual-board [data-adjusted=true]").length===2'),
+    'refine recommended layout',
+  );
+  await click('[aria-label="撤销换位"]');
+  assert.ok(await run('document.querySelector(".manual-actions .primary").disabled'));
   await click('dialog [aria-label="关闭"]');
+  await click('.manual-open');
+  const zhe = '.manual-board [title^="折桠"]',
+    wei = '.manual-board [title^="维伊"]';
+  const moved = () => run('document.querySelectorAll(".manual-board [data-adjusted=true]").length');
+  await waitFor(() => run('!!document.querySelector(".manual-board")'), 'manual swaps');
+  assert.ok(await run('document.querySelector(".manual-actions .primary").disabled'));
+  await click(zhe);
+  await click(wei);
+  assert.equal(await moved(), 2);
+  await click('[aria-label="撤销换位"]');
+  assert.equal(await moved(), 0);
+  await click('[aria-label="重做换位"]');
+  assert.equal(await moved(), 2);
+  await click('.manual-actions .text');
+  assert.equal(await moved(), 0);
+  await click('.manual-actions .text');
+  await click('[aria-label="重置站位"]');
+  assert.equal(await moved(), 0);
+  await run(`(()=>{
+    const a=document.querySelector('${zhe}'),b=document.querySelector('${wei}');
+    const dataTransfer=new DataTransfer();
+    for(const [node,event] of [[a,'dragstart'],[b,'dragover'],[b,'drop'],[a,'dragend']]){
+      node.dispatchEvent(new DragEvent(event,{bubbles:true,cancelable:true,dataTransfer}));
+    }
+  })()`);
+  assert.equal(await moved(), 2);
+  await click('.manual-actions .primary');
+  await waitFor(() => run('!!document.querySelector(".manual .forecast-results")'), 'manual results');
+  assert.match(await run('document.querySelector(".forecast-lead").textContent'), /换位后平均少扣\s*1\.25/);
+  await shot('hub-manual', 1250, 850, 'light');
+  await shot('hub-manual-compact', 360, 740, 'dark');
+  assert.ok(
+    await run('document.querySelector(".manual").scrollWidth<=document.querySelector(".manual").clientWidth'),
+  );
+  await click('[aria-label="撤销换位"]');
+  assert.ok(await run('!document.querySelector(".manual .forecast-results")'));
+  await press('Escape');
+  win.setContentSize(1250, 850);
+  await pause(240);
   await page(9);
   await waitFor(() => run('!!document.querySelector(".lab-totals")'), 'DPS worker');
   const dps = () => run('document.querySelector(".dps-num").textContent');

@@ -48,6 +48,7 @@ import { Report, type ReportStatus } from './report';
 import { stamp, type Bookmark } from '../../src/hub/bookmarks';
 import './interaction.css';
 import { Forecast } from './forecast';
+import { ManualBoard } from './manual';
 import { MarketPage } from './market';
 import { blocked } from '../../src/hub/market';
 import { SupportPage } from './support';
@@ -1184,18 +1185,31 @@ function App() {
                 </div>
               )}
               {canRun && v.gameVersion === 'V3_1_1' && v.board.length >= 2 && (
-                <button
-                  class="optimize"
-                  disabled={busy}
-                  onClick={() => {
-                    compare();
-                    simulate({ step, revision, optimize: locks });
-                    show('forecast');
-                  }}
-                >
-                  <Shuffle />
-                  优化站位
-                </button>
+                <div class="position-tools">
+                  <button
+                    class="optimize"
+                    disabled={busy}
+                    onClick={() => {
+                      compare();
+                      simulate({ step, revision, optimize: locks });
+                      show('forecast');
+                    }}
+                  >
+                    <Shuffle />
+                    优化站位
+                  </button>
+                  <button
+                    class="optimize manual-open"
+                    disabled={busy}
+                    onClick={() => {
+                      compare();
+                      simulate({ step, revision, manual: { locks, targets: [] } });
+                      show('forecast');
+                    }}
+                  >
+                    手动换位
+                  </button>
+                </div>
               )}
               <div class="bond-group">
                 <div class="line bonds">
@@ -1248,7 +1262,9 @@ function App() {
       <dialog
         class={
           panel === 'forecast'
-            ? 'forecast'
+            ? currentRequest?.manual
+              ? 'forecast manual'
+              : 'forecast'
             : panel === 'find'
               ? 'commands'
               : panel === 'notes' || panel === 'report'
@@ -1284,7 +1300,14 @@ function App() {
                   : panel === 'notes'
                     ? '复盘标记'
                     : panel === 'forecast'
-                      ? (currentRequest?.optimize ? '站位优化' : '战前推演') + ' · 第 ' + round + ' 回合'
+                      ? (currentRequest?.manual
+                          ? '手动换位'
+                          : currentRequest?.optimize
+                            ? '站位优化'
+                            : '战前推演') +
+                        ' · 第 ' +
+                        round +
+                        ' 回合'
                       : panel === 'library'
                         ? '回放库'
                         : panel === 'settings'
@@ -1314,6 +1337,8 @@ function App() {
                   <Report rec={rec} index={index} marks={marks ?? []} jump={returnToBoard} />
                 )}
               </>
+            ) : panel === 'forecast' && currentRequest?.manual && v ? (
+              <ManualBoard base={currentRequest} view={v} />
             ) : panel === 'forecast' ? (
               currentRequest && (
                 <>
@@ -1328,6 +1353,24 @@ function App() {
                   )}
                   <Forecast
                     request={currentRequest}
+                    refine={
+                      currentRequest.optimize
+                        ? (a, b) => {
+                            simulate({
+                              revision: currentRequest.revision,
+                              step: currentRequest.step,
+                              manual: {
+                                locks,
+                                targets: [
+                                  [a, b],
+                                  [b, a],
+                                ],
+                              },
+                            });
+                            modal.current?.scrollTo(0, 0);
+                          }
+                        : undefined
+                    }
                     board={v?.board ?? []}
                     multi={!!v?.modeId?.startsWith('mode_multi')}
                     close={() => show('')}

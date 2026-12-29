@@ -4,7 +4,13 @@ import type { SimHost, SimResult } from '../main/sim-service';
 import { project, type Position } from './state';
 
 export type Swap = { out: number; source: 'shop' | 'bench'; incoming: number };
-export type Request = { revision: number; step: number | 'live'; swap?: Swap; optimize?: number[] };
+export type Request = {
+  revision: number;
+  step: number | 'live';
+  swap?: Swap;
+  optimize?: number[];
+  manual?: import('./manual').Manual;
+};
 export type Layout = { checked: number; moved: number[]; layersOnly: boolean };
 type Forecast = Pick<
   SimResult,

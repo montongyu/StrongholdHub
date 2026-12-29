@@ -12,11 +12,13 @@ export function Forecast({
   multi,
   close,
   board,
+  refine,
 }: {
   request: Request;
   multi: boolean;
   close: () => void;
   board: Position['board'];
+  refine?: (a: number, b: number) => void;
 }) {
   const [original, toggle] = useState(false);
   const [metric, select] = useState<Metric>('summary');
@@ -58,7 +60,7 @@ export function Forecast({
       </div>
     );
   const { before, after, seeds, reason, layout } = result;
-  const label = layout ? '换位后' : '换人后';
+  const label = layout || request.manual ? '换位后' : '换人后';
   const pair = layout?.moved.map((id) => board.find((u) => u.id === id)!);
   const rows = new Map([...before.layerGains, ...(after?.layerGains ?? [])].map((b) => [b.id, b.name]));
   const notes = [...new Set([...before.assumptions, ...(after?.assumptions ?? [])])];
@@ -135,6 +137,11 @@ export function Forecast({
               </span>
             ))}
           </div>
+          {refine && (
+            <button class="text refine" onClick={() => refine(pair[0].id, pair[1].id)}>
+              微调推荐站位
+            </button>
+          )}
         </div>
       )}
       <div class="forecast-stats">
@@ -249,7 +256,7 @@ export function Forecast({
               </>
             )}
             。扣血按每次最多 10 点估算，未计协防。
-            {layout
+            {layout || request.manual
               ? '只比较已占用格，保持各自朝向。锁定、精锐、带装备、替补及带召唤物的干员不移动。'
               : after && '两组使用相同的随机种子，换入干员沿用原格与朝向。'}
           </p>

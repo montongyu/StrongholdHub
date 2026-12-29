@@ -14,6 +14,7 @@ import { recentRecords } from './records';
 import { optimize } from './placement';
 import { supportCatalog } from './market-catalog';
 import { benchmark } from './benchmark';
+import { arrange } from './manual';
 
 const fixtures = [
   'v3_1_1-single-full',
@@ -151,6 +152,10 @@ export function installHub(
           });
         });
         if (source !== record || stamp(source.file) !== source.stamp) return stale;
+      }
+      if (req.manual !== undefined) {
+        if (req.swap || req.optimize) return { error: '请选择一种推演方式' };
+        inputs = arrange(inputs, req.manual);
       }
       const result =
         Array.isArray(req.optimize) && !('error' in inputs)

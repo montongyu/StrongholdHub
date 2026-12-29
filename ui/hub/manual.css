@@ -1,0 +1,112 @@
+.position-tools {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+.refine {
+  width: 100%;
+  background: var(--surface);
+  margin-top: 14px;
+  min-height: 40px;
+}
+.position-tools .optimize {
+  padding-inline: 3px;
+  gap: 5px;
+}
+dialog.forecast.manual {
+  width: min(710px, 95vw);
+  max-height: 90dvh;
+  overflow: auto;
+  scrollbar-width: auto;
+}
+.manual-board .piece {
+  position: absolute;
+  translate: -50% -50%;
+  cursor: grab;
+  touch-action: manipulation;
+}
+.manual-board .piece > * {
+  pointer-events: none;
+}
+.manual-board .piece:disabled {
+  cursor: default;
+  opacity: 0.68;
+}
+.manual-board .piece[data-adjusted='true'] .face {
+  border-color: #50e9fc;
+  box-shadow: 0 0 0 2px #18374f;
+}
+.manual-board .piece:is([aria-pressed='true'], [data-over='true']) {
+  z-index: 4;
+  transform: scale(1.09);
+}
+.manual-board .piece:is([aria-pressed='true'], [data-over='true']) .face {
+  outline: 3px solid #84ffdb;
+  outline-offset: 2px;
+}
+.manual-toolbar,
+.manual-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.manual-toolbar {
+  margin: 12px 0;
+}
+.manual-toolbar strong {
+  margin-right: auto;
+}
+.manual-toolbar button {
+  background: var(--surface);
+  padding: 7px;
+}
+.manual-actions {
+  justify-content: space-between;
+  gap: 12px;
+  margin-top: 15px;
+}
+.manual-actions button {
+  min-height: 40px;
+  border-radius: 12px;
+  padding-inline: 18px;
+}
+.manual-actions .text {
+  background: var(--surface);
+}
+.manual .forecast-lead {
+  margin-top: 10px;
+}
+@media (max-width: 864px) {
+  .inspector > .position-tools {
+    grid-column: 1;
+    grid-row: 4;
+  }
+}
+@media (max-width: 490px) {
+  .manual-toolbar strong {
+    font-size: 0.91rem;
+  }
+  .manual-toolbar {
+    gap: 4px;
+  }
+  .manual-toolbar button {
+    padding: 4px;
+  }
+  .manual-actions button {
+    padding-inline: 12px;
+  }
+  .manual-board .piece {
+    width: 9.6cqw;
+    height: 9.6cqw;
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .manual-board .piece {
+    transition:
+      left 0.28s var(--ease-sheet),
+      top 0.28s var(--ease-sheet),
+      transform 0.14s,
+      opacity 0.15s;
+  }
+}

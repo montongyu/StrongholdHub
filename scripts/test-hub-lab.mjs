@@ -1,5 +1,7 @@
 import assert from 'node:assert/strict';
 import { restore } from '../dist/hub/replay.js';
+import { arrange } from '../dist/hub/manual.js';
+import { compare } from '../dist/hub/simulation.js';
 import { propose, optimize } from '../dist/hub/placement.js';
 import { applyMoves } from '../dist/main/plugins/formation.js';
 import { SimWorkerHostClient } from '../dist/main/sim-service.js';
@@ -87,6 +89,52 @@ try {
   assert.deepEqual(r.layout, { checked: 8, moved: [30, 72], layersOnly: false });
   assert.equal(r.before.meanLeaks, 6);
   assert.equal(r.after.meanLeaks, 4.75);
+  const targets = [
+    [30, 72],
+    [72, 30],
+  ];
+  const manual = (targets, locks = [], before = s) => arrange({ before }, { targets, locks });
+  const moved = manual(targets);
+  const verified = await compare(host, moved, signal);
+  assert.equal(verified.before.meanLeaks, r.before.meanLeaks);
+  assert.equal(verified.after.meanLeaks, r.after.meanLeaks);
+  for (const bad of [
+    [],
+    [[30, 72]],
+    [
+      [30, 72],
+      [30, 72],
+    ],
+    [
+      [30, 72],
+      [72, 9999],
+    ],
+    [
+      [30, 30],
+      [72, 72],
+    ],
+    [
+      [30, 72],
+      [72, 30, 0],
+    ],
+    [[30, 72], null],
+  ])
+    assert.ok(manual(bad).error);
+  assert.ok(manual(targets, [30]).error);
+  assert.ok(manual(targets, [], { ...s, summons: [{ ownerUid: 72 }] }).error);
+  assert.ok(manual(targets, [], { ...s, boss: true }).error);
+  for (const patch of [{ items: ['x'] }, { standInFor: 'x' }, { chessId: 'elite' }])
+    assert.ok(
+      manual(targets, [], { ...s, board: s.board.map((u) => (u.uid === 30 ? { ...u, ...patch } : u)) }).error,
+    );
+  const third = proposals.flatMap((p) => p.moves).find((m) => m.uid !== 30 && m.uid !== 72).uid;
+  const loop = manual([
+    [30, 72],
+    [72, third],
+    [third, 30],
+  ]);
+  assert.equal(loop.after.board.find((u) => u.uid === third).x, s.board.find((u) => u.uid === 30).x);
+  console.log('PASS manual swaps, multi-unit cycles, invalid destinations and protected units');
   assert.deepEqual(s, original);
   const layers = await optimize(host, restore('.', file, 568).before, [], signal);
   assert.equal(layers.layout.layersOnly, true);
