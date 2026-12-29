@@ -62,5 +62,5 @@ export function project(v: ViewState) {
   };
 }
 export type Position = ReturnType<typeof project>;
-export type Moment = { state: Position; time: number };
-export type Recording = { steps: Moment[]; name: string; analysis: Analysis };
+export type Moment = { state: Position; time: number; frame: number };
+export type Recording = { steps: Moment[]; name: string; analysis: Analysis; revision?: number };

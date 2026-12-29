@@ -79,6 +79,12 @@ main {
 .segments:has(button:nth-child(3)) {
   --count: 3;
 }
+.segments:has(button:nth-child(4)) {
+  --count: 4;
+}
+.segments:has(button:nth-child(4)[aria-pressed='true']):before {
+  transform: translateX(300%);
+}
 .segments:has(button:nth-child(2)[aria-pressed='true']):before {
   transform: translateX(100%);
 }

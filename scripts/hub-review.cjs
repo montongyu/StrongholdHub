@@ -45,6 +45,42 @@ module.exports = async (win) => {
     assert.equal(info[2], 0);
   }
   await shot('hub-light', 1280, 850, 'light');
+  await click('.simulate');
+  for (let i = 0; i < 320; i++) {
+    if (await run('!!document.querySelector(".forecast-results, .forecast-wait[role=alert]")')) break;
+    await pause(100);
+  }
+  assert.ok(
+    await run('!!document.querySelector(".forecast-results")'),
+    await run('document.querySelector("dialog").innerText'),
+  );
+  assert.match(await run('document.querySelector(".forecast-lead").innerText'), /3\.25/);
+  await shot('hub-forecast', 1280, 850, 'light');
+  await shot('hub-forecast-compact', 360, 720, 'dark');
+  await click('.forecast .segments button:nth-child(2)');
+  await shot('hub-damage-compact', 360, 720, 'dark');
+  assert.match(await run('document.querySelector(".unit-metrics").innerText'), /风丸/);
+  assert.match(await run('document.querySelector(".unit-metrics").innerText'), /3行4列/);
+  await click('.forecast .segments button:last-child');
+  assert.equal(
+    await run(
+      'getComputedStyle(document.querySelector(".forecast .segments")).getPropertyValue("--count").trim()',
+    ),
+    '4',
+  );
+  assert.match(await run('document.querySelector(".unit-metrics").innerText'), /平均承伤/);
+  assert.ok(
+    await run(
+      'document.querySelector(".forecast").scrollWidth <= document.querySelector(".forecast").clientWidth',
+    ),
+  );
+  await click('dialog [aria-label="关闭"]');
+  await click('.simulate');
+  await click('.forecast-wait button');
+  await waitFor(() => run('!document.querySelector("dialog").open'), 'cancel forecast');
+  assert.ok((await run('window.hub.simulate({step:0,revision:-1})')).error);
+  win.setContentSize(1280, 850);
+  await pause(280);
   onlyMain();
   const zoomKey = async (keyCode, expected, shift = false) => {
     const modifiers = shift ? ['control', 'shift'] : ['control'];
@@ -256,6 +292,7 @@ module.exports = async (win) => {
   current = {
     listening: true,
     state: eight,
+    revision: 101,
     frames: 10,
     age: 0,
     message: '已同步',
@@ -267,8 +304,15 @@ module.exports = async (win) => {
   await waitFor(() => run('document.querySelector(".shell").dataset.source==="live"'), 'live view');
   onlyMain();
   await shot('hub-live', 360, 720, 'dark');
-  current = { ...current, state: { ...eight, viewingSeat: 9 } };
+  replace(
+    'hub:simulate',
+    () => new Promise((resolve) => setTimeout(() => resolve({ error: 'stale result' }), 1000)),
+  );
+  await click('.simulate');
+  await waitFor(() => run('!!document.querySelector(".forecast-wait")'), 'forecast pending');
+  current = { ...current, revision: 102, state: { ...eight, viewingSeat: 9 } };
   await shows('观战 9P');
+  await waitFor(() => run('!document.querySelector("dialog").open'), 'discard stale simulation');
   assert.ok(
     await run('!document.querySelector(".exchange") && !document.querySelector(".piece:not(:disabled)")'),
   );
@@ -283,6 +327,7 @@ module.exports = async (win) => {
     message: '已同步 · 缺少开局信息',
   };
   await shows('基础盟约试算');
+  assert.ok(await run('!document.querySelector(".simulate")'));
   await shot('hub-limited', 760, 750, 'light');
   await click('.stop-live');
   await click('dialog .primary');

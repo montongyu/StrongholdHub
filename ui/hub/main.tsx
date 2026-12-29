@@ -30,6 +30,7 @@ import {
   Monitor,
   Eye,
   Undo2,
+  Swords,
 } from 'lucide-preact';
 import { advise, modes, targets, type Options, type Plan } from '../../src/hub/advice.mjs';
 import type { Position, Recording } from '../../src/hub/state';
@@ -40,6 +41,8 @@ import { Tier } from './tier';
 import './tier.css';
 import { Timeline } from './timeline';
 import './interaction.css';
+import { Forecast } from './forecast';
+import { unavailable, type Request, type Comparison } from '../../src/hub/simulation';
 import roster from '../../vendor/stronghold-lab/db.json';
 
 import type { Live, Probe } from '../../src/hub/live';
@@ -47,6 +50,8 @@ type Unit = Position['board'][number] | Position['bench'][number] | Position['sh
 declare global {
   interface Window {
     hub: {
+      simulate: (request: Request) => Promise<Comparison>;
+      cancel: () => void;
       record: (id: number | string) => Promise<Recording | null>;
       recent: () => Promise<{ file: string; time: number }[]>;
       live: () => Promise<Live>;
@@ -243,6 +248,38 @@ function App() {
   const chosen = result?.plans[variant] ?? result?.plans[0];
   const [trial, setTrial] = useState<Plan>();
   const preview = trial === chosen ? chosen : undefined;
+  const [request, simulate] = useState<Request>();
+  const revision = realtime ? live?.revision : rec?.revision;
+  const step = realtime ? 'live' : index;
+  const canRun = v && !unavailable(v) && revision != null;
+  const forecastButton = canRun && (
+    <button
+      class="simulate"
+      disabled={busy}
+      onClick={() => {
+        play(false);
+        simulate({
+          step,
+          revision,
+          swap: chosen
+            ? {
+                source: chosen.shop ? 'shop' : 'bench',
+                out: chosen.out.id,
+                incoming: 'i' in chosen.unit ? chosen.unit.i : chosen.unit.id,
+              }
+            : undefined,
+        });
+        show('forecast');
+      }}
+    >
+      <Swords />
+      {chosen ? '战前推演' : '推演原阵'}
+    </button>
+  );
+  const currentRequest = request?.revision === revision && request?.step === step ? request : undefined;
+  useEffect(() => {
+    if (panel === 'forecast' && !currentRequest) show('');
+  }, [panel, currentRequest]);
   const [speed, setSpeed] = useState(1);
   const [focus, setFocus] = useState<{ state: Position; bond?: string; item?: number }>();
   const selection = focus?.state === v ? focus : undefined;
@@ -839,27 +876,33 @@ function App() {
                       <b>{chosen.shop ? '购入 ' + chosen.cost + ' 金' : '备战席上场'}</b>
                       <b>剩 {chosen.balance} 金</b>
                     </div>
-                    <button
-                      class="compare"
-                      aria-pressed={!!preview}
-                      onClick={() => compare(preview ? undefined : chosen)}
-                    >
-                      {preview ? (
-                        <>
-                          <Undo2 />
-                          还原阵容
-                        </>
-                      ) : (
-                        <>
-                          <Eye />
-                          预览换人
-                        </>
-                      )}
-                    </button>
+                    <div class="plan-actions">
+                      <button
+                        class="compare"
+                        aria-pressed={!!preview}
+                        onClick={() => compare(preview ? undefined : chosen)}
+                      >
+                        {preview ? (
+                          <>
+                            <Undo2 />
+                            还原阵容
+                          </>
+                        ) : (
+                          <>
+                            <Eye />
+                            预览换人
+                          </>
+                        )}
+                      </button>
+                      {forecastButton}
+                    </div>
                   </div>
                 </div>
               ) : (
-                <p class="reason">{result?.reason}</p>
+                <div class="reason">
+                  {result?.reason}
+                  {forecastButton}
+                </div>
               )}
               <div class="line bonds">
                 <h2>{preview ? '原阵盟约' : '生效盟约'}</h2>
@@ -897,22 +940,48 @@ function App() {
           </div>
         )}
       </main>
-      <dialog ref={modal} aria-labelledby="heading" onCancel={() => show('')}>
+      <dialog
+        class={panel === 'forecast' ? 'forecast' : ''}
+        ref={modal}
+        aria-labelledby="heading"
+        onCancel={() => show('')}
+      >
         <div class="line">
           <h2 id="heading">
-            {panel === 'library'
-              ? '回放库'
-              : panel === 'settings'
-                ? '策略偏好'
-                : panel === 'live'
-                  ? '连接实时对局'
-                  : '停止监听？'}
+            {panel === 'forecast'
+              ? '战前推演 · 第 ' + round + ' 回合'
+              : panel === 'library'
+                ? '回放库'
+                : panel === 'settings'
+                  ? '策略偏好'
+                  : panel === 'live'
+                    ? '连接实时对局'
+                    : '停止监听？'}
           </h2>
           <button aria-label="关闭" onClick={() => show('')}>
             <X />
           </button>
         </div>
-        {panel === 'library' ? (
+        {panel === 'forecast' ? (
+          currentRequest && (
+            <>
+              {chosen && (
+                <div class="duo">
+                  <Avatar u={chosen.out} />
+                  {chosen.out.n}
+                  <ArrowRight />
+                  <Avatar u={chosen.unit} />
+                  {chosen.unit.n}
+                </div>
+              )}
+              <Forecast
+                request={currentRequest}
+                multi={!!v?.modeId?.startsWith('mode_multi')}
+                close={() => show('')}
+              />
+            </>
+          )
+        ) : panel === 'library' ? (
           <div class="library">
             <button class="soft" disabled={busy} onClick={() => open(-1)} aria-label="导入回放">
               <FolderOpen />

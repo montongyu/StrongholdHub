@@ -61,4 +61,4 @@ export function buildLiveView(
     state: ready && raw.round ? project(raw) : null,
   };
 }
-export type Live = ReturnType<typeof buildLiveView>;
+export type Live = ReturnType<typeof buildLiveView> & { revision?: number };

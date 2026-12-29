@@ -1194,9 +1194,10 @@ app.whenReady().then(() => {
     app.quit();
   });
   if (hubMode) {
-    installHub(ROOT, () => win, () => hubCheck ? path.join(ROOT, 'scripts', 'fixtures', 'records') : appPaths.recordsDir);
-    ipcMain.handle('hub:live', () =>
-      buildLiveView(!!live, liveStatus, liveStream.engine.current, hubLastReceived, Date.now(), chess));
+    installHub(ROOT, () => win, () => hubCheck ? path.join(ROOT, 'scripts', 'fixtures', 'records') : appPaths.recordsDir, {
+      chess, engine: () => liveStream.engine, hostScript: appPaths.simWorkerHostScript, spRoot: builtinRoot,
+      live: () => buildLiveView(!!live, liveStatus, liveStream.engine.current, hubLastReceived, Date.now(), chess),
+    });
     ipcMain.handle('hub:probe', async () => {
       const cap = findCapturer(appPaths.capturerExe);
       const windows = await listWindows(appPaths.winHelperExe);

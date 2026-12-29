@@ -1,6 +1,12 @@
 import { BrowserWindow, dialog, ipcMain, Menu, app, nativeTheme } from 'electron';
 import { join } from 'node:path';
 import { Worker } from 'node:worker_threads';
+import { statSync } from 'node:fs';
+import type { LiveEngine } from '../engine/engine';
+import type { ChessData } from '../engine/chess';
+import { SimWorkerHostClient } from '../main/sim-service';
+import type { Live } from './live';
+import { compare, prepare, unavailable, type Request, type Inputs, type Comparison } from './simulation';
 import type { Recording } from './state';
 import { recentRecords } from './records';
 
@@ -13,7 +19,106 @@ const fixtures = [
   'v3_1-multi-early-stop',
 ];
 
-export function installHub(root: string, getWindow: () => BrowserWindow | null, recordsDir: () => string) {
+function stamp(file: string) {
+  const { size, mtimeMs, ino } = statSync(file);
+  return [size, mtimeMs, ino].join('/');
+}
+type Context = {
+  chess: ChessData;
+  engine: () => LiveEngine;
+  live: () => Live;
+  hostScript: string;
+  spRoot: string;
+};
+export function installHub(
+  root: string,
+  getWindow: () => BrowserWindow | null,
+  recordsDir: () => string,
+  ctx: Context,
+) {
+  const host = new SimWorkerHostClient({
+    hostScript: ctx.hostScript,
+    spRoot: ctx.spRoot,
+    idleTimeoutMs: 60000,
+  });
+  let version = 0,
+    record: { revision: number; frames: number[]; file: string; stamp: string } | undefined;
+  let task: AbortController | undefined;
+  let liveKey = '',
+    liveRevision = 0;
+  function current() {
+    const view = ctx.live();
+    const key =
+      view.state && !unavailable(view.state)
+        ? JSON.stringify([view.state, ctx.engine().buildSimSnapshot()])
+        : '';
+    if (key !== liveKey) {
+      liveKey = key;
+      liveRevision = ++version;
+    }
+    return { ...view, revision: liveRevision };
+  }
+  ipcMain.handle('hub:live', (e) => (e.sender === getWindow()?.webContents ? current() : null));
+  ipcMain.on('hub:cancel', (e) => {
+    if (e.sender === getWindow()?.webContents) task?.abort();
+  });
+  app.once('before-quit', () => {
+    task?.abort();
+    host.dispose(true);
+  });
+  ipcMain.handle('hub:simulate', async (e, req: Request): Promise<Comparison> => {
+    const owner = getWindow();
+    const stale = { error: '对局数据已变化，请重新推演' };
+    if (!owner || e.sender !== owner.webContents || !Number.isInteger(req?.revision)) return stale;
+    task?.abort();
+    const job = (task = new AbortController());
+    const stop = () => job.abort();
+    owner.once('closed', stop);
+    const timer = setTimeout(stop, 30000);
+    try {
+      let inputs: Inputs;
+      if (req.step === 'live') {
+        const view = current();
+        if (!view.state || view.revision !== req.revision) return stale;
+        inputs = prepare(ctx.engine(), ctx.chess, req.swap);
+      } else {
+        const source = record;
+        if (
+          !source ||
+          source.revision !== req.revision ||
+          !Number.isInteger(req.step) ||
+          source.frames[req.step] === undefined ||
+          stamp(source.file) !== source.stamp
+        )
+          return stale;
+        const frame = source.frames[req.step];
+        inputs = await new Promise<Inputs>((resolve, reject) => {
+          const worker = new Worker(join(__dirname, 'replay.js'), {
+            workerData: { root, file: source.file, hubRestore: true, frame, swap: req.swap },
+            resourceLimits: { maxOldGenerationSizeMb: 384 },
+          });
+          const end = () => void worker.terminate();
+          job.signal.addEventListener('abort', end, { once: true });
+          worker.once('message', resolve);
+          worker.once('error', reject);
+          worker.once('exit', () => {
+            job.signal.removeEventListener('abort', end);
+            reject(Error('回放中断'));
+          });
+        });
+        if (source !== record || stamp(source.file) !== source.stamp) return stale;
+      }
+      const result = await compare(host, inputs, job.signal);
+      if (req.step === 'live' && current().revision !== req.revision) return stale;
+      return result;
+    } catch {
+      return { error: job.signal.aborted ? '推演已中止，可重试' : '未能完成推演，请检查回放或稍后重试' };
+    } finally {
+      clearTimeout(timer);
+      owner.off('closed', stop);
+      if (task === job) task = undefined;
+    }
+  });
   ipcMain.on('hub:theme', (e, theme) => {
     if (e.sender === getWindow()?.webContents && ['dark', 'light', 'system'].includes(theme))
       nativeTheme.themeSource = theme;
@@ -43,14 +148,25 @@ export function installHub(root: string, getWindow: () => BrowserWindow | null, 
       if (!Number.isInteger(id) || !fixtures[id]) throw Error('未知回放');
       file = join(root, 'scripts', 'fixtures', 'records', 'fixture-' + fixtures[id] + '.jsonl');
     }
+    task?.abort();
     void active?.terminate();
+    const fileStamp = stamp(file);
     return new Promise<Recording>((resolve, reject) => {
       const worker = (active = new Worker(join(__dirname, 'replay.js'), {
         workerData: { root, file, hubReplay: true },
         resourceLimits: { maxOldGenerationSizeMb: 384 },
       }));
       const timer = setTimeout(() => void worker.terminate(), 20000);
-      worker.once('message', resolve);
+      worker.once('message', (data: Recording) => {
+        try {
+          if (active !== worker || stamp(file) !== fileStamp) throw Error('回放已更改');
+          data.revision = ++version;
+          record = { revision: version, file, stamp: fileStamp, frames: data.steps.map((s) => s.frame) };
+          resolve(data);
+        } catch {
+          reject(Error('回放已更改'));
+        }
+      });
       worker.once('error', () => reject(Error('回放文件无法解析')));
       worker.once('exit', () => {
         clearTimeout(timer);

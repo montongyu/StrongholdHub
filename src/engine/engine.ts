@@ -3591,11 +3591,15 @@ export class LiveEngine {
    * - 没有成员但仍有累计层数的盟约也保留；重算布局不会丢掉层数。
    */
   private computeCovenants(
-    board: ReadonlyArray<{ c: number; n: string; star: string; av?: string }>,
-    bench: ReadonlyArray<{ c: number; n: string; av?: string }>,
+    board: ReadonlyArray<{ id: number; c: number; n: string; star: string; av?: string }>,
+    bench: ReadonlyArray<{ id: number; c: number; n: string; av?: string }>,
     snapshot: { at: number; rows: Map<number, BondState> } | null,
     own = false,
+    equipment?: Map<number, number[]>,
   ): CovenantView[] {
+    const memberships = (u: { c: number; av?: string; id: number }) => equipment
+      ? this.attributor.getUnitBonds({ chess: u.c, av: u.av, equipChesses: equipment.get(u.id) ?? [] })
+      : unitBaseBonds(this.data, u.c, u.av);
     // 按基础棋子键去重（而非显示名），避免两张不同棋子替补成同一预备干员时被误合并成 1 人
     const counts = new Map<string, Map<string, string>>();
     const golden = new Map<string, string>();
@@ -3605,12 +3609,12 @@ export class LiveEngine {
     };
     for (const u of board) {
       const k = baseChessKey(this.data, u.c) || u.n;
-      for (const id of unitBaseBonds(this.data, u.c, u.av)) push(id, k, u.n);
+      for (const id of memberships(u)) push(id, k, u.n);
       if (u.star && !golden.has(k)) golden.set(k, u.n);
     }
     for (const u of bench) {
       const k = baseChessKey(this.data, u.c) || u.n;
-      for (const id of unitBaseBonds(this.data, u.c, u.av)) {
+      for (const id of memberships(u)) {
         if (this.data.bonds.get(id)?.bench) push(id, k, u.n);
       }
     }
@@ -3643,6 +3647,16 @@ export class LiveEngine {
         a.name.localeCompare(b.name, 'zh'),
     );
     return out;
+  }
+
+  /** Recompute membership without applying server counts from a different lineup. */
+  estimateLineup(board: Pick<BoardView, 'id' | 'c' | 'n' | 'av' | 'star'>[], bench: Pick<UnitView, 'id' | 'c' | 'n' | 'av'>[]) {
+    const equipment = new Map<number, number[]>();
+    if (this.roster) {
+      const roster = this.buildAttrRoster(this.roster, this.layout);
+      for (const u of [...roster.board, ...roster.bench]) equipment.set(u.id, u.equipChesses);
+    }
+    return this.computeCovenants(board, bench, null, false, equipment);
   }
 
   private buildAttrRoster(roster: Roster, units: UnitPos[]): AttrRosterSnap {
