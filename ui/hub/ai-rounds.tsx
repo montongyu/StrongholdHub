@@ -3,6 +3,7 @@ import { ChevronLeft, ChevronRight, ChevronsUp, Heart, ArrowRight, Coins } from 
 import type { Placement, Wave, Decision } from '../../src/hub/benchmark';
 import { changedRounds, tileChanges } from '../../src/hub/ai-placements';
 import { Tier } from './tier';
+import { LeakChart } from './ai-leaks';
 import './ai-rounds.css';
 
 const facings = { up: '上', down: '下', left: '左', right: '右' };
@@ -183,6 +184,8 @@ export function AiRounds({ left, right }: { left: Wave[]; right?: Wave[] }) {
     );
   }
   const read = (w?: Wave) => (w ? '漏怪 ' + w.lost : '无记录');
+  const tabs = ['站位', '经营', '选格'];
+  if (left.length && right?.length) tabs.push('漏怪');
   const inspect = (p: Picked) =>
     choose(p.side === current?.side && p.unit.cell === current.unit.cell ? undefined : p);
   return (
@@ -194,115 +197,137 @@ export function AiRounds({ left, right }: { left: Wave[]; right?: Wave[] }) {
         onKeyDown={(e) => {
           if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
           e.preventDefault();
-          const next = (tab + (e.key === 'ArrowLeft' ? 2 : 1)) % 3;
+          const next = (tab + (e.key === 'ArrowLeft' ? tabs.length - 1 : 1)) % tabs.length;
           const btn = e.currentTarget.querySelectorAll('button')[next];
           btn.focus();
           btn.click();
         }}
       >
-        {['站位', '经营', '选格'].map((label, i) => (
+        {tabs.map((label, i) => (
           <button aria-pressed={tab === i} onClick={() => switchTo(i)}>
             {label}
           </button>
         ))}
       </div>
-      <div class="ai-scrub">
-        <button aria-label="上一个模拟回合" disabled={!at} onClick={() => go(at - 1)}>
-          <ChevronLeft />
-        </button>
-        <b>第 {at + 1} 回合</b>
-        <input
-          type="range"
-          aria-label="模拟回合"
-          value={at}
-          min={0}
-          max={count - 1}
-          style={{ '--progress': (at / Math.max(1, count - 1)) * 100 + '%' }}
-          aria-valuetext={'第 ' + (at + 1) + ' 回合，模型' + read(rounds[0]) + '，规则' + read(rounds[1])}
-          onInput={(e) => go(+e.currentTarget.value)}
+      {tab === 3 && right ? (
+        <LeakChart
+          left={left}
+          right={right}
+          at={at}
+          visit={(i) => {
+            go(i);
+            switchTo(0);
+            requestAnimationFrame(() => {
+              const control = ref.current?.querySelector<HTMLInputElement>('.ai-scrub input');
+              control?.focus({ preventScroll: true });
+              ref.current?.scrollIntoView({
+                block: 'start',
+                behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth',
+              });
+            });
+          }}
         />
-        <button aria-label="下一个模拟回合" disabled={at === count - 1} onClick={() => go(at + 1)}>
-          <ChevronRight />
-        </button>
-      </div>
-      <div class="ai-maps">
-        {rounds.map((wave, side) => (
-          <div key={side}>
-            <div class="ai-outcome">
-              <b>{sides[side]}</b>
-              {wave && (
-                <>
-                  <span>
-                    <Heart />
-                    {wave.hp}
-                  </span>
-                  <span>{read(wave)}</span>
-                </>
-              )}
-            </div>
-            {!wave ? (
-              <div class="ai-empty">{!right && side === 1 ? '尚未结算' : '该回合无记录'}</div>
-            ) : tab !== 0 ? (
-              <Decisions key={at + '/' + tab} wave={wave} side={side} cells={tab === 2} locate={locate} />
-            ) : (
-              <div class="ai-grid" role="group" aria-label={sides[side] + '站位'}>
-                {shifted && current?.side === side && (
-                  <div
-                    class="tile-origin"
-                    aria-hidden="true"
-                    style={{
-                      gridArea:
-                        Math.floor(shifted.requested / 7) +
-                        1 +
-                        ' / ' +
-                        ((shifted.requested % 7) + 1) +
-                        ' / span 1 / span 1',
-                    }}
-                  />
-                )}
-                {Array.from({ length: 28 }, (_, cell) => {
-                  const unit = wave.placed.find((p) => p.cell === cell);
-                  return unit ? (
-                    <Piece
-                      key={unit.name + cell}
-                      av={faces.get(unit.name)}
-                      side={side}
-                      unit={unit}
-                      current={current}
-                      inspect={inspect}
-                    />
-                  ) : (
-                    <span key={cell} />
-                  );
-                })}
-              </div>
-            )}
-          </div>
-        ))}
-      </div>
-      <div class="ai-caption" role="status">
-        {tab === 2 ? (
-          next == null ? (
-            '选格与最终部署对照'
-          ) : (
-            <button class="text tile-next" onClick={() => go(next)}>
-              查看部署调整 · 第 {next + 1} 回合
+      ) : (
+        <>
+          <div class="ai-scrub">
+            <button aria-label="上一个模拟回合" disabled={!at} onClick={() => go(at - 1)}>
+              <ChevronLeft />
+            </button>
+            <b>第 {at + 1} 回合</b>
+            <input
+              type="range"
+              aria-label="模拟回合"
+              value={at}
+              min={0}
+              max={count - 1}
+              style={{ '--progress': (at / Math.max(1, count - 1)) * 100 + '%' }}
+              aria-valuetext={'第 ' + (at + 1) + ' 回合，模型' + read(rounds[0]) + '，规则' + read(rounds[1])}
+              onInput={(e) => go(+e.currentTarget.value)}
+            />
+            <button aria-label="下一个模拟回合" disabled={at === count - 1} onClick={() => go(at + 1)}>
               <ChevronRight />
             </button>
-          )
-        ) : tab === 1 ? (
-          '金币按操作前后显示，包含同时触发的奖励'
-        ) : current ? (
-          sides[current.side] +
-          ' · ' +
-          describe(current.unit) +
-          (shifted ? ' · 原选格 ' + position(shifted.requested) : '')
-        ) : first >= 0 ? (
-          <button class="text" onClick={() => go(first)}>
-            第 {first + 1} 回合首次出现漏怪差异 <ChevronRight />
-          </button>
-        ) : null}
-      </div>
+          </div>
+          <div class="ai-maps">
+            {rounds.map((wave, side) => (
+              <div key={side}>
+                <div class="ai-outcome">
+                  <b>{sides[side]}</b>
+                  {wave && (
+                    <>
+                      <span>
+                        <Heart />
+                        {wave.hp}
+                      </span>
+                      <span>{read(wave)}</span>
+                    </>
+                  )}
+                </div>
+                {!wave ? (
+                  <div class="ai-empty">{!right && side === 1 ? '尚未结算' : '该回合无记录'}</div>
+                ) : tab !== 0 ? (
+                  <Decisions key={at + '/' + tab} wave={wave} side={side} cells={tab === 2} locate={locate} />
+                ) : (
+                  <div class="ai-grid" role="group" aria-label={sides[side] + '站位'}>
+                    {shifted && current?.side === side && (
+                      <div
+                        class="tile-origin"
+                        aria-hidden="true"
+                        style={{
+                          gridArea:
+                            Math.floor(shifted.requested / 7) +
+                            1 +
+                            ' / ' +
+                            ((shifted.requested % 7) + 1) +
+                            ' / span 1 / span 1',
+                        }}
+                      />
+                    )}
+                    {Array.from({ length: 28 }, (_, cell) => {
+                      const unit = wave.placed.find((p) => p.cell === cell);
+                      return unit ? (
+                        <Piece
+                          key={unit.name + cell}
+                          av={faces.get(unit.name)}
+                          side={side}
+                          unit={unit}
+                          current={current}
+                          inspect={inspect}
+                        />
+                      ) : (
+                        <span key={cell} />
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
+            ))}
+          </div>
+          <div class="ai-caption" role="status">
+            {tab === 2 ? (
+              next == null ? (
+                '选格与最终部署对照'
+              ) : (
+                <button class="text tile-next" onClick={() => go(next)}>
+                  查看部署调整 · 第 {next + 1} 回合
+                  <ChevronRight />
+                </button>
+              )
+            ) : tab === 1 ? (
+              '金币按操作前后显示，包含同时触发的奖励'
+            ) : current ? (
+              sides[current.side] +
+              ' · ' +
+              describe(current.unit) +
+              (shifted ? ' · 原选格 ' + position(shifted.requested) : '')
+            ) : first >= 0 ? (
+              <button class="text" onClick={() => go(first)}>
+                第 {first + 1} 回合首次出现漏怪差异 <ChevronRight />
+              </button>
+            ) : null}
+          </div>
+        </>
+      )}
     </section>
   );
 }

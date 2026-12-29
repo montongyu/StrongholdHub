@@ -459,6 +459,23 @@ module.exports = async (win) => {
     await click('.ai-pair');
     await shows('P95 · ms');
     await waitFor(() => run('document.querySelectorAll(".ai-grid img").length>0'), 'simulation portraits');
+    await click('.ai-mode button:last-child');
+    assert.equal(await run('document.querySelectorAll(".leak-row").length'), 14);
+    assert.match(await run('document.querySelector(".leak-summary").innerText'), /10[\s\S]*14[\s\S]*12/);
+    await run('document.querySelector(".ai-rounds").scrollIntoView({block:"start"})');
+    await shot('hub-ai-leaks', 1220, 880, 'dark');
+    await shot('hub-ai-leaks-compact', 360, 740, 'light');
+    await click('.leak-peak');
+    await waitFor(
+      () => run('document.activeElement.matches(".ai-scrub input")'),
+      'leak jump to round scrubber',
+    );
+    assert.equal(await run('document.querySelector(".ai-scrub input").value'), '12');
+    await click('.ai-mode button:last-child');
+    await click('.leak-row:nth-child(4)');
+    await shows('第 4 回合');
+    win.setContentSize(1220, 880);
+    await pause(240);
     await run('document.querySelector(".ai-scrub input").focus()');
     await press('Home');
     await shows('第 1 回合');
@@ -486,7 +503,7 @@ module.exports = async (win) => {
     await pause(240);
     await run('document.querySelector(".ai-rounds").scrollIntoView({block:"center"})');
     await shot('hub-ai-economy', 1220, 880, 'light');
-    await click('.ai-mode button:last-child');
+    await click('.ai-mode button:nth-child(3)');
     await shows('查看部署调整');
     assert.match(await run('document.querySelector(".ai-log").innerText'), /行 .*列/);
     await click('.tile-next');

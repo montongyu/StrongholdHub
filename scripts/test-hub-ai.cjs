@@ -2,6 +2,17 @@ const assert = require('node:assert/strict');
 const path = require('node:path');
 const { benchmark, consume } = require('../dist/hub/benchmark');
 const { tileChanges, changedRounds } = require('../dist/hub/ai-placements');
+const { pairedLeaks } = require('../dist/hub/ai-leaks');
+const losses = (...values) => values.map((lost) => ({ lost }));
+const sample = pairedLeaks(losses(0, 2, 4, 17), losses(1, 4, 2));
+assert.deepEqual(
+  [sample.ai, sample.rule, sample.common, sample.peak, sample.gap, sample.max],
+  [6, 7, 3, 1, 2, 17],
+);
+assert.deepEqual(sample.rows[3], { a: 17, b: null });
+assert.equal(pairedLeaks(losses(1), losses(1, 2)).peak, -1);
+assert.equal(pairedLeaks([], losses(1)).common, 0);
+assert.equal(pairedLeaks(losses(0), losses(0)).max, 1);
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 const root = path.resolve(__dirname, '..');
 const chess = require('../dist/engine/chess').loadChessData(root);
@@ -128,6 +139,11 @@ async function test() {
     assert.ok(result.games.every((g) => !g.invalid));
     for (const g of result.games) for (const w of g.waves) assert.ok(tileChanges(w));
     assert.ok(changedRounds(...result.games.map((g) => g.waves)).length);
+    const comparison = pairedLeaks(...result.games.map((g) => g.waves));
+    assert.deepEqual(
+      [comparison.ai, comparison.rule, comparison.common, comparison.peak, comparison.gap],
+      [10, 12, 14, 12, 9],
+    );
     samples.push(result.games.map(({ p95, ...rest }) => rest));
     console.log(result.games.map((g) => [g.policy, g.steps, g.leaks, g.p95.toFixed(2)]));
   }
