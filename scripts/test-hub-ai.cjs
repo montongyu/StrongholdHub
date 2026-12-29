@@ -1,6 +1,7 @@
 const assert = require('node:assert/strict');
 const path = require('node:path');
 const { benchmark, consume } = require('../dist/hub/benchmark');
+const { tileChanges, changedRounds } = require('../dist/hub/ai-placements');
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 const root = path.resolve(__dirname, '..');
 const chess = require('../dist/engine/chess').loadChessData(root);
@@ -63,6 +64,25 @@ for (const bad of [
   assert.throws(() => input({ ...wave, ...bad }));
 assert.throws(() => input(game));
 input(wave);
+const swapped = {
+  ...wave,
+  placed: [placement, { ...placement, cell: 11 }],
+  actions: [
+    { ...buy, code: 39 },
+    { ...buy, code: 38 },
+  ],
+};
+assert.deepEqual(
+  tileChanges(swapped).map((c) => [c.unit.cell, c.requested, c.moved]),
+  [
+    [10, 11, true],
+    [11, 10, true],
+  ],
+);
+assert.equal(tileChanges({ ...swapped, placed: [placement] }), null);
+assert.equal(tileChanges({ ...wave, placed: [{ ...placement, name: '同格不同人' }] }), null);
+assert.deepEqual(changedRounds([wave, swapped], [swapped]), [0, 1]);
+assert.deepEqual(changedRounds([wave]), []);
 for (const bad of [
   { policy: 'rule' },
   { seed: 90001 },
@@ -106,6 +126,8 @@ async function test() {
     assert.equal(result.status, 'complete');
     assert.equal(result.games.length, 2);
     assert.ok(result.games.every((g) => !g.invalid));
+    for (const g of result.games) for (const w of g.waves) assert.ok(tileChanges(w));
+    assert.ok(changedRounds(...result.games.map((g) => g.waves)).length);
     samples.push(result.games.map(({ p95, ...rest }) => rest));
     console.log(result.games.map((g) => [g.policy, g.steps, g.leaks, g.p95.toFixed(2)]));
   }

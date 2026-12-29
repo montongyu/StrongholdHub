@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { ChevronLeft, ChevronRight, ChevronsUp, Heart, ArrowRight, Coins } from 'lucide-preact';
 import type { Placement, Wave, Decision } from '../../src/hub/benchmark';
+import { changedRounds, tileChanges } from '../../src/hub/ai-placements';
 import { Tier } from './tier';
 import './ai-rounds.css';
 
@@ -19,24 +20,55 @@ function caption({ code, name, level }: Decision) {
   if (code <= 27) return '开局 · ' + name;
   return name;
 }
-function Decisions({ wave, side, cells }: { wave: Wave; side: number; cells: boolean }) {
+const position = (n: number) => Math.floor(n / 7) + 1 + ' 行 ' + ((n % 7) + 1) + ' 列';
+function Decisions({
+  wave,
+  side,
+  cells,
+  locate,
+}: {
+  wave: Wave;
+  side: number;
+  cells: boolean;
+  locate: (p: Picked) => void;
+}) {
   const actions = wave.actions;
-  const rows = actions.map((a, i) => ({ a, i })).filter(({ a }) => a.code >= 28 === cells);
+  const changes = cells ? tileChanges(wave) : null;
+  const rows = actions.map((a, i) => ({ a, i })).filter(({ a }) => (cells ? a.code >= 28 : a.code < 28));
   if (!rows.length) return <div class="ai-empty">无选格记录</div>;
   return (
     <ol aria-label={sides[side] + (cells ? '选格' : '经营')} tabIndex={0} class="ai-log" data-scroll-pane>
-      {rows.map(({ a, i }) => {
+      {rows.map(({ a, i }, order) => {
+        const target = changes?.[order];
         const next = actions[i + 1];
         const n = a.code - 28;
         const diff = next ? next.gold - a.gold : 0;
         return (
-          <li key={i} value={i + 1}>
+          <li key={i} value={i + 1} data-shifted={target?.moved}>
             <span class="ai-step">{i + 1}</span>
             <span>{caption(a)}</span>
             {cells ? (
-              <span>
-                {Math.floor(n / 7) + 1} 行 {(n % 7) + 1} 列
-              </span>
+              target ? (
+                <button
+                  class="tile-go"
+                  onClick={() => locate({ side, unit: target.unit })}
+                  aria-label={
+                    a.name + '，选择 ' + position(n) + '，部署 ' + position(target.unit.cell) + '，查看站位'
+                  }
+                >
+                  <span>{position(n)}</span>
+                  {target.moved ? (
+                    <>
+                      <ArrowRight />
+                      <strong>{position(target.unit.cell)}</strong>
+                    </>
+                  ) : (
+                    <ChevronRight />
+                  )}
+                </button>
+              ) : (
+                <span>{position(n)}</span>
+              )
             ) : (
               <span class="ai-cash" title={'操作前 ' + a.gold + ' 金 · ' + a.level + ' 本'}>
                 <Coins />
@@ -138,6 +170,18 @@ export function AiRounds({ left, right }: { left: Wave[]; right?: Wave[] }) {
     choose(undefined);
   }
   const rounds = [left[at], right?.[at]];
+  const changes = changedRounds(left, right);
+  const next = changes.find((i) => i > at) ?? changes[0];
+  const selected = current && rounds[current.side];
+  const shifted =
+    selected && tileChanges(selected)?.find((p) => p.moved && p.unit.cell === current?.unit.cell);
+  function locate(p: Picked) {
+    choose(p);
+    switchTo(0);
+    requestAnimationFrame(() =>
+      ref.current?.querySelector<HTMLButtonElement>('.ai-grid button[aria-pressed=true]')?.focus(),
+    );
+  }
   const read = (w?: Wave) => (w ? '漏怪 ' + w.lost : '无记录');
   const inspect = (p: Picked) =>
     choose(p.side === current?.side && p.unit.cell === current.unit.cell ? undefined : p);
@@ -199,9 +243,23 @@ export function AiRounds({ left, right }: { left: Wave[]; right?: Wave[] }) {
             {!wave ? (
               <div class="ai-empty">{!right && side === 1 ? '尚未结算' : '该回合无记录'}</div>
             ) : tab !== 0 ? (
-              <Decisions key={at + '/' + tab} wave={wave} side={side} cells={tab === 2} />
+              <Decisions key={at + '/' + tab} wave={wave} side={side} cells={tab === 2} locate={locate} />
             ) : (
               <div class="ai-grid" role="group" aria-label={sides[side] + '站位'}>
+                {shifted && current?.side === side && (
+                  <div
+                    class="tile-origin"
+                    aria-hidden="true"
+                    style={{
+                      gridArea:
+                        Math.floor(shifted.requested / 7) +
+                        1 +
+                        ' / ' +
+                        ((shifted.requested % 7) + 1) +
+                        ' / span 1 / span 1',
+                    }}
+                  />
+                )}
                 {Array.from({ length: 28 }, (_, cell) => {
                   const unit = wave.placed.find((p) => p.cell === cell);
                   return unit ? (
@@ -224,11 +282,21 @@ export function AiRounds({ left, right }: { left: Wave[]; right?: Wave[] }) {
       </div>
       <div class="ai-caption" role="status">
         {tab === 2 ? (
-          '显示策略选择的格位，最终部署以站位图为准'
+          next == null ? (
+            '选格与最终部署对照'
+          ) : (
+            <button class="text tile-next" onClick={() => go(next)}>
+              查看部署调整 · 第 {next + 1} 回合
+              <ChevronRight />
+            </button>
+          )
         ) : tab === 1 ? (
           '金币按操作前后显示，包含同时触发的奖励'
         ) : current ? (
-          sides[current.side] + ' · ' + describe(current.unit)
+          sides[current.side] +
+          ' · ' +
+          describe(current.unit) +
+          (shifted ? ' · 原选格 ' + position(shifted.requested) : '')
         ) : first >= 0 ? (
           <button class="text" onClick={() => go(first)}>
             第 {first + 1} 回合首次出现漏怪差异 <ChevronRight />

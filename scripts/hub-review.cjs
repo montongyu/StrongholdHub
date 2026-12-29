@@ -379,9 +379,36 @@ module.exports = async (win) => {
     await run('document.querySelector(".ai-rounds").scrollIntoView({block:"center"})');
     await shot('hub-ai-economy', 1220, 880, 'light');
     await click('.ai-mode button:last-child');
-    await shows('最终部署');
+    await shows('查看部署调整');
     assert.match(await run('document.querySelector(".ai-log").innerText'), /行 .*列/);
-    await click('.ai-mode button:first-child');
+    await click('.tile-next');
+    await shows('第 7 回合');
+    await waitFor(
+      () => run('!!document.querySelector("[data-shifted=true] .tile-go")'),
+      'locate adjusted placement',
+    );
+    await run('document.querySelector(".ai-rounds").scrollIntoView({block:"center"})');
+    await shot('hub-ai-changes', 1220, 880, 'dark');
+    await click('[data-shifted=true] .tile-go');
+    await shows('原选格');
+    await waitFor(
+      () => run('document.activeElement.matches(".ai-grid [aria-pressed=true]")'),
+      'focus placement',
+    );
+    const checkOrigin = async () =>
+      assert.ok(
+        await run(`(()=>{
+       const node=document.querySelector('.tile-origin');
+       const r=node.getBoundingClientRect();
+       const cell=node.parentElement.querySelectorAll(':scope > :not(.tile-origin)')[19].getBoundingClientRect();
+       return r.width>0&&['x','y','width','height'].every(k=>Math.abs(r[k]-cell[k])<=1);
+    })()`),
+        'seed 90000 original tile R7 must match row 3 column 6',
+      );
+    await checkOrigin();
+    await shot('hub-ai-target', 1220, 880, 'light');
+    await shot('hub-ai-target-compact', 360, 740, 'dark');
+    await checkOrigin();
     assert.ok(await run('!!document.querySelector(".ai-grid")'));
     await run('document.querySelector("main").scrollTo(0,0)');
   }
