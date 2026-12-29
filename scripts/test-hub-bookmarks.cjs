@@ -140,6 +140,19 @@ for (const file of readdirSync(path).filter((x) => x.endsWith('.jsonl'))) {
     [-3, null, 1, 1, 0, 1],
   );
   assert.equal(changes(next, v).gold, 3);
+  const reoriented = structuredClone(v);
+  reoriented.state.board[0].dn = (v.state.board[0].dn + 1) % 4;
+  reoriented.state.board[1].eqn.push('测试装备');
+  const check = changes(v, reoriented);
+  assert.deepEqual(
+    check.turned.map((u) => u.id),
+    [v.state.board[0].id],
+  );
+  assert.deepEqual(
+    check.equipment.map((u) => u.id),
+    [v.state.board[1].id],
+  );
+  assert.equal(check.moved.length, 0);
   assert.deepEqual(
     events.filter((e) => e.text.startsWith('升本')).map((e) => e.at),
     [27, 87, 132, 281, 552],

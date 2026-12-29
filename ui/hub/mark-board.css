@@ -1,0 +1,89 @@
+.mark-board {
+  border-top: 1px solid var(--line);
+  padding-top: 4px;
+}
+.mark-board summary,
+.mark-switch,
+.mark-route {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.mark-board summary {
+  cursor: pointer;
+  min-height: 36px;
+  justify-content: space-between;
+  color: var(--blue);
+  font-weight: 600;
+}
+.mark-board summary svg {
+  width: 16px;
+}
+.mark-board[open] summary svg {
+  transform: rotate(90deg);
+}
+.mark-switch {
+  padding: 4px;
+  background: var(--fill);
+  border-radius: 14px;
+  margin: 4px 0 10px;
+}
+.mark-switch button {
+  flex: 1;
+  min-width: 0;
+  min-height: 38px;
+  padding-inline: 3px;
+}
+.mark-switch.moving-rail::before {
+  background: var(--pane);
+  box-shadow: var(--depth);
+  border-radius: 10px;
+}
+.mark-switch button[aria-pressed='true'] {
+  color: var(--blue);
+}
+.mark-board .piece {
+  position: absolute;
+  translate: -50% -50%;
+  width: 8.8cqw;
+  height: 8.8cqw;
+}
+.mark-board .piece[data-changed='false']:not([aria-pressed='true'], :hover, :focus-visible) {
+  opacity: 0.54;
+}
+.mark-board .piece[data-changed='true'] .face {
+  box-shadow:
+    0 0 0 1.5px #04152c,
+    0 0 0 3px #65e1fb;
+}
+.mark-board .piece[aria-pressed='true'] .face {
+  box-shadow:
+    0 0 0 2px #04152c,
+    0 0 0 4px #ffcf57;
+}
+.mark-route {
+  margin-top: 10px;
+  text-align: center;
+}
+.mark-route > span {
+  flex: 1;
+  display: grid;
+  gap: 4px;
+  overflow-wrap: anywhere;
+}
+.mark-route > svg {
+  color: var(--blue);
+  flex: none;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .mark-board .piece {
+    transition:
+      left 0.26s var(--ease-sheet),
+      top 0.26s var(--ease-sheet),
+      opacity 0.18s,
+      transform 0.18s;
+  }
+  .mark-board summary svg {
+    transition: transform 0.2s;
+  }
+}

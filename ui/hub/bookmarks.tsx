@@ -22,6 +22,7 @@ import {
   type Bookmark,
 } from '../../src/hub/bookmarks';
 import './bookmarks.css';
+import { MarkBoard } from './mark-board';
 
 export function loadMarks(rec: Recording) {
   try {
@@ -40,6 +41,8 @@ function Diff({ from, to }: { from: Moment; to: Moment }) {
     ['上场', names(d.incoming)],
     ['离场', names(d.outgoing)],
     ['换位', names(d.moved)],
+    ['转向', names(d.turned)],
+    ['装备变化', names(d.equipment)],
     ['激活', d.activated.join('、')],
     ['失效', d.lost.join('、')],
   ].filter(([, value]) => value);
@@ -74,6 +77,7 @@ function Diff({ from, to }: { from: Moment; to: Moment }) {
       ) : (
         <div>场上干员、站位和生效盟约未变</div>
       )}
+      <MarkBoard key={from.frame} from={from} to={to} />
     </section>
   );
 }
@@ -90,7 +94,7 @@ export function Bookmarks({ rec, index, marks, change, jump }: Props) {
   const [text, setText] = useState(current?.text ?? '');
   const [against, setAgainst] = useState<number>();
   const [removed, undo] = useState<Bookmark>();
-  const [error, fail] = useState(false);
+  const [error, fail] = useState('');
   const lookup = useMemo(() => new Map(rec.steps.map((s, i) => [s.frame, i])), [rec]);
   if (!marks)
     return (
@@ -100,15 +104,27 @@ export function Bookmarks({ rec, index, marks, change, jump }: Props) {
     );
   const save = (frame: number, value: string | null) => {
     try {
+      const latest = loadMarks(rec);
+      if (!latest) {
+        fail('标记无法读取，已保留原数据。');
+        return;
+      }
+      if (JSON.stringify(latest) !== JSON.stringify(marks)) {
+        change(latest);
+        undo(undefined);
+        setAgainst(undefined);
+        fail('标记已变化，已更新列表，请核对后重试。');
+        return;
+      }
       const next = updateMarks(marks, frame, value);
       localStorage.setItem(markKey(rec), JSON.stringify(next));
       change(next);
-      fail(false);
+      fail('');
       if (frame === now.frame) setText(value?.trim() ?? '');
       if (value === null && against === frame) setAgainst(undefined);
       undo(value === null ? marks.find((m) => m.frame === frame) : undefined);
     } catch {
-      fail(true);
+      fail('保存失败，未修改标记。');
     }
   };
   const unchanged = !!current && text.trim() === current.text;
@@ -141,7 +157,7 @@ export function Bookmarks({ rec, index, marks, change, jump }: Props) {
           {unchanged ? '已标记' : current ? '更新' : '标记'}
         </button>
       </form>
-      {error && <div role="alert">保存失败，未修改标记。</div>}
+      {error && <div role="alert">{error}</div>}
       <div class="mark-label">
         <b>本局标记 · {marks.length}</b>
         {removed && (

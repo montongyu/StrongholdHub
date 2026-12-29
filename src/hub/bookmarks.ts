@@ -48,6 +48,12 @@ export function changes(a: Moment, b: Moment) {
   const moved = right.board.filter((u) =>
     left.board.some((p) => p.id === u.id && p.c === u.c && (p.x !== u.x || p.y !== u.y)),
   );
+  const turned = right.board.filter((u) =>
+    left.board.some((p) => p.id === u.id && p.c === u.c && p.dn >= 0 && u.dn >= 0 && p.dn !== u.dn),
+  );
+  const equipment = right.board.filter((u) =>
+    left.board.some((p) => p.id === u.id && p.c === u.c && JSON.stringify(p.eqn) !== JSON.stringify(u.eqn)),
+  );
   return {
     gold: diff(left.gold, right.gold),
     hp: diff(left.hp, right.hp),
@@ -55,6 +61,8 @@ export function changes(a: Moment, b: Moment) {
     incoming,
     outgoing,
     moved,
+    turned,
+    equipment,
     activated: right.bonds.filter((x) => !left.bonds.some((y) => x.id === y.id)).map((x) => x.name),
     lost: left.bonds.filter((x) => !right.bonds.some((y) => x.id === y.id)).map((x) => x.name),
   };

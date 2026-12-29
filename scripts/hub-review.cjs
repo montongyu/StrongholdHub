@@ -182,6 +182,18 @@ module.exports = async (win) => {
   assert.match(await run('document.querySelector(".mark-diff").innerText'), /金币/);
   assert.match(await run('document.querySelector(".mark-diff").innerText'), /精锐·陨星/);
   await shot('hub-marks-compact', 360, 720, 'dark');
+  await click('.mark-board summary');
+  await click('.mark-board .piece[title^="折桠"]');
+  const markPos = () => run('document.querySelector(".mark-board .piece[aria-pressed=true]").style.top');
+  assert.equal(await markPos(), '30%');
+  await click('.mark-switch button:first-child');
+  assert.equal(await markPos(), '50%');
+  await run('document.querySelector(".mark-board").scrollIntoView({block:"center"})');
+  await shot('hub-mark-board', 360, 720, 'dark');
+  await click('.mark-switch button:last-child');
+  await click('.mark-board .piece[title^="冻河"]');
+  assert.match(await run('document.querySelector(".mark-route").innerText'), /未上场/);
+  await click('.mark-board summary');
   assert.ok(
     await run('document.querySelector(".notes").scrollWidth<=document.querySelector(".notes").clientWidth'),
   );
