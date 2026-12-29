@@ -76,6 +76,50 @@ dialog.forecast.manual {
 .manual .forecast-lead {
   margin-top: 10px;
 }
+.layout-slots,
+.layout-pair {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.layout-slots {
+  margin-top: 14px;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.layout-slots:empty {
+  display: none;
+}
+.layout-slots button {
+  min-height: 38px;
+  background: var(--surface);
+  gap: 5px;
+}
+.layout-slots button svg {
+  width: 17px;
+}
+.layout-pair {
+  gap: 1px;
+}
+.layout-pair button:first-child {
+  border-radius: 11px 4px 4px 11px;
+}
+.layout-pair button:last-child {
+  border-radius: 4px 11px 11px 4px;
+  padding-inline: 9px;
+}
+.layout-slots button[aria-pressed='true'],
+.layout-slots .layout-save {
+  color: var(--blue);
+  background: var(--selection);
+}
+.layout-error,
+.layout-remove {
+  color: var(--neg);
+}
+.layout-slots strong {
+  margin-right: auto;
+}
 @media (max-width: 864px) {
   .inspector > .position-tools {
     grid-column: 1;

@@ -1,6 +1,14 @@
 const assert = require('node:assert/strict');
 const { readdirSync } = require('node:fs');
 const { analyze } = require('../dist/hub/replay');
+const {
+  decodeLayouts,
+  layoutOrder,
+  layoutKey,
+  sameLayout,
+  frozen,
+  eligible,
+} = require('../dist/hub/layouts');
 const { changes, markKey, decodeMarks, updateMarks, stamp, names } = require('../dist/hub/bookmarks');
 const meteor = { n: '陨星', star: '' };
 assert.equal(names([meteor, { ...meteor, star: 'b' }, meteor]), '陨星 ×2、精锐·陨星');
@@ -8,6 +16,70 @@ const path = 'scripts/fixtures/records/';
 const keys = new Set();
 for (const file of readdirSync(path).filter((x) => x.endsWith('.jsonl'))) {
   const rec = analyze('.', path + file);
+  if (file.includes('v3_1_1-single-full')) {
+    const s = rec.steps.find((s) => s.state.round === 8);
+    const { frame, state } = s;
+    const [a, b, c] = state.board.filter((u) => !frozen(u, [])).map((u) => u.id);
+    const targets = [
+      [a, b],
+      [b, c],
+      [c, a],
+    ];
+    const row = { frame, slot: 0, targets };
+    const parse = (rows) => decodeLayouts(rec, JSON.stringify(rows));
+    assert.equal(layoutKey(rec), layoutKey({ ...rec, name: 'changed' }));
+    assert.ok(eligible(state));
+    assert.ok(!eligible({ ...state, gameVersion: 'V3_1' }));
+    assert.ok(!eligible({ ...state, viewingSeat: 999 }));
+    assert.ok(
+      frozen(
+        state.board.find((u) => u.id === a),
+        [a],
+      ),
+    );
+    assert.ok(sameLayout(targets, targets.slice().reverse()));
+    assert.ok(
+      !sameLayout(
+        targets,
+        targets.map(([x, y]) => [y, x]),
+      ),
+    );
+    assert.deepEqual(parse([row]), [row]);
+    const result = layoutOrder(state.board, targets);
+    for (const [from, to] of targets) assert.equal(result[state.board.findIndex((u) => u.id === to)], from);
+    for (const bad of [null, {}, [null], [row, row], [{ ...row, slot: 3 }], [{ ...row, frame: -1 }]])
+      assert.throws(() => parse(bad));
+    for (const pairs of [
+      [],
+      [[a, b]],
+      [
+        [a, b],
+        [b, c],
+      ],
+      [
+        [a, b],
+        [c, b],
+      ],
+      [
+        [a, b],
+        [a, c],
+      ],
+      [
+        [a, a],
+        [b, b],
+      ],
+      [
+        [a, -1],
+        [-1, a],
+      ],
+      [
+        [a, b],
+        [b, a, 0],
+      ],
+    ])
+      assert.throws(() => parse([{ ...row, targets: pairs }]));
+    console.log('PASS saved layouts, protected pieces, permutation and replay checks');
+  }
   const key = markKey(rec);
   assert.match(key, /^hub\.marks\.v1\.[a-f0-9]{64}$/);
   assert.ok(!keys.has(key));

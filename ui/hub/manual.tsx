@@ -1,21 +1,21 @@
 import { useRef, useState } from 'preact/hooks';
 import { LockKeyhole, Undo2, Redo2, Swords, RotateCcw, ChevronsUp } from 'lucide-preact';
-import type { Position } from '../../src/hub/state';
+import type { Position, Recording } from '../../src/hub/state';
+import { frozen as protectedUnit, layoutOrder, sameLayout } from '../../src/hub/layouts';
+import { Layouts } from './layouts';
 import type { Request } from '../../src/hub/simulation';
 import type { Manual } from '../../src/hub/manual';
 import { Forecast } from './forecast';
 import { Tier } from './tier';
 import './manual.css';
 
-export function ManualBoard({ view, base }: { view: Position; base: Request }) {
+export function ManualBoard({ view, base, rec }: { view: Position; base: Request; rec?: Recording | null }) {
   const board = view.board;
   const locks = base.manual!.locks;
   const original = board.map((u) => u.id);
   const initial = base.manual!.targets;
   const [history, write] = useState(() =>
-    initial.length
-      ? [original, original.map((id) => initial.find(([, to]) => to === id)?.[0] ?? id)]
-      : [original],
+    initial.length ? [original, layoutOrder(board, initial)] : [original],
   );
   const [cursor, seek] = useState(history.length - 1);
   const [selected, select] = useState<number>();
@@ -24,8 +24,7 @@ export function ManualBoard({ view, base }: { view: Position; base: Request }) {
   const [request, run] = useState<Request>();
   const [peek, preview] = useState(false);
   const active = history[cursor];
-  const fixed = (u: (typeof board)[number]) =>
-    locks.includes(u.id) || !!(u.eq.length || u.star || u.standInFor);
+  const fixed = (u: (typeof board)[number]) => protectedUnit(u, locks);
   const targets: Manual['targets'] = active.flatMap((id, i) =>
     id !== original[i] ? [[id, original[i]]] : [],
   );
@@ -46,6 +45,9 @@ export function ManualBoard({ view, base }: { view: Position; base: Request }) {
     }
     if (![a, b].every((id) => board.some((u) => u.id === id && !fixed(u)))) return;
     const next = active.map((id) => (id === a ? b : id === b ? a : id));
+    append(next);
+  }
+  function append(next: number[]) {
     const list = [...history.slice(Math.max(0, cursor - 49), cursor + 1), next];
     write(list);
     reset(list.length - 1);
@@ -180,6 +182,24 @@ export function ManualBoard({ view, base }: { view: Position; base: Request }) {
           {request ? '收起推演' : '对比推演'}
         </button>
       </div>
+      {rec && typeof base.step === 'number' && (
+        <Layouts
+          rec={rec}
+          index={base.step}
+          locks={locks}
+          targets={targets}
+          peek={peek}
+          restore={(saved) => {
+            if (sameLayout(saved, targets)) {
+              preview(false);
+              select(undefined);
+              return;
+            }
+            if (saved.some(([id]) => locks.includes(id))) return;
+            append(layoutOrder(board, saved));
+          }}
+        />
+      )}
       {request && (
         <Forecast
           request={request}

@@ -49,6 +49,8 @@ import { stamp, type Bookmark } from '../../src/hub/bookmarks';
 import './interaction.css';
 import { Forecast } from './forecast';
 import { ManualBoard } from './manual';
+import { loadLayouts } from './layouts';
+import { slotName } from '../../src/hub/layouts';
 import { Shelf } from './shelf';
 import { currentPreset } from './keep';
 import { shelfHistory, productKey } from '../../src/hub/shelf';
@@ -720,6 +722,31 @@ function App() {
         run: () => show('notes'),
       });
       const byFrame = new Map(rec.steps.map((s, i) => [s.frame, i]));
+      for (const layout of loadLayouts(rec) ?? []) {
+        const at = byFrame.get(layout.frame);
+        if (at == null || revision == null) continue;
+        const s = rec.steps[at];
+        const names = layout.targets.map(([id]) => s.state.board.find((u) => u.id === id)?.n).join('、');
+        const locked = layout.targets.some(([id]) => locks.includes(id));
+        entries.push({
+          id: 'layout' + layout.frame + '/' + layout.slot,
+          label: slotName(layout.slot) + ' · ' + names,
+          keywords: '手动换位 保存站位 R' + s.state.round + ' 第' + s.state.round + '回合 ' + stamp(s.time),
+          icon: locked ? <LockKeyhole /> : <Shuffle />,
+          hint: (
+            <b>
+              R{s.state.round} · {stamp(s.time)}
+            </b>
+          ),
+          searchOnly: true,
+          run: () => {
+            navigate(0);
+            jump(at);
+            simulate({ step: at, revision, manual: { locks, targets: locked ? [] : layout.targets } });
+            show('forecast');
+          },
+        });
+      }
       for (const mark of marks ?? []) {
         const at = byFrame.get(mark.frame);
         if (at == null) continue;
@@ -1458,7 +1485,7 @@ function App() {
                 )}
               </>
             ) : panel === 'forecast' && currentRequest?.manual && v ? (
-              <ManualBoard base={currentRequest} view={v} />
+              <ManualBoard base={currentRequest} view={v} rec={realtime ? null : rec} />
             ) : panel === 'forecast' ? (
               currentRequest && (
                 <>

@@ -765,6 +765,12 @@ module.exports = async (win) => {
   await click(zhe);
   await click(wei);
   assert.equal(await moved(), 2);
+  await click('.layout-save');
+  assert.ok(
+    await run(
+      'document.querySelector(".layout-pair button[aria-pressed=true]").innerText.includes("站位 A")',
+    ),
+  );
   await click('[aria-label="撤销换位"]');
   assert.equal(await moved(), 0);
   await click('[aria-label="重做换位"]');
@@ -773,6 +779,10 @@ module.exports = async (win) => {
   assert.equal(await moved(), 0);
   await click('.manual-actions .text');
   await click('[aria-label="重置站位"]');
+  assert.equal(await moved(), 0);
+  await click('.layout-pair button:first-child');
+  assert.equal(await moved(), 2);
+  await click('[aria-label="撤销换位"]');
   assert.equal(await moved(), 0);
   await run(`(()=>{
     const a=document.querySelector('${zhe}'),b=document.querySelector('${wei}');
@@ -792,6 +802,22 @@ module.exports = async (win) => {
   );
   await click('[aria-label="撤销换位"]');
   assert.ok(await run('!document.querySelector(".manual .forecast-results")'));
+  await press('Escape');
+  await run(
+    '(()=>{const n=document.querySelector(".timeline input");n.value="0";n.dispatchEvent(new Event("input",{bubbles:true}))})()',
+  );
+  await find('站位 A');
+  await accept();
+  await waitFor(
+    () => run('!!document.querySelector(".layout-pair [aria-pressed=true]")'),
+    'saved layout restored',
+  );
+  assert.equal(await moved(), 2);
+  assert.equal(await run('document.querySelector(".timeline input").value'), initialAt);
+  await click('[aria-label="删除站位 A"]');
+  await click('.layout-remove');
+  assert.ok(await run('!document.querySelector(".layout-pair")'));
+  assert.equal(await moved(), 2);
   await press('Escape');
   win.setContentSize(1250, 850);
   await pause(240);
