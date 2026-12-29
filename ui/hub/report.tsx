@@ -201,7 +201,14 @@ export function Report({ rec, index, marks, jump }: Props) {
             y(v),
       )
       .join(' ');
-  const aria = '第 ' + row.round + ' 回合，' + label + ' ' + (row[field] ?? '未知');
+  const aria =
+    '第 ' +
+    row.round +
+    ' 回合，' +
+    label +
+    ' ' +
+    (row[field] ?? '未知') +
+    (predicted[at] != null ? '，推演均值 ' + predicted[at] : '');
   const pins = row.frames.filter((f) => marked.has(f)).length;
   async function save() {
     if (status === 'busy' || rec.revision == null) return;
@@ -247,6 +254,16 @@ export function Report({ rec, index, marks, jump }: Props) {
             <ChevronRight />
           </button>
         </div>
+        {field === 'leaks' && check.estimates.length > 0 && (
+          <div class="audit-legend">
+            <span>
+              本机 <b>{row.leaks ?? '—'}</b>
+            </span>
+            <span>
+              推演 <b>{predicted[at] ?? '—'}</b>
+            </span>
+          </div>
+        )}
         <div class="trend-plot">
           <svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
             <path

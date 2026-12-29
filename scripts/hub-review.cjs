@@ -831,6 +831,39 @@ module.exports = async (win) => {
   await click('.library .sample[title$="v3_1_1-multi-full.jsonl"]');
   await shows('协防顺序');
   await shot('hub-assist', 1150, 790, 'dark');
+  await find('战报');
+  await accept();
+  await click('.trend-metrics button:last-child');
+  await click('.audit-all');
+  await click('[aria-label="查看下一回合"]');
+  assert.equal(await run('document.querySelector(".audit-all").textContent'), '停止复核');
+  for (
+    let i = 0;
+    i < 600 &&
+    (await run(
+      '!!document.querySelector(".audit-all")&&!document.querySelector(".battle-review [role=alert]")',
+    ));
+    i++
+  )
+    await pause(150);
+  assert.equal(await run('document.querySelectorAll(".estimate-dot").length'), 13);
+  await click('.audit-worst');
+  const biggest = await run('document.querySelector(".audit-worst").innerText.match(/R(\\d+)/)[1]');
+  assert.ok(
+    await run('document.querySelector(".trend-position").innerText.includes("第 ' + biggest + ' 回合")'),
+  );
+  await run(
+    '(()=>{const n=document.querySelector(".trend-control");n.value="7";n.dispatchEvent(new Event("input",{bubbles:true}))})()',
+  );
+  assert.match(await run('document.querySelector(".audit-legend").innerText'), /14[\s\S]*6\.75/);
+  assert.match(await run('document.querySelector(".trend-detail").innerText'), /扣血\s*0/);
+  assert.match(await run('document.querySelector(".battle-check").innerText'), /少漏 7\.25/);
+  console.log('multi review', await run('document.querySelector(".audit-progress").innerText'));
+  await shot('hub-audit-multi', 1150, 790, 'dark');
+  await shot('hub-audit-multi-compact', 360, 740, 'light');
+  await press('Escape');
+  win.setContentSize(1150, 790);
+  await pause(240);
   await click('.open-library');
   await click('.library .sample[title="完整对局"]');
   await shows('本局暂无协防记录');

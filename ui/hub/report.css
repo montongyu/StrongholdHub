@@ -42,6 +42,30 @@
 .trend-leaks {
   --plot: var(--neg);
 }
+.audit-legend,
+.audit-legend span {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+}
+.audit-legend {
+  gap: 24px;
+  margin-bottom: 6px;
+}
+.audit-legend span::before {
+  content: '';
+  width: 10px;
+  height: 10px;
+  background: var(--neg);
+  border-radius: 50%;
+}
+.audit-legend span + span::before {
+  transform: rotate(45deg);
+  border: 2px solid var(--blue);
+  border-radius: 2px;
+  background: none;
+}
 .estimate-dot {
   position: absolute;
   transform: translate(-50%, -50%) rotate(45deg);
