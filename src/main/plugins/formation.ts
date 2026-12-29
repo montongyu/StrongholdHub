@@ -32,7 +32,7 @@ export function parseProposals(value: unknown): FormationProposal[] {
   });
 }
 
-function applyMoves(snapshot: SimSnapshot, { moves }: FormationProposal): SimSnapshot | null {
+export function applyMoves(snapshot: SimSnapshot, { moves }: FormationProposal): SimSnapshot | null {
   const targets = new Map(moves.map(m => [m.uid, m]));
   if (targets.size !== moves.length) return null;
   const available = new Set<string>();
@@ -55,7 +55,7 @@ function valid(result: SimResult, snapshot: SimSnapshot, seeds: number): boolean
 }
 
 // 比较内置评估的未裁剪统计。其他盟约或干员的增益不能抵消任意一项下降。
-function floors(result: SimResult): Map<string, number> {
+export function floors(result: SimResult): Map<string, number> {
   const layers = new Map<string, number>();
   for (const g of result.layerGains) layers.set('bond/' + g.id, g.avgLayers);
   for (const u of result.unitLayerStats ?? []) {
@@ -65,7 +65,7 @@ function floors(result: SimResult): Map<string, number> {
   return layers;
 }
 
-function preservesLayers(baseline: Map<string, number>, result: SimResult): boolean {
+export function preservesLayers(baseline: Map<string, number>, result: SimResult): boolean {
   const candidate = floors(result);
   for (const [id, before] of baseline) {
     const after = candidate.get(id) ?? 0;

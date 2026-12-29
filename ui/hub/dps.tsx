@@ -1,0 +1,461 @@
+import { useEffect, useRef, useState } from 'preact/hooks';
+import { Pin, RotateCcw, Search, X, ChevronDown } from 'lucide-preact';
+import type { Catalog } from './dps-worker';
+import type { CalcInput, CalcResult } from '../../vendor/stronghold-dps/engine/types';
+import type { Position } from '../../src/hub/state';
+import { Tier } from './tier';
+import './dps.css';
+
+type Operator = Catalog['operators'][number];
+type Reply = { seq: number; result?: CalcResult; error?: string };
+const format = (value: number) =>
+  Number.isFinite(value) ? value.toLocaleString('zh-CN', { maximumFractionDigits: 1 }) : '—';
+const portrait = (id: string) => '../../../assets/operator-avatars/' + encodeURIComponent(id) + '.png';
+const defaults = (op: Operator): CalcInput => ({
+  charId: op.id,
+  tier: 'a',
+  skillId: op.skills[op.defaultSkill].id,
+  bossId: 'boss_1',
+  modeId: 'mode_single_17',
+  equips: [],
+  bonds: [],
+  potential: 5,
+  cultivation: 2060,
+  durationSec: 180,
+});
+function Face({ op, tier }: { op: Operator; tier?: number }) {
+  const [broken, fail] = useState('');
+  return (
+    <span class="face">
+      {broken === op.id ? (
+        op.name.slice(0, 1)
+      ) : (
+        <img src={portrait(op.id)} alt="" onError={() => fail(op.id)} />
+      )}
+      <Tier value={tier ?? op.tier} />
+    </span>
+  );
+}
+export function Dps({ v }: { v?: Position | null }) {
+  const [catalog, set] = useState<Catalog>();
+  const [failed, fail] = useState(false);
+  const worker = useRef<Worker | null>(null);
+  useEffect(() => {
+    const w = new Worker(new URL('./dps-worker.ts', import.meta.url), { type: 'module' });
+    worker.current = w;
+    w.onmessage = (e) => set(e.data.catalog);
+    w.onerror = () => fail(true);
+    return () => w.terminate();
+  }, []);
+  return (
+    <section class="tool-page change-view dps">
+      {failed ? (
+        <p role="alert">计算器载入失败，请重新打开本页。</p>
+      ) : catalog && worker.current ? (
+        <Lab v={v} data={catalog} worker={worker.current} />
+      ) : (
+        <p role="status">正在载入计算器…</p>
+      )}
+    </section>
+  );
+}
+function Lab({ data, worker, v }: { data: Catalog; worker: Worker; v?: Position | null }) {
+  const { operators, bosses, modes, items, bonds } = data;
+  const initial =
+    operators.find((o) => o.id === v?.board[0]?.av) ?? operators.find((o) => o.name === '陨星')!;
+  const [input, set] = useState<CalcInput>(() => defaults(initial));
+  const [query, filter] = useState('');
+  const [pin, save] = useState<{ dps: number; name: string; target: string }>();
+  const [reply, receive] = useState<Reply>();
+  const seq = useRef(0);
+  const report = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const id = ++seq.current;
+    worker.onmessage = ({ data }: { data: Reply }) => {
+      if (data.seq === id) receive(data);
+    };
+    const timer = setTimeout(() => worker.postMessage({ input, seq: id }), 75);
+    return () => clearTimeout(timer);
+  }, [input]);
+  const op = operators.find((o) => o.id === input.charId)!;
+  const boss = bosses.find((b) => b.id === input.bossId)!;
+  const target = [boss.id, input.modeId, input.durationSec].join('/');
+  const result = reply?.result;
+  const dps = result ? result.totalDamage.value / result.totalDamage.durationSec : 0;
+  function update(p: Partial<CalcInput>) {
+    if (p.bossId || p.modeId || p.durationSec || p.bossMechanics) save(undefined);
+    if (p.bossId) p.bossMechanics = undefined;
+    receive(undefined);
+    set({ ...input, ...p });
+  }
+  const select = (o: Operator) =>
+    update({
+      charId: o.id,
+      skillId: o.skills[o.defaultSkill].id,
+      uniEquipId: null,
+      diyShopLevel: 6,
+      equips: input.equips.slice(0, o.slots[input.tier]),
+    });
+  const field = operators.filter((o) => v?.board.some((u) => u.av === o.id));
+  const matches = query.trim() ? operators.filter((o) => o.name.includes(query.trim())) : field;
+  const names = operators.slice().sort((a, b) => a.name.localeCompare(b.name, 'zh'));
+  const issues = result
+    ? [...new Set([...(result.assumptions ?? []), ...result.notes, ...result.caveats])]
+    : [];
+  const skill = op.skills.find((s) => s.id === input.skillId)!;
+  const setTier = (tier: 'a' | 'b') => update({ tier, equips: input.equips.slice(0, op.slots[tier]) });
+  const patchBond = (id: string, p: Partial<CalcInput['bonds'][number]>) =>
+    update({ bonds: input.bonds.map((b) => (b.bondId === id ? { ...b, ...p } : b)) });
+  return (
+    <>
+      <div class="tool-title">
+        <h1>DPS 计算器</h1>
+        <button
+          class="text"
+          onClick={() => {
+            save(undefined);
+            filter('');
+            receive(undefined);
+            set(defaults(op));
+          }}
+        >
+          <RotateCcw />
+          重置参数
+        </button>
+      </div>
+      <div class="dps-picker">
+        <label>
+          <Search />
+          <input
+            type="search"
+            aria-label="搜索干员"
+            placeholder="搜索干员"
+            value={query}
+            onInput={(e) => filter(e.currentTarget.value)}
+          />
+        </label>
+        <div class="shortcuts">
+          {matches.map((o) => (
+            <button aria-pressed={op === o} title={o.name} aria-label={o.name} onClick={() => select(o)}>
+              <Face op={o} />
+            </button>
+          ))}
+          {query && !matches.length && '没有匹配的干员'}
+        </div>
+      </div>
+      <button
+        class="quick-result"
+        onClick={() =>
+          report.current?.scrollIntoView({
+            block: 'nearest',
+            behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth',
+          })
+        }
+      >
+        理论 DPS <strong>{result ? format(dps) : '—'}</strong>
+        <ChevronDown />
+      </button>
+      <div class="lab-grid">
+        <div class="lab-input">
+          <div class="op-choice">
+            <Face op={op} tier={op.diy ? input.diyShopLevel : op.tier} />
+            <select
+              aria-label="干员"
+              value={op.id}
+              onChange={(e) => select(operators.find((o) => o.id === e.currentTarget.value)!)}
+            >
+              {names.map((o) => (
+                <option value={o.id}>{o.name}</option>
+              ))}
+            </select>
+          </div>
+          <div class="segments">
+            {(['a', 'b'] as const).map((t) => (
+              <button aria-pressed={input.tier === t} onClick={() => setTier(t)}>
+                {t === 'a' ? '普通' : '精锐'}
+              </button>
+            ))}
+          </div>
+          <label>
+            技能
+            <select value={input.skillId} onChange={(e) => update({ skillId: e.currentTarget.value })}>
+              {op.skills.map((s) => (
+                <option value={s.id}>{s.name}</option>
+              ))}
+            </select>
+          </label>
+          {op.diy && (
+            <label>
+              自选费用阶
+              <select
+                value={input.diyShopLevel ?? 6}
+                onChange={(e) => update({ diyShopLevel: +e.currentTarget.value })}
+              >
+                <option value="5">V</option>
+                <option value="6">VI</option>
+              </select>
+            </label>
+          )}
+          {input.tier === 'b' && op.modules.length > 0 && (
+            <label>
+              模组
+              <select
+                value={input.uniEquipId ?? op.defaultModule ?? ''}
+                onChange={(e) => update({ uniEquipId: e.currentTarget.value })}
+              >
+                {!op.defaultModule && <option value="">默认</option>}
+                {op.modules.map((m) => (
+                  <option value={m.uniEquipId}>{m.name}</option>
+                ))}
+              </select>
+            </label>
+          )}
+          <label>
+            练度
+            <select
+              value={input.cultivation}
+              onChange={(e) => update({ cultivation: +e.currentTarget.value })}
+            >
+              {['未精英化', '精一', '精二', '精二 60 级'].map((n, i) => (
+                <option value={[1, 1001, 2001, 2060][i]}>{n}</option>
+              ))}
+            </select>
+          </label>
+          <label>
+            潜能
+            <select value={input.potential} onChange={(e) => update({ potential: +e.currentTarget.value })}>
+              {Array.from({ length: 6 }, (_, i) => (
+                <option value={i}>{i + 1} 潜</option>
+              ))}
+            </select>
+          </label>
+          {Array.from({ length: op.slots[input.tier] }, (_, i) => (
+            <label>
+              装备 {i + 1}
+              <select
+                value={input.equips[i] ?? ''}
+                onChange={(e) => {
+                  const equips = [...input.equips];
+                  equips[i] = e.currentTarget.value;
+                  update({ equips: equips.filter(Boolean) });
+                }}
+              >
+                <option value="">无</option>
+                {items.map((it) => (
+                  <option value={it.id}>{it.name}</option>
+                ))}
+              </select>
+            </label>
+          ))}
+          <label>
+            盟约
+            <select
+              aria-label="添加盟约"
+              value=""
+              onChange={(e) => {
+                const b = bonds.find((b) => b.id === e.currentTarget.value);
+                if (b) update({ bonds: [...input.bonds, { bondId: b.id, activeChars: b.count, stacks: 0 }] });
+                e.currentTarget.value = '';
+              }}
+            >
+              <option value="">添加盟约</option>
+              {bonds
+                .filter((b) => !input.bonds.some((row) => row.bondId === b.id))
+                .map((b) => (
+                  <option value={b.id}>{b.name}</option>
+                ))}
+            </select>
+          </label>
+          {v?.gameVersion === 'V3_1_1' &&
+            v.mySeat &&
+            (!v.viewingSeat || v.viewingSeat === v.mySeat) &&
+            v.bonds.length > 0 && (
+              <button
+                class="text"
+                onClick={() =>
+                  update({
+                    bonds: v.bonds
+                      .filter((b) => bonds.some((o) => o.id === b.id))
+                      .map((b) => ({ bondId: b.id, activeChars: b.count, stacks: b.stackCount ?? 0 })),
+                  })
+                }
+              >
+                载入第 {v.round} 回合盟约
+              </button>
+            )}
+          {input.bonds.map((b) => {
+            const def = bonds.find((d) => d.id === b.bondId)!;
+            return (
+              <div class="lab-bond" key={b.bondId}>
+                <strong>{def.name}</strong>
+                <select
+                  aria-label={def.name + '人数'}
+                  value={b.activeChars}
+                  onChange={(e) => patchBond(b.bondId, { activeChars: +e.currentTarget.value })}
+                >
+                  {Array.from({ length: Math.max(10, b.activeChars) }, (_, i) => (
+                    <option value={i + 1}>{i + 1} 人</option>
+                  ))}
+                </select>
+                <label>
+                  <input
+                    aria-label={def.name + '层数'}
+                    type="number"
+                    min="0"
+                    max="999"
+                    value={b.stacks}
+                    onInput={(e) => {
+                      const n = Math.min(999, Math.max(0, Math.floor(+e.currentTarget.value)));
+                      e.currentTarget.value = String(n);
+                      patchBond(b.bondId, { stacks: n });
+                    }}
+                  />{' '}
+                  层
+                </label>
+                <button
+                  aria-label={'移除' + def.name}
+                  onClick={() => update({ bonds: input.bonds.filter((row) => row !== b) })}
+                >
+                  <X />
+                </button>
+              </div>
+            );
+          })}
+        </div>
+        <div class="lab-output">
+          <div class="lab-target">
+            <label>
+              目标
+              <select value={input.bossId} onChange={(e) => update({ bossId: e.currentTarget.value })}>
+                {bosses.map((b) => (
+                  <option value={b.id}>{b.name}</option>
+                ))}
+              </select>
+            </label>
+            <label>
+              规程
+              <select value={input.modeId} onChange={(e) => update({ modeId: e.currentTarget.value })}>
+                {modes.map((m) => (
+                  <option value={m.modeId}>{m.name}</option>
+                ))}
+              </select>
+            </label>
+            {boss.mechanics.length > 0 && (
+              <div class="mechanics">
+                {boss.mechanics.map((m) => (
+                  <button
+                    title={m.desc}
+                    aria-pressed={input.bossMechanics?.[m.id] ?? m.defaultOn}
+                    onClick={() =>
+                      update({
+                        bossMechanics: {
+                          ...input.bossMechanics,
+                          [m.id]: !(input.bossMechanics?.[m.id] ?? m.defaultOn),
+                        },
+                      })
+                    }
+                  >
+                    {m.name}
+                  </button>
+                ))}
+              </div>
+            )}
+            <div class="resist">
+              <span>生命 {format(boss.hp[input.modeId])}</span>
+              <span>基础防御 {boss.def}</span>
+              <span>法抗 {boss.res}</span>
+            </div>
+          </div>
+          <div class="lab-report" ref={report}>
+            <div class="segments" aria-label="时长">
+              {[30, 60, 120, 180].map((sec) => (
+                <button aria-pressed={input.durationSec === sec} onClick={() => update({ durationSec: sec })}>
+                  {sec} 秒
+                </button>
+              ))}
+            </div>
+            <div class="line">
+              <div>
+                理论 DPS
+                <strong class="dps-num" role="status">
+                  {result ? format(dps) : '—'}
+                </strong>
+              </div>
+              <button
+                class="text"
+                disabled={!result}
+                onClick={() => save(pin ? undefined : { dps, name: op.name + ' · ' + skill.name, target })}
+              >
+                <Pin />
+                {pin ? '取消对比' : '固定对比'}
+              </button>
+            </div>
+            {pin && pin.target === target && (
+              <div class="pinned">
+                {pin.name} · {format(pin.dps)}{' '}
+                {result && (
+                  <b>
+                    {dps > pin.dps ? '+' : ''}
+                    {format(dps - pin.dps)}
+                  </b>
+                )}
+              </div>
+            )}
+            {reply?.error && <p role="alert">{reply.error}</p>}
+            {result && (
+              <>
+                <div class="lab-totals">
+                  <span>
+                    总伤害<b>{format(result.totalDamage.value)}</b>
+                  </span>
+                  <span>
+                    击杀用时
+                    <b>
+                      {result.killTimeSec <= result.totalDamage.durationSec
+                        ? format(result.killTimeSec) + ' 秒'
+                        : '未在时限内击杀'}
+                    </b>
+                  </span>
+                </div>
+                {[result.normal, result.skill].map(
+                  (phase, i) =>
+                    phase && (
+                      <div class="phase-row">
+                        {i ? '技能期' : '常态'}
+                        <span>
+                          <i
+                            style={{
+                              width:
+                                Math.min(
+                                  100,
+                                  (100 * phase.dps) / Math.max(result.normal.dps, result.skill?.dps ?? 0, 1),
+                                ) + '%',
+                            }}
+                          />
+                        </span>
+                        {format(phase.dps)}
+                      </div>
+                    ),
+                )}
+                <details>
+                  <summary>{result.accuracy === 'approx' ? '近似计算' : '计算条件'} · V3_1_1</summary>
+                  <p>
+                    单干员理论伤害，按所选参数计算。选择阵容头像只切换角色和默认技能。击杀用时仅展示所选时长内的结果。
+                  </p>
+                  {boss.mechanics.map((m) => (
+                    <p>
+                      {m.name} · {m.desc}
+                    </p>
+                  ))}
+                  {issues.map((note) => (
+                    <p>{note}</p>
+                  ))}
+                </details>
+              </>
+            )}
+          </div>
+        </div>
+      </div>
+    </>
+  );
+}

@@ -1,0 +1,275 @@
+.mechanics {
+  display: flex;
+  gap: 8px;
+  margin-top: 6px;
+  flex-wrap: wrap;
+}
+.mechanics button {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  padding: 4px 14px;
+  border-radius: 20px;
+}
+.mechanics button[aria-pressed='true'] {
+  color: var(--blue);
+  background: var(--selection);
+  border-color: currentColor;
+}
+.dps {
+  --gap: clamp(12px, 2cqw, 24px);
+}
+.dps-picker,
+.dps-picker label,
+.shortcuts,
+.op-choice,
+.lab-input > label,
+.lab-target > label,
+.lab-bond,
+.lab-bond label,
+.resist,
+.pinned,
+.phase-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+.dps-picker {
+  margin: 18px 0;
+  gap: var(--gap);
+}
+.dps-picker label {
+  background: var(--pane);
+  padding: 6px 14px;
+  border-radius: 14px;
+  max-width: 200px;
+}
+.dps-picker input {
+  width: 100%;
+  cursor: text;
+}
+.shortcuts {
+  overflow-x: auto;
+  scrollbar-width: thin;
+  gap: 5px;
+  padding: 4px;
+}
+.shortcuts button {
+  flex-shrink: 0;
+  padding: 5px;
+  border-radius: 14px;
+}
+.shortcuts button[aria-pressed='true'] {
+  box-shadow: 0 0 0 2px var(--blue);
+  background: var(--selection);
+}
+.shortcuts .face {
+  width: 42px;
+}
+.lab-grid {
+  display: grid;
+  grid-template-columns: minmax(325px, 0.92fr) minmax(0, 1.15fr);
+  align-items: start;
+  gap: var(--gap);
+}
+.lab-input,
+.lab-target,
+.lab-report {
+  background: var(--pane);
+  border-radius: 20px;
+  padding: var(--gap);
+  box-shadow: var(--depth);
+  min-width: 0;
+}
+.op-choice .face {
+  width: 60px;
+  flex-shrink: 0;
+}
+.dps .op-choice select {
+  font-size: 1.35rem;
+  font-weight: 650;
+  flex: 1;
+  background: transparent;
+}
+.dps .segments {
+  margin: 16px 0 10px;
+}
+.dps .segments button {
+  font-size: 1rem;
+  padding-inline: 3px;
+}
+.lab-input > label,
+.lab-target > label,
+.lab-bond {
+  justify-content: space-between;
+  min-height: 48px;
+  flex-wrap: wrap;
+  padding: 5px 0;
+  font-size: 1rem;
+  font-weight: 550;
+}
+.dps select {
+  max-width: 74%;
+  font-size: 1rem;
+  min-height: 38px;
+  text-overflow: ellipsis;
+  font-weight: 500;
+}
+.lab-bond {
+  gap: 4px;
+}
+.lab-bond input {
+  width: 62px;
+  cursor: text;
+  background: var(--surface);
+  padding: 6px;
+}
+.lab-output {
+  display: grid;
+  gap: var(--gap);
+  min-width: 0;
+  position: sticky;
+  top: 15px;
+}
+.resist {
+  justify-content: space-between;
+  flex-wrap: wrap;
+  padding-top: 12px;
+  margin-top: 10px;
+  border-top: 1px solid var(--line);
+  font-variant-numeric: tabular-nums;
+}
+.lab-report {
+  font-variant-numeric: tabular-nums;
+  font-size: 1rem;
+}
+.lab-report .segments {
+  margin: 0 0 18px;
+}
+.lab-report .line {
+  flex-wrap: wrap;
+}
+.dps-num {
+  display: block;
+  font-size: clamp(1.8rem, 5cqw, 3rem);
+  letter-spacing: -0.04em;
+  line-height: 1.2;
+  color: var(--blue);
+}
+.lab-totals {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+  margin: 18px 0;
+}
+.lab-totals span,
+.pinned {
+  background: var(--surface);
+  border-radius: 14px;
+  padding: 12px;
+}
+.lab-totals b {
+  display: block;
+  font-size: clamp(1rem, 2.5cqw, 1.36rem);
+  overflow-wrap: anywhere;
+}
+.pinned {
+  margin-top: 15px;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  background: var(--selection);
+  color: var(--blue);
+}
+.phase-row {
+  min-height: 36px;
+}
+.phase-row span {
+  flex: 1;
+  height: 9px;
+  background: var(--surface);
+  border-radius: 10px;
+  overflow: hidden;
+}
+.phase-row i {
+  display: block;
+  height: 100%;
+  border-radius: 10px;
+  background: var(--blue);
+  transition: width 0.25s;
+}
+.phase-row + .phase-row i {
+  background: var(--pos);
+}
+.lab-report details {
+  border-top: 1px solid var(--line);
+  padding-top: 13px;
+  margin-top: 14px;
+}
+.lab-report summary {
+  cursor: pointer;
+  color: var(--blue);
+}
+.lab-report details p {
+  margin-top: 8px;
+  font-size: 1rem;
+  overflow-wrap: anywhere;
+}
+.quick-result {
+  display: none;
+}
+@container (max-width: 690px) {
+  .quick-result,
+  .quick-result:not(:disabled):hover {
+    display: flex;
+    position: sticky;
+    top: 6px;
+    z-index: 4;
+    width: 100%;
+    margin: 10px 0;
+    min-height: 44px;
+    background: var(--selection);
+    color: var(--blue);
+    font-size: 1rem;
+    box-shadow: var(--depth);
+  }
+  .quick-result strong {
+    font-size: 1.2rem;
+    margin-left: auto;
+  }
+  .lab-report {
+    scroll-margin-top: 64px;
+  }
+  .lab-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .dps-picker {
+    align-items: stretch;
+    flex-direction: column;
+    gap: 6px;
+  }
+  .dps-picker label {
+    max-width: none;
+  }
+  .lab-output {
+    position: static;
+  }
+  .lab-input > label,
+  .lab-target > label,
+  .dps select,
+  .dps .segments button {
+    font-size: 0.95rem;
+  }
+  .dps select {
+    padding-inline: 6px;
+  }
+  .dps-picker,
+  .dps .segments {
+    margin: 12px 0;
+  }
+  .lab-bond input {
+    width: 54px;
+  }
+  .lab-report .segments {
+    margin-top: 0;
+  }
+}

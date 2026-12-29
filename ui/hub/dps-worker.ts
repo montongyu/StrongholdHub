@@ -1,0 +1,45 @@
+import { calculate } from '../../vendor/stronghold-dps/engine/calc';
+import type { CalcInput, OperatorData, SkillData } from '../../vendor/stronghold-dps/engine/types';
+import operators from '../../vendor/stronghold-dps/data/generated/operators.json';
+import skills from '../../vendor/stronghold-dps/data/generated/skills.json';
+import modes from '../../vendor/stronghold-dps/data/generated/modes.json';
+import bosses from '../../vendor/stronghold-dps/data/generated/bosses.json';
+import items from '../../vendor/stronghold-dps/data/generated/equips.json';
+import bonds from '../../vendor/stronghold-dps/data/generated/bonds.json';
+
+const catalog = {
+  operators: (operators as unknown as OperatorData[]).map((o) => ({
+    id: o.charId,
+    name: o.name,
+    tier: o.shopLevel,
+    defaultSkill: o.defaultSkillIndex,
+    skills: o.skillIds.map((id) => ({ id, name: (skills as unknown as Record<string, SkillData>)[id].name })),
+    slots: { a: o.tiers.a.equipSlotNum, b: o.tiers.b.equipSlotNum },
+    modules: o.uniEquips ?? [],
+    diy: !!o.diyVariants?.[5],
+    defaultModule: o.tiers.b.uniEquipId,
+  })),
+  modes,
+  bosses: bosses.map((b) => ({
+    id: b.bossId,
+    name: b.name + (b.hidden ? ' · 隐秘' : ''),
+    def: b.attributes?.def,
+    res: b.attributes?.magicResistance,
+    hp: b.hpByMode as Record<string, number>,
+    mechanics: b.mechanics.filter((m) => Object.keys(m.effect ?? {}).length > 0),
+  })),
+  items: items.map((i) => ({ id: i.chessId, name: i.name + (i.tier === 'b' ? ' · 强化' : '') })),
+  bonds: bonds.map((b) => ({ id: b.bondId, name: b.name, count: b.activeCount, high: b.powerCount })),
+};
+export type Catalog = typeof catalog;
+postMessage({ catalog });
+self.onmessage = ({ data }: { data: { input: CalcInput; seq: number } }) => {
+  const { input, seq } = data;
+  try {
+    const result = calculate(input);
+    if (!Number.isFinite(result.totalDamage.value)) throw Error();
+    postMessage({ seq, result });
+  } catch {
+    postMessage({ seq, error: '该配置无法计算，请更换技能或装备' });
+  }
+};

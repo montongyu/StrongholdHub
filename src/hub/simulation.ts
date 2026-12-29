@@ -4,14 +4,15 @@ import type { SimHost, SimResult } from '../main/sim-service';
 import { project, type Position } from './state';
 
 export type Swap = { out: number; source: 'shop' | 'bench'; incoming: number };
-export type Request = { revision: number; step: number | 'live'; swap?: Swap };
+export type Request = { revision: number; step: number | 'live'; swap?: Swap; optimize?: number[] };
+export type Layout = { checked: number; moved: number[]; layersOnly: boolean };
 type Forecast = Pick<
   SimResult,
   'meanLeaks' | 'meanLpr' | 'minLeaks' | 'maxLeaks' | 'clearProb' | 'layerGains' | 'assumptions' | 'unitStats'
 > & { positions: Record<number, string> };
 export type Comparison =
   | { error: string }
-  | { before: Forecast; after?: Forecast; reason?: string; seeds: number };
+  | { before: Forecast; after?: Forecast; reason?: string; seeds: number; layout?: Layout };
 export type Inputs = { error: string } | { before: SimSnapshot; after?: SimSnapshot; reason?: string };
 
 export function unavailable(v: Position) {

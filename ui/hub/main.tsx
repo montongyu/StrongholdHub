@@ -31,6 +31,7 @@ import {
   Eye,
   Undo2,
   Swords,
+  Shuffle,
 } from 'lucide-preact';
 import { advise, modes, targets, type Options, type Plan } from '../../src/hub/advice.mjs';
 import type { Position, Recording } from '../../src/hub/state';
@@ -495,7 +496,7 @@ function App() {
         cmd.current('escape');
       }
       if (e.defaultPrevented || e.altKey || e.metaKey || e.repeat) return;
-      if (e.ctrlKey && /^[1-8]$/.test(e.key)) {
+      if (e.ctrlKey && /^[1-9]$/.test(e.key)) {
         e.preventDefault();
         cmd.current('tool:' + (Number(e.key) - 1));
       }
@@ -904,6 +905,20 @@ function App() {
                   {forecastButton}
                 </div>
               )}
+              {canRun && v.gameVersion === 'V3_1_1' && v.board.length >= 2 && (
+                <button
+                  class="optimize"
+                  disabled={busy}
+                  onClick={() => {
+                    compare();
+                    simulate({ step, revision, optimize: locks });
+                    show('forecast');
+                  }}
+                >
+                  <Shuffle />
+                  优化站位
+                </button>
+              )}
               <div class="line bonds">
                 <h2>{preview ? '原阵盟约' : '生效盟约'}</h2>
                 <button class="open-layers" aria-label="查看盟约叠层" onClick={() => navigate(4)}>
@@ -949,7 +964,7 @@ function App() {
         <div class="line">
           <h2 id="heading">
             {panel === 'forecast'
-              ? '战前推演 · 第 ' + round + ' 回合'
+              ? (currentRequest?.optimize ? '站位优化' : '战前推演') + ' · 第 ' + round + ' 回合'
               : panel === 'library'
                 ? '回放库'
                 : panel === 'settings'
@@ -965,7 +980,7 @@ function App() {
         {panel === 'forecast' ? (
           currentRequest && (
             <>
-              {chosen && (
+              {chosen && !currentRequest.optimize && (
                 <div class="duo">
                   <Avatar u={chosen.out} />
                   {chosen.out.n}
@@ -976,6 +991,7 @@ function App() {
               )}
               <Forecast
                 request={currentRequest}
+                board={v?.board ?? []}
                 multi={!!v?.modeId?.startsWith('mode_multi')}
                 close={() => show('')}
               />

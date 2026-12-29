@@ -9,6 +9,7 @@ import type { Live } from './live';
 import { compare, prepare, unavailable, type Request, type Inputs, type Comparison } from './simulation';
 import type { Recording } from './state';
 import { recentRecords } from './records';
+import { optimize } from './placement';
 
 const fixtures = [
   'v3_1_1-single-full',
@@ -108,7 +109,10 @@ export function installHub(
         });
         if (source !== record || stamp(source.file) !== source.stamp) return stale;
       }
-      const result = await compare(host, inputs, job.signal);
+      const result =
+        Array.isArray(req.optimize) && !('error' in inputs)
+          ? await optimize(host, inputs.before, req.optimize, job.signal)
+          : await compare(host, inputs, job.signal);
       if (req.step === 'live' && current().revision !== req.revision) return stale;
       return result;
     } catch {

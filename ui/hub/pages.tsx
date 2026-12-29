@@ -7,6 +7,7 @@ import {
   Scan,
   ShieldCheck,
   ChartNoAxesColumn,
+  Calculator,
   LayoutGrid,
   ArrowRight,
   Search,
@@ -19,6 +20,7 @@ import type { Position } from '../../src/hub/state';
 import { checkSkillfulAura } from '../overlay/skillful-aura';
 import './pages.css';
 import { Tier } from './tier';
+import { Dps } from './dps';
 
 export const pages = [
   ['阵容建议', LayoutGrid],
@@ -29,6 +31,7 @@ export const pages = [
   ['灵巧覆盖', Scan],
   ['协防记录', ShieldCheck],
   ['Boss 伤害', ChartNoAxesColumn],
+  ['DPS 计算器', Calculator],
 ] as const;
 type Group = Analysis['groups'][number];
 type Unit = { name: string; av: string; tier: number; keepBonds?: string[] };
@@ -616,6 +619,7 @@ export function ToolPage({
   go: (round: number) => void;
 }) {
   const pool = page === 1 || page === 2;
+  if (page === 8) return <Dps v={v} />;
   return (
     <section class="tool-page change-view">
       <div class="tool-title">

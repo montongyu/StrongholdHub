@@ -164,6 +164,53 @@ module.exports = async (win) => {
   await shot('hub-boss', 1150, 790, 'light');
   await page(1);
   await shot('hub-home', 1250, 798, 'dark');
+  await click('.optimize');
+  for (
+    let n = 0;
+    n < 320 && !(await run('!!document.querySelector(".forecast-results,.forecast-wait[role=alert]")'));
+    n++
+  )
+    await pause(100);
+  assert.equal(
+    await run('document.querySelectorAll(".mini .moved").length'),
+    2,
+    await run('document.querySelector("dialog").innerText'),
+  );
+  assert.match(await run('document.querySelector(".forecast-lead").innerText'), /1\.25/);
+  await shot('hub-layout', 1250, 850, 'dark');
+  const dest = await run('document.querySelector(".destinations").textContent');
+  await click('.original');
+  assert.notEqual(await run('document.querySelector(".destinations").textContent'), dest);
+  await click('dialog [aria-label="关闭"]');
+  await page(9);
+  await waitFor(() => run('!!document.querySelector(".lab-totals")'), 'DPS worker');
+  const dps = () => run('document.querySelector(".dps-num").textContent');
+  const firstDps = await dps();
+  await shot('hub-dps', 1250, 850, 'light');
+  await click('.mechanics button');
+  await waitFor(() => run('!!document.querySelector(".lab-totals")'), 'boss mechanic');
+  assert.ok(Number(await dps()) < Number(firstDps));
+  await click('.mechanics button');
+  await waitFor(async () => (await dps()) === firstDps, 'revert boss mechanic');
+  await click('.lab-report .text');
+  await click('.lab-input .segments button:last-child');
+  await waitFor(() => run('!!document.querySelector(".lab-totals")'), 'elite DPS');
+  assert.notEqual(await dps(), firstDps);
+  await click('.lab-input .text');
+  await waitFor(
+    () => run('!!document.querySelector(".lab-bond") && !!document.querySelector(".lab-totals")'),
+    'covenants',
+  );
+  await shot('hub-dps-dark', 1120, 800, 'dark');
+  await click('.lab-report .segments button:first-child');
+  await waitFor(
+    () => run('!document.querySelector(".pinned") && !!document.querySelector(".lab-totals")'),
+    'duration',
+  );
+  await shot('hub-dps-compact', 360, 720, 'light');
+  win.setContentSize(1250, 798);
+  await pause(240);
+  await page(1);
   await click('.bond');
   assert.equal(await run('document.querySelectorAll(".piece.related").length'), 4);
   await click('.shop button:first-child');
