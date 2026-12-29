@@ -45,6 +45,7 @@ import './interaction.css';
 import { Forecast } from './forecast';
 import { MarketPage } from './market';
 import { SupportPage } from './support';
+import { CyclePage } from './cycle';
 import type { SupportCatalog } from '../../src/hub/market-catalog';
 import { Roll, useRail } from './motion';
 import { unavailable, type Request, type Comparison } from '../../src/hub/simulation';
@@ -516,9 +517,9 @@ function App() {
         cmd.current('escape');
       }
       if (e.defaultPrevented || e.altKey || e.metaKey || e.repeat) return;
-      if (e.ctrlKey && (e.code === 'KeyE' || e.code === 'KeyJ')) {
+      if (e.ctrlKey && (e.code === 'KeyE' || e.code === 'KeyJ' || e.code === 'KeyD')) {
         e.preventDefault();
-        cmd.current(e.code === 'KeyE' ? 'tool:9' : 'tool:10');
+        cmd.current(e.code === 'KeyE' ? 'tool:9' : e.code === 'KeyD' ? 'tool:11' : 'tool:10');
         return;
       }
       if (e.ctrlKey && /^[1-9]$/.test(e.key)) {
@@ -575,7 +576,7 @@ function App() {
             {pages.map(([label, Icon], i) => (
               <button
                 key={label}
-                title={label + '　Ctrl+' + (i === 10 ? 'J' : i === 9 ? 'E' : i + 1)}
+                title={label + '　Ctrl+' + (i === 11 ? 'D' : i === 10 ? 'J' : i === 9 ? 'E' : i + 1)}
                 class={i === page ? 'active' : ''}
                 aria-current={i === page ? 'page' : undefined}
                 onClick={() => navigate(i)}
@@ -658,7 +659,19 @@ function App() {
             </button>
           </div>
         )}
-        {!busy && page === 10 ? (
+        {!busy && page === 11 ? (
+          <CyclePage
+            key={realtime ? 'live' : rec?.revision}
+            realtime={realtime}
+            rec={realtime ? null : rec}
+            index={index}
+            jump={jump}
+            locks={locks}
+            reserve={prefsState.reserve}
+            setReserve={(reserve) => config({ ...prefsState, reserve })}
+            back={() => navigate(0)}
+          />
+        ) : !busy && page === 10 ? (
           <SupportPage market={v?.confirmedPool ? (realtime ? live?.market : rec?.market) : null} />
         ) : !busy && page === 9 ? (
           <MarketPage

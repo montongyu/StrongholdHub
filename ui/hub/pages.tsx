@@ -10,6 +10,7 @@ import {
   Calculator,
   Wallet,
   ContactRound,
+  Repeat2,
   LayoutGrid,
   ArrowRight,
   Search,
@@ -36,6 +37,7 @@ export const pages = [
   ['DPS 计算器', Calculator],
   ['商店规划', Wallet],
   ['助战档案', ContactRound],
+  ['倒转预览', Repeat2],
 ] as const;
 type Group = Analysis['groups'][number];
 type Unit = { name: string; av: string; tier: number; keepBonds?: string[] };

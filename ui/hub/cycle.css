@@ -1,0 +1,304 @@
+.cycle {
+  font-size: 1rem;
+  --gap: clamp(14px, 2cqw, 22px);
+  font-variant-numeric: tabular-nums;
+}
+.cycle-strip,
+.cycle-controls,
+.cycle-controls b,
+.cycle-stepper,
+.cycle-heading,
+.cycle-math,
+.cycle-effects,
+.cycle-offers b,
+.cycle-owned {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+}
+.cycle-heading,
+.cycle-strip {
+  justify-content: space-between;
+  flex-wrap: wrap;
+}
+.cycle-strip {
+  margin: 21px 0 var(--gap);
+}
+.cycle-controls,
+.cycle-card {
+  background: var(--pane);
+  border-radius: 20px;
+  box-shadow: var(--depth);
+  min-width: 0;
+}
+.cycle-controls {
+  padding: 8px 10px;
+  gap: 8px;
+  max-width: 100%;
+}
+.cycle .cycle-controls select {
+  min-width: 0;
+  font-size: 1rem;
+  max-width: 18rem;
+  flex: 1;
+}
+.cycle-controls b {
+  color: var(--gold);
+  font-size: 1.25rem;
+  margin-inline: 6px;
+  gap: 4px;
+}
+.cycle-controls button,
+.cycle-card summary,
+.cycle-list svg,
+.cycle-heading > b {
+  color: var(--blue);
+}
+.cycle-stepper {
+  background: var(--surface);
+  border-radius: 12px;
+  gap: 0;
+}
+.cycle-stepper input {
+  width: 42px;
+  text-align: center;
+  cursor: text;
+  font-weight: 650;
+  font-size: 1.2rem;
+}
+.cycle-stepper input::-webkit-inner-spin-button {
+  appearance: none;
+}
+.cycle-stepper input:invalid {
+  color: var(--neg);
+}
+.cycle-columns,
+.cycle-left {
+  display: grid;
+  align-items: start;
+  gap: var(--gap);
+  min-width: 0;
+}
+.cycle-columns {
+  grid-template-columns: minmax(0, 1.6fr) minmax(295px, 1fr);
+}
+.cycle-card {
+  padding: var(--gap);
+}
+.cycle-heading {
+  min-height: 38px;
+}
+.cycle-heading h2 {
+  margin: 0;
+  font-size: 1.16rem;
+  gap: 7px;
+}
+.cycle-heading h2 svg {
+  color: var(--pos);
+}
+.cycle .segments {
+  margin-top: 10px;
+  background: var(--fill-2);
+}
+.cycle .segments button {
+  font-size: 1rem;
+  color: var(--ink);
+  padding-inline: 6px;
+}
+.cycle-offers {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 4px;
+  margin: 14px 0;
+}
+.cycle-offers button {
+  padding: 11px 2px;
+  min-width: 0;
+  gap: 10px;
+  flex-direction: column;
+  justify-content: start;
+  border-radius: 14px;
+}
+.cycle-offers .face {
+  width: min(80%, 54px);
+}
+.cycle-offers button > span:not(.face) {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.cycle-offers b {
+  gap: 3px;
+  margin-top: auto;
+}
+.cycle-offers b svg {
+  width: 16px;
+}
+.cycle-offers button[aria-pressed='true'],
+.cycle-list button[aria-pressed='true'] {
+  background: var(--selection);
+  color: var(--blue);
+}
+.cycle-detail {
+  border-top: 1px solid var(--line);
+  padding: 10px 0;
+}
+.cycle-flow,
+.cycle-empty {
+  display: grid;
+  align-content: center;
+  justify-items: center;
+  gap: 9px;
+  padding: 14px;
+  min-height: 140px;
+  text-align: center;
+  border-radius: 16px;
+  background: var(--surface);
+}
+.cycle-math {
+  width: 100%;
+  justify-content: space-around;
+  gap: 4px;
+}
+.cycle-math b {
+  display: block;
+  font-size: 1.6rem;
+  font-weight: 650;
+  line-height: 1.45;
+}
+.cycle-math > span:last-child {
+  color: var(--blue);
+}
+.cycle-effects {
+  flex-wrap: wrap;
+  justify-content: center;
+  color: var(--pos);
+}
+.cycle-owned {
+  flex-wrap: wrap;
+  gap: 11px;
+  margin-block: 13px 17px;
+}
+.cycle-owned > span {
+  position: relative;
+  width: 39px;
+}
+.cycle-owned svg {
+  position: absolute;
+  bottom: -4px;
+  right: -4px;
+  color: var(--blue);
+  background: var(--pane);
+  border-radius: 50%;
+  padding: 2px;
+}
+.cycle-card summary {
+  cursor: pointer;
+}
+.cycle-card details p {
+  font-size: 1rem;
+  color: var(--ink);
+  margin-top: 9px;
+}
+.cycle-list {
+  max-height: max(300px, calc(100dvh - 389px));
+  overflow: auto;
+  scrollbar-width: thin;
+  padding: 4px;
+}
+.cycle-list button {
+  display: flex;
+  width: 100%;
+  justify-content: flex-start;
+  gap: 14px;
+  padding: 9px;
+}
+.cycle-list .face {
+  width: 40px;
+  flex-shrink: 0;
+}
+.cycle-list button svg {
+  margin-left: auto;
+}
+.cycle [role='alert'] {
+  margin-bottom: 15px;
+  color: var(--neg);
+}
+.cycle-only {
+  color: var(--blue);
+}
+.cycle-only[aria-pressed='true'] {
+  background: var(--selection);
+}
+@container (max-width:900px) {
+  .cycle-offers {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+@container (max-width:770px) {
+  .cycle-columns {
+    grid-template-columns: 1fr;
+  }
+  .cycle-offers {
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+  }
+  .cycle-list {
+    max-height: 48dvh;
+  }
+}
+@container (max-width:570px) {
+  .cycle-strip {
+    margin: 12px 0;
+    gap: 8px;
+  }
+  .cycle-controls {
+    padding-block: 4px;
+  }
+  .cycle-offers button {
+    gap: 4px;
+    padding-block: 7px;
+  }
+  .cycle-offers .face {
+    width: 44px;
+  }
+  .cycle-offers {
+    margin: 6px 0;
+  }
+  .cycle-detail {
+    padding-block: 5px;
+  }
+  .cycle .cycle-flow {
+    min-height: 108px;
+  }
+  .cycle-controls {
+    width: 100%;
+    justify-content: space-between;
+    gap: 4px;
+  }
+  .cycle .cycle-controls select {
+    max-width: none;
+    padding-inline: 6px;
+  }
+  .cycle-offers {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  .cycle-math {
+    gap: 2px;
+  }
+  .cycle-flow {
+    padding: 10px;
+  }
+  .cycle-heading h2 {
+    font-size: 1.06rem;
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .cycle-list {
+    animation: page-in 0.24s var(--ease-sheet);
+  }
+  .cycle-list button[aria-pressed='true'] svg,
+  .cycle-detail button[aria-pressed='true'] svg {
+    animation: check-pop 0.19s var(--ease-sheet);
+  }
+}

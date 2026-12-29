@@ -1,0 +1,397 @@
+import { useState, useMemo } from 'preact/hooks';
+import {
+  ArrowLeft,
+  ArrowRight,
+  Check,
+  ChevronLeft,
+  ChevronRight,
+  Coins,
+  LockKeyhole,
+  Minus,
+  Plus,
+  Search,
+  ShieldCheck,
+} from 'lucide-preact';
+import { keepKey, opportunities, preview, readKeep } from '../../src/hub/cycle';
+import type { Recording } from '../../src/hub/state';
+import type { Market } from '../../src/hub/market-catalog';
+import type { CycleCatalog } from '../../src/hub/cycle-catalog';
+import { Tier } from './tier';
+import { Roll } from './motion';
+import './cycle.css';
+
+type Props = {
+  rec?: Recording | null;
+  realtime: boolean;
+  index: number;
+  jump: (index: number) => void;
+  back: () => void;
+  reserve: number;
+  setReserve: (n: number) => void;
+  locks: number[];
+};
+type Product = { name: string; av?: string; tier: number; id: number };
+function Face({ op }: { op: Product }) {
+  const [broken, fail] = useState('');
+  const path =
+    '../../../assets/' +
+    (op.av ? 'operator-avatars/' : 'equipment-icons/') +
+    encodeURIComponent(op.av || op.name) +
+    '.png';
+  return (
+    <span class={'face' + (op.av ? '' : ' gear')}>
+      {broken === path ? op.name[0] : <img src={path} alt="" onError={() => fail(path)} />}
+      <Tier value={op.tier} />
+    </span>
+  );
+}
+export function CyclePage(props: Props) {
+  const { rec, back, realtime } = props;
+  return (
+    <section class="tool-page change-view cycle">
+      <div class="tool-title">
+        <h1>倒转预览</h1>
+        <button class="text" onClick={back}>
+          <ArrowLeft />
+          回棋盘
+        </button>
+      </div>
+      {!realtime && rec?.market && rec.cycle && rec.steps[props.index] ? (
+        <Desk {...props} rec={rec} m={rec.market} c={rec.cycle} />
+      ) : (
+        <div class="empty" role="status">
+          {realtime ? '倒转预览仅用于回放，请切换到回放后查看。' : '请选择包含开局资料的回放。'}
+        </div>
+      )}
+    </section>
+  );
+}
+function load(key: string) {
+  try {
+    return readKeep(localStorage.getItem(key));
+  } catch {
+    return null;
+  }
+}
+function Desk({
+  rec,
+  m,
+  c,
+  index,
+  jump,
+  locks,
+  reserve,
+  setReserve,
+}: Props & { rec: Recording; m: Market; c: CycleCatalog }) {
+  const key = 'hub.cycle.v1.' + m.version;
+  const [keep, update] = useState(() => load(key));
+  const [failed, fail] = useState(false);
+  const [tab, pick] = useState(0);
+  const [query, search] = useState('');
+  const [selection, focus] = useState<{ index: number; i: number }>();
+  const step = rec.steps[index];
+  const v = step.state;
+  const policy = useMemo(() => ({ keep: keep ?? [], locks, reserve }), [keep, locks, reserve]);
+  const [onlyKeep, filter] = useState(false);
+  const hits = useMemo(
+    () => (keep ? opportunities(rec.steps, m, c, policy, onlyKeep) : []),
+    [rec, m, c, policy, onlyKeep],
+  );
+  const before = hits.filter((h) => h.index < index).at(-1)?.index,
+    after = hits.find((h) => h.index > index)?.index;
+  const { rows, defaults, reason } = preview(v, m, c, policy);
+  const active =
+    (selection?.index === index ? rows.find((r) => r.cell.i === selection.i) : undefined) ?? defaults;
+  const all = useMemo(
+    () => [
+      ...m.cards
+        .filter((o) => !o.personal && !o.substitute)
+        .map((o) => ({ ...o, key: keepKey('char', o.id), item: false })),
+      ...c.gear.map((o) => ({ ...o, key: keepKey('item', o.id), item: true, traits: [] as string[] })),
+    ],
+    [m, c],
+  );
+  if (!keep)
+    return (
+      <div role="alert" class="empty">
+        保留名单无法读取，已暂停预览并保留原档案。
+      </div>
+    );
+  const saved = all.filter((o) => keep.includes(o.key));
+  const visible = all.filter(
+    (o) =>
+      (tab === 2 ? keep.includes(o.key) : tab === Number(o.item)) &&
+      [o.name, ...o.traits].some((n) => n.toLowerCase().includes(query.trim().toLowerCase())),
+  );
+  function toggle(id: string) {
+    if (!keep) return;
+    const next = keep.includes(id) ? keep.filter((k) => k !== id) : [...keep, id];
+    try {
+      localStorage.setItem(key, JSON.stringify(next));
+      update(next);
+      if (!all.some((o) => next.includes(o.key))) filter(false);
+      fail(false);
+    } catch {
+      fail(true);
+    }
+  }
+  function go(i: number | undefined) {
+    if (i == null) return;
+    focus(undefined);
+    jump(i);
+  }
+  const movable = active && all.some((o) => o.key === active.key);
+  const protectedNow = !!active && keep.includes(active.key);
+  const time = Math.floor(step.time / 1000);
+  return (
+    <>
+      <div class="cycle-strip">
+        <div class="cycle-controls">
+          <button aria-label="上一个机会" disabled={before == null} onClick={() => go(before)}>
+            <ChevronLeft />
+          </button>
+          <select aria-label="选择回放机会" value={index} onChange={(e) => go(Number(e.currentTarget.value))}>
+            {!hits.some((h) => h.index === index) && (
+              <option value={index}>
+                第 {v.round} 回合 · {hits.length ? '当前' : '无匹配机会'}
+              </option>
+            )}
+            {hits.map(({ index: i, name }) => {
+              const s = rec.steps[i];
+              return (
+                <option value={i} key={i}>
+                  第 {s.state.round} 回合 · {name} · #{i + 1}
+                </option>
+              );
+            })}
+          </select>
+          <button aria-label="下一个机会" disabled={after == null} onClick={() => go(after)}>
+            <ChevronRight />
+          </button>
+        </div>
+        <div class="cycle-controls">
+          <b>
+            <Coins />
+            {v.gold == null || (v.viewingSeat != null && v.viewingSeat !== v.mySeat) ? (
+              '—'
+            ) : (
+              <Roll value={v.gold} />
+            )}
+          </b>
+          <label for="cycle-reserve">保留</label>
+          <div class="cycle-stepper">
+            <button aria-label="减少保留" disabled={!reserve} onClick={() => setReserve(reserve - 1)}>
+              <Minus />
+            </button>
+            <input
+              id="cycle-reserve"
+              type="number"
+              min="0"
+              max="99"
+              required
+              value={reserve}
+              onChange={(e) => {
+                const x = e.currentTarget;
+                if (x.validity.valid) setReserve(x.valueAsNumber);
+                else x.value = String(reserve);
+              }}
+              onKeyDown={(e) => {
+                if (e.key === 'Escape') e.currentTarget.value = String(reserve);
+                if (['Enter', 'Escape'].includes(e.key)) e.currentTarget.blur();
+              }}
+            />
+            <button aria-label="增加保留" disabled={reserve >= 99} onClick={() => setReserve(reserve + 1)}>
+              <Plus />
+            </button>
+          </div>
+        </div>
+      </div>
+      {failed && <div role="alert">无法保存保留名单，本次修改未生效。</div>}
+      <div class="cycle-columns">
+        <div class="cycle-left">
+          <section class="cycle-card">
+            <div class="cycle-heading">
+              <h2>回放货架</h2>
+              <span>
+                {Math.floor(time / 60)}:{String(time % 60).padStart(2, '0')} · 快照 {index + 1}
+              </span>
+            </div>
+            {reason || !active ? (
+              <div class="cycle-empty">{reason || '当前没有可预览的商品'}</div>
+            ) : (
+              <>
+                <div class="cycle-offers">
+                  {rows.map((r) => (
+                    <button
+                      key={r.cell.i}
+                      aria-pressed={active === r}
+                      title={r.reason}
+                      onClick={() => focus({ index, i: r.cell.i })}
+                    >
+                      <Face
+                        op={{ name: r.cell.n, tier: r.cell.tier ?? 0, av: r.cell.av, id: r.cell.chess ?? -1 }}
+                      />
+                      <span>{r.cell.n}</span>
+                      <b>
+                        {keep.includes(r.key) ? <ShieldCheck /> : r.cell.lock ? <LockKeyhole /> : null}
+                        {r.cell.p} 金
+                      </b>
+                    </button>
+                  ))}
+                </div>
+                <div class="cycle-heading cycle-detail">
+                  <h2>{active.cell.n}</h2>
+                  {movable && (
+                    <button class="text" aria-pressed={protectedNow} onClick={() => toggle(active.key)}>
+                      {protectedNow ? <Check /> : <Plus />}
+                      {protectedNow ? '已保留' : '加入保留'}
+                    </button>
+                  )}
+                </div>
+                <div class="cycle-flow" role="status">
+                  {active.kind === 'pass' ? (
+                    <>
+                      <b>{active.reason}</b>
+                      {after != null && (
+                        <button class="text" onClick={() => go(after)}>
+                          下一个机会
+                          <ArrowRight />
+                        </button>
+                      )}
+                    </>
+                  ) : (
+                    <>
+                      <div class="cycle-math">
+                        <span>
+                          持有<b>{v.gold}</b>
+                        </span>
+                        <ArrowRight />
+                        <span>
+                          买入 −{active.cell.p}
+                          <b>
+                            <Roll value={active.buy!} />
+                          </b>
+                        </span>
+                        <ArrowRight />
+                        <span>
+                          {active.kind === 'hold' ? '保留' : '卖回 +' + active.sell}
+                          <b>
+                            <Roll value={active.balance!} />
+                          </b>
+                        </span>
+                      </div>
+                      <div class="cycle-effects">
+                        {active.kind === 'hold' && (
+                          <b>买入后保留{active.cell.kind === 'item' ? '道具' : '干员'}</b>
+                        )}
+                        {active.effects.map((x) => (
+                          <b>{x}</b>
+                        ))}
+                        {!!active.bonus && <b>远见可能返还 {active.bonus} 金</b>}
+                      </div>
+                    </>
+                  )}
+                </div>
+              </>
+            )}
+          </section>
+          <section class="cycle-card">
+            {!reason && (
+              <>
+                <div class="cycle-heading">
+                  <h2>
+                    <ShieldCheck />
+                    原阵保护
+                  </h2>
+                  <span>
+                    备战 {v.bench.length} / {m.benchSize} · 装备 {v.gear.length} / 5
+                  </span>
+                </div>
+                <div class="cycle-owned">
+                  {[...v.board, ...v.bench].map((u) => (
+                    <span title={u.n + (locks.includes(u.id) ? ' · 已锁定' : '')}>
+                      <Face op={{ id: u.c, name: u.n, av: u.av, tier: u.lv }} />
+                      {locks.includes(u.id) && <LockKeyhole />}
+                    </span>
+                  ))}
+                  {v.gear.map((g) => (
+                    <span title={g.full}>
+                      <Face op={{ id: g.c, name: g.full, tier: g.lv }} />
+                    </span>
+                  ))}
+                </div>
+              </>
+            )}
+            <details>
+              <summary>试算规则</summary>
+              <p>
+                只预览回放中的一笔交易，卖回仅指刚买的干员。原阵、备战席和已有装备不动。保留名单在本机按版本保存，点击头像可增删。
+              </p>
+              <p>
+                基础售价按内置数据计算。获得效果按当前投资人倍率估算，层数只列出直接增量。额外返金、道具兑现和刷新收益不计入余额。左右箭头跳到其他回放机会，不会模拟后续货架或操作游戏。
+              </p>
+            </details>
+          </section>
+        </div>
+        <section class="cycle-card">
+          <div class="cycle-heading">
+            <h2>保留名单</h2>
+            <button
+              class="cycle-only"
+              aria-pressed={onlyKeep}
+              disabled={!saved.length}
+              onClick={() => filter(!onlyKeep)}
+            >
+              {onlyKeep && <Check />}只看保留 · {saved.length}
+            </button>
+          </div>
+          <div
+            class="segments"
+            role="group"
+            aria-label="保留分类"
+            onKeyDown={(e) => {
+              if (!['ArrowLeft', 'ArrowRight'].includes(e.key)) return;
+              e.preventDefault();
+              const next =
+                e.currentTarget.querySelectorAll('button')[(tab + (e.key === 'ArrowLeft' ? 2 : 1)) % 3];
+              next.focus();
+              next.click();
+            }}
+          >
+            {['干员', '道具', '已选'].map((label, i) => (
+              <button
+                aria-pressed={i === tab}
+                onClick={() => {
+                  pick(i);
+                  search('');
+                }}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+          <label class="market-search">
+            <Search />
+            <input
+              aria-label="搜索保留名单"
+              type="search"
+              placeholder={tab === 1 ? '找道具' : '搜索名称或盟约'}
+              value={query}
+              onInput={(e) => search(e.currentTarget.value)}
+            />
+          </label>
+          <div class="cycle-list" key={tab + query}>
+            {visible.map((op) => (
+              <button key={op.key} aria-pressed={keep.includes(op.key)} onClick={() => toggle(op.key)}>
+                <Face op={op} />
+                <span>{op.name}</span>
+                {keep.includes(op.key) ? <Check /> : <Plus />}
+              </button>
+            ))}
+            {!visible.length && <div class="cycle-empty">{query ? '没有匹配项' : '本局暂无保留项'}</div>}
+          </div>
+        </section>
+      </div>
+    </>
+  );
+}

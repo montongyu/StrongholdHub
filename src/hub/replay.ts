@@ -7,6 +7,7 @@ import { LiveEngine, detectSeat } from '../engine/engine';
 import { loadChessData } from '../engine/chess';
 import { analysis } from './analysis';
 import { marketCatalog } from './market-catalog';
+import { cycleCatalog } from './cycle-catalog';
 import type { BanPoolView } from '../engine/engine';
 import { project, type Moment, type Recording } from './state';
 
@@ -48,7 +49,13 @@ export function analyze(root: string, file: string): Recording {
     if (steps.length > 4000) throw Error('回放过长');
   }
   if (!steps.length) throw Error('没有休整期记录');
-  return { name: basename(file), steps, market, analysis: analysis(engine.current, chess, prematch) };
+  return {
+    name: basename(file),
+    steps,
+    market,
+    cycle: market ? cycleCatalog(market) : null,
+    analysis: analysis(engine.current, chess, prematch),
+  };
 }
 if (parentPort && workerData?.hubReplay) parentPort.postMessage(analyze(workerData.root, workerData.file));
 if (parentPort && workerData?.hubRestore)

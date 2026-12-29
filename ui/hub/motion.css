@@ -75,19 +75,19 @@
   }
 }
 @media (hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference) {
-  :is(.shop, .market-shop, .support-grid, .support-picks, .people, .shortcuts, .pool-list, .bench)
+  :is(.shop, .market-shop, .support-grid, .cycle-list, .cycle-offers, .people, .shortcuts, .pool-list, .bench)
     button
     :is(.face, .portrait.operator) {
     transition:
       transform 0.17s cubic-bezier(0.2, 0.8, 0.22, 1.25),
       box-shadow 0.15s;
   }
-  :is(.shop, .market-shop, .support-grid, .support-picks, .people, .shortcuts, .pool-list, .bench)
+  :is(.shop, .market-shop, .support-grid, .cycle-list, .cycle-offers, .people, .shortcuts, .pool-list, .bench)
     button:not(:disabled):is(:hover, :focus-visible) {
     position: relative;
     z-index: 3;
   }
-  :is(.shop, .market-shop, .support-grid, .support-picks, .people, .shortcuts, .pool-list, .bench)
+  :is(.shop, .market-shop, .support-grid, .cycle-list, .cycle-offers, .people, .shortcuts, .pool-list, .bench)
     button:not(:disabled):is(:hover, :focus-visible)
     :is(.face, .portrait.operator) {
     transform: translateY(-4px) scale(1.12);

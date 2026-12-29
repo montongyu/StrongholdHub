@@ -1,6 +1,7 @@
 import type { ViewState } from '../engine/engine';
 import type { Analysis } from './analysis';
 import type { Market } from './market-catalog';
+import type { CycleCatalog } from './cycle-catalog';
 
 // Keep account profiles, raw packets and telemetry out of the decision engine.
 export function project(v: ViewState) {
@@ -26,6 +27,8 @@ export function project(v: ViewState) {
   return {
     upgrade: v.price,
     selecting: !!v.options,
+    gear: v.beq.map(({ slot, id, c, full, gold, lv }) => ({ slot, id, c, full, gold, lv })),
+    pendingCommand: !!v.commandChoices,
     confirmedPool: v.banPool?.source === 'battle',
     team: v.players
       .filter((p) => p.seat !== mySeat)
@@ -82,4 +85,5 @@ export type Recording = {
   analysis: Analysis;
   revision?: number;
   market: Market | null;
+  cycle: CycleCatalog | null;
 };

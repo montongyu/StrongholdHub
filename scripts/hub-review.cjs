@@ -233,6 +233,52 @@ module.exports = async (win) => {
   await run(`localStorage.removeItem('${supportKey}'); sessionStorage.removeItem('${supportKey}')`);
   win.setContentSize(1250, 810);
   await pause(260);
+  const cycleKey = 'hub.cycle.v1.V3_1_1';
+  await run(`localStorage.removeItem('${cycleKey}')`);
+  for (const type of ['keyDown', 'keyUp']) wc.sendInputEvent({ type, keyCode: 'D', modifiers: ['control'] });
+  await shows('倒转预览');
+  await shows('回放货架');
+  const original = await run('document.querySelector(".cycle-controls select").value');
+  await click('.cycle-offers button:nth-child(2)');
+  await shows('将触发合成');
+  await click('.cycle-offers button:first-child');
+  await click('.cycle-detail button');
+  await shows('买入后保留干员');
+  assert.equal(await run('document.querySelector(".cycle-math span:last-child b").innerText'), '9');
+  await click('.cycle-offers button:last-child');
+  await click('.cycle-detail button');
+  await shows('买入后保留道具');
+  await click('.cycle .segments button:last-child');
+  assert.equal(await run('document.querySelectorAll(".cycle-list button").length'), 2);
+  const opportunities = await run('document.querySelector(".cycle-controls select").options.length');
+  await click('.cycle-only');
+  assert.ok((await run('document.querySelector(".cycle-controls select").options.length')) < opportunities);
+  await shot('hub-cycle-keep', 1250, 810, 'dark');
+  await page(1);
+  await page(12);
+  await click('.cycle .segments button:last-child');
+  assert.equal(await run('document.querySelectorAll(".cycle-list button").length'), 2);
+  for (let n = 0; n < 2; n++) await click('.cycle-list button:first-child');
+  await click('.cycle .segments button:first-child');
+  await click('[aria-label="下一个机会"]');
+  await shows('灵巧 +2');
+  await shot('hub-cycle', 1250, 850, 'light');
+  await shot('hub-cycle-compact', 360, 720, 'dark');
+  await run(
+    `(()=>{const n=document.querySelector('#cycle-reserve');n.value='7';n.dispatchEvent(new Event('change',{bubbles:true}))})()`,
+  );
+  await shows('超出可用金币');
+  await run(
+    `(()=>{const n=document.querySelector('#cycle-reserve');n.value='0';n.dispatchEvent(new Event('change',{bubbles:true}))})()`,
+  );
+  await run(`localStorage.removeItem('${cycleKey}')`);
+  win.setContentSize(1250, 810);
+  await pause(250);
+  await page(1);
+  await run(
+    `(()=>{const n=document.querySelector('.timeline input');n.value='${original}';n.dispatchEvent(new Event('input',{bubbles:true}))})()`,
+  );
+  await shows('风丸');
   await page(2);
   await shows('卡涅利安');
   assert.deepEqual(
@@ -475,6 +521,10 @@ module.exports = async (win) => {
   await waitFor(() => run('document.querySelector(".shell").dataset.source==="live"'), 'live view');
   onlyMain();
   await shot('hub-live', 360, 720, 'dark');
+  await page(12);
+  await shows('倒转预览仅用于回放');
+  assert.equal(await run('document.querySelector(".cycle-offers")'), null);
+  await page(1);
   await click('.shop-heading .text');
   await shows('本局牌库');
   await click('.market-shop button:first-child');
