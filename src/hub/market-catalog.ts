@@ -2,6 +2,7 @@ import type { LiveEngine } from '../engine/engine';
 import { resolveChessIdentity, type ChessData } from '../engine/chess';
 
 interface Piece {
+  rarity: number;
   identifier: number;
   goldenId: string;
   tier: number;
@@ -17,6 +18,7 @@ interface Source {
   config: {
     modes: Record<string, Mode>;
     economy: {
+      borrowCount: number;
       poolCopiesOverrides: Record<string, number>;
       poolCopies: Record<number, number>;
       coopPoolMultiplier: number;
@@ -43,6 +45,7 @@ export type Card = {
   av: string;
   personal: boolean;
   substitute: boolean;
+  originalAv?: string;
   traits: string[];
 };
 export function marketCatalog(engine: LiveEngine, data: ChessData) {
@@ -84,6 +87,7 @@ export function marketCatalog(engine: LiveEngine, data: ChessData) {
       av,
       personal: !!op.isDiy,
       substitute: ld.charType === 1,
+      ...(ld.charType === 1 && regular ? { originalAv: regular.av } : {}),
       traits: (regular?.bonds ?? ld.bondList).map((b) => chess.bonds.get(b)?.name ?? b),
     });
   }
@@ -102,3 +106,25 @@ export function marketCatalog(engine: LiveEngine, data: ChessData) {
   };
 }
 export type Market = NonNullable<ReturnType<typeof marketCatalog>>;
+
+// The personal roster is a fixed season catalog, independent of any recorded match.
+export function supportCatalog(data: ChessData) {
+  const version = 'V3_1_1';
+  const db = source(version)!;
+  const chess = data.versions.get(version)!;
+  const roster = chess.regularChars
+    .map(({ av, name, tier, bonds, chessKey }) => {
+      const rarity = db.pieces[chessKey].rarity;
+      return {
+        av,
+        name,
+        tier,
+        rarity,
+        eligible: rarity === 6 && tier >= 3 && tier <= 6,
+        traits: bonds.map((b) => chess.bonds.get(b)?.name ?? b),
+      };
+    })
+    .sort((a, b) => a.tier - b.tier || a.name.localeCompare(b.name, 'zh'));
+  return { version, roster, limit: db.config.economy.borrowCount };
+}
+export type SupportCatalog = ReturnType<typeof supportCatalog>;

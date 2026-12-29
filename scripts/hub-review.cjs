@@ -118,6 +118,19 @@ module.exports = async (win) => {
   assert.match(await run('document.querySelector(".target-op").innerText'), /风丸/);
   assert.equal(await run('document.querySelectorAll(".pool-list .pool-row").length'), 88);
   await shot('hub-market', 1280, 850, 'light');
+  const targetName = () => run('document.querySelector(".target-op b").innerText');
+  const arrowX = () =>
+    run('document.querySelector(".target-controls button:last-child").getBoundingClientRect().x');
+  const startX = await arrowX();
+  await click('[aria-label="下一名干员"]');
+  assert.notEqual(await targetName(), '风丸');
+  await click('[aria-label="上一名干员"]');
+  assert.equal(await targetName(), '风丸');
+  assert.equal(await arrowX(), startX);
+  await run(
+    `(()=>{const n=document.querySelector('#minimum');n.value='-5';n.dispatchEvent(new Event('change',{bubbles:true}))})()`,
+  );
+  assert.equal(await run('document.querySelector("#minimum").value'), '0');
   await click('.market-shop button:nth-child(2)');
   await shows('将触发合成');
   await click('.market-shop button:first-child');
@@ -159,6 +172,67 @@ module.exports = async (win) => {
   await click('.shop-heading .text');
   assert.match(await run('document.querySelector(".target-op").innerText'), /渡桥/);
   await click('.market-nav button');
+  const supportKey = 'hub.support.V3_1_1.v1';
+  await run(`localStorage.removeItem('${supportKey}'); sessionStorage.removeItem('${supportKey}')`);
+  for (const type of ['keyDown', 'keyUp']) wc.sendInputEvent({ type, keyCode: 'J', modifiers: ['control'] });
+  await shows('点头像标记缺卡');
+  const countSupport = () => run('document.querySelectorAll(".support-person").length');
+  assert.equal(await countSupport(), 142);
+  await click('.support-search button:first-of-type');
+  assert.equal(await countSupport(), 88);
+  await click('.support-search button:first-of-type');
+  await click('.support-search button:last-child');
+  assert.equal(await countSupport(), 75);
+  for (const i of [1, 3, 5, 9, 10, 14, 17, 19, 20, 24])
+    await click('.support-cell:nth-child(' + i + ') .support-person');
+  assert.equal(await run(`localStorage.getItem('${supportKey}')`), null);
+  await shot('hub-support', 1260, 850, 'light');
+  assert.ok(
+    await run(
+      `(()=>{const a=document.querySelector('.page-nav .active'),p=getComputedStyle(a.parentElement,'::before');return Math.abs(new DOMMatrix(p.transform).m42-a.offsetTop)<1})()`,
+    ),
+  );
+  await click('.support-bond-list button:first-child');
+  assert.ok((await countSupport()) < 75);
+  await click('.support-heading .text');
+  await click('.support-tabs button:nth-child(2)');
+  assert.equal(await countSupport(), 10);
+  await click('.support-heading .text');
+  await shot('hub-support-dark', 1120, 800, 'dark');
+  await click('.support-tabs button:last-child');
+  assert.equal(await countSupport(), 10);
+  await click('.support-person');
+  assert.ok(await run('document.querySelector(".remove-support").disabled'));
+  await click('.support-save');
+  await shows('已保存');
+  assert.equal(await run(`JSON.parse(localStorage.getItem('${supportKey}')).pinned.length`), 1);
+  await click('.support-heading .text');
+  assert.equal(await countSupport(), 1);
+  await page(1);
+  await page(11);
+  await shows('点头像标记缺卡');
+  await click('.support-tabs button:last-child');
+  assert.equal(await countSupport(), 1);
+  await click('.support-actions .text');
+  assert.equal(await countSupport(), 10);
+  await shot('hub-support-compact', 360, 720, 'light');
+  await run('document.documentElement.style.fontSize="22px"');
+  await shot('hub-support-large', 390, 750, 'dark');
+  assert.ok(
+    await run(
+      'Array.from(document.querySelectorAll(".support-actions button")).every(b=>b.scrollWidth<=b.clientWidth && b.clientHeight<=50)',
+    ),
+  );
+  await run('document.querySelector(".support-tabs button:last-child").focus()');
+  for (const type of ['keyDown', 'keyUp']) wc.sendInputEvent({ type, keyCode: 'Left' });
+  await waitFor(
+    () => run('document.activeElement.matches(".support-tabs button:nth-child(2)[aria-pressed=true]")'),
+    'support keyboard selection',
+  );
+  await run('document.documentElement.style.fontSize=""');
+  await run(`localStorage.removeItem('${supportKey}'); sessionStorage.removeItem('${supportKey}')`);
+  win.setContentSize(1250, 810);
+  await pause(260);
   await page(2);
   await shows('卡涅利安');
   assert.deepEqual(

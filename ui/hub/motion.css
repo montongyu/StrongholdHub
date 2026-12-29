@@ -1,0 +1,101 @@
+.moving-rail {
+  position: relative;
+  isolation: isolate;
+}
+.moving-rail::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: 0;
+  pointer-events: none;
+  z-index: -1;
+  transform: translate3d(var(--rx), var(--ry), 0);
+  width: var(--rw);
+  height: var(--rh);
+  border-radius: 12px;
+  background: var(--selection);
+}
+.page-nav.moving-rail::before {
+  background: var(--strong);
+  box-shadow: 0 4px 12px #065cce26;
+}
+.page-nav.moving-rail button.active,
+.page-nav.moving-rail button.active:hover,
+.moving-rail.market-tiers button[aria-pressed='true'] {
+  background: transparent;
+  box-shadow: none;
+}
+.page-nav.moving-rail button {
+  transition:
+    color 0.16s,
+    transform 0.15s;
+}
+.rolling,
+.rolling .digit {
+  display: inline-block;
+  font-style: normal;
+  font-variant-numeric: tabular-nums;
+  vertical-align: bottom;
+}
+.rolling {
+  overflow: hidden;
+  line-height: 1.22;
+  vertical-align: -0.23em;
+}
+.rolling .digit {
+  position: relative;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .moving-rail::before {
+    transition:
+      transform 0.245s cubic-bezier(0.19, 0.78, 0.21, 1),
+      width 0.23s,
+      height 0.23s;
+  }
+  .digit.up,
+  .digit.down {
+    animation: roll-in 0.265s var(--ease-sheet);
+  }
+  .digit.up {
+    --entry: 100%;
+  }
+  .digit.down {
+    --entry: -100%;
+  }
+  .digit[data-from]::before {
+    content: attr(data-from);
+    position: absolute;
+    inset: 0;
+    transform: translateY(calc(-1 * var(--entry)));
+  }
+  @keyframes roll-in {
+    from {
+      transform: translateY(var(--entry));
+    }
+  }
+}
+@media (hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference) {
+  :is(.shop, .market-shop, .support-grid, .support-picks, .people, .shortcuts, .pool-list, .bench)
+    button
+    :is(.face, .portrait.operator) {
+    transition:
+      transform 0.17s cubic-bezier(0.2, 0.8, 0.22, 1.25),
+      box-shadow 0.15s;
+  }
+  :is(.shop, .market-shop, .support-grid, .support-picks, .people, .shortcuts, .pool-list, .bench)
+    button:not(:disabled):is(:hover, :focus-visible) {
+    position: relative;
+    z-index: 3;
+  }
+  :is(.shop, .market-shop, .support-grid, .support-picks, .people, .shortcuts, .pool-list, .bench)
+    button:not(:disabled):is(:hover, :focus-visible)
+    :is(.face, .portrait.operator) {
+    transform: translateY(-4px) scale(1.12);
+    box-shadow: 0 7px 14px #09183426;
+  }
+}
+@media (forced-colors: active) {
+  .moving-rail::before {
+    border: 2px solid Highlight;
+  }
+}

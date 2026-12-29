@@ -9,6 +9,7 @@ import {
   ChartNoAxesColumn,
   Calculator,
   Wallet,
+  ContactRound,
   LayoutGrid,
   ArrowRight,
   Search,
@@ -34,6 +35,7 @@ export const pages = [
   ['Boss 伤害', ChartNoAxesColumn],
   ['DPS 计算器', Calculator],
   ['商店规划', Wallet],
+  ['助战档案', ContactRound],
 ] as const;
 type Group = Analysis['groups'][number];
 type Unit = { name: string; av: string; tier: number; keepBonds?: string[] };

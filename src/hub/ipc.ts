@@ -10,6 +10,7 @@ import { compare, prepare, unavailable, type Request, type Inputs, type Comparis
 import type { Recording } from './state';
 import { recentRecords } from './records';
 import { optimize } from './placement';
+import { supportCatalog } from './market-catalog';
 
 const fixtures = [
   'v3_1_1-single-full',
@@ -60,6 +61,9 @@ export function installHub(
     return { ...view, revision: liveRevision };
   }
   ipcMain.handle('hub:live', (e) => (e.sender === getWindow()?.webContents ? current() : null));
+  ipcMain.handle('hub:support', (e) =>
+    e.sender === getWindow()?.webContents ? supportCatalog(ctx.chess) : null,
+  );
   ipcMain.on('hub:cancel', (e) => {
     if (e.sender === getWindow()?.webContents) task?.abort();
   });

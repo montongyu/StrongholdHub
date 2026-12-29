@@ -44,6 +44,9 @@ import { Timeline } from './timeline';
 import './interaction.css';
 import { Forecast } from './forecast';
 import { MarketPage } from './market';
+import { SupportPage } from './support';
+import type { SupportCatalog } from '../../src/hub/market-catalog';
+import { Roll, useRail } from './motion';
 import { unavailable, type Request, type Comparison } from '../../src/hub/simulation';
 import roster from '../../vendor/stronghold-lab/db.json';
 
@@ -52,6 +55,7 @@ type Unit = Position['board'][number] | Position['bench'][number] | Position['sh
 declare global {
   interface Window {
     hub: {
+      support: () => Promise<SupportCatalog>;
       simulate: (request: Request) => Promise<Comparison>;
       cancel: () => void;
       record: (id: number | string) => Promise<Recording | null>;
@@ -308,6 +312,7 @@ function App() {
   }
   const name = realtime ? '实时对局' : id < 0 ? rec?.name : samples[id][0];
   const [page, setPage] = useState(0);
+  const pageRail = useRail<HTMLElement>(page, hidden);
   const [marketTarget, chooseTarget] = useState<number>();
   const data = realtime ? live?.analysis : rec?.analysis;
   const main = useRef<HTMLElement>(null);
@@ -511,9 +516,9 @@ function App() {
         cmd.current('escape');
       }
       if (e.defaultPrevented || e.altKey || e.metaKey || e.repeat) return;
-      if (e.ctrlKey && e.code === 'KeyE') {
+      if (e.ctrlKey && (e.code === 'KeyE' || e.code === 'KeyJ')) {
         e.preventDefault();
-        cmd.current('tool:9');
+        cmd.current(e.code === 'KeyE' ? 'tool:9' : 'tool:10');
         return;
       }
       if (e.ctrlKey && /^[1-9]$/.test(e.key)) {
@@ -566,11 +571,11 @@ function App() {
               回放
             </button>
           </nav>
-          <nav class="page-nav" aria-label="分析工具">
+          <nav class="page-nav" ref={pageRail} aria-label="分析工具">
             {pages.map(([label, Icon], i) => (
               <button
                 key={label}
-                title={label + '　Ctrl+' + (i === 9 ? 'E' : i + 1)}
+                title={label + '　Ctrl+' + (i === 10 ? 'J' : i === 9 ? 'E' : i + 1)}
                 class={i === page ? 'active' : ''}
                 aria-current={i === page ? 'page' : undefined}
                 onClick={() => navigate(i)}
@@ -653,7 +658,9 @@ function App() {
             </button>
           </div>
         )}
-        {!busy && page === 9 ? (
+        {!busy && page === 10 ? (
+          <SupportPage market={v?.confirmedPool ? (realtime ? live?.market : rec?.market) : null} />
+        ) : !busy && page === 9 ? (
           <MarketPage
             key={realtime ? 'live' : rec?.revision}
             v={v}
@@ -730,7 +737,11 @@ function App() {
                   <span title="资金">
                     <Coins />
                     <span class="sr">资金</span>
-                    {preview?.balance ?? v.gold ?? '—'}
+                    {(preview?.balance ?? v.gold) == null ? (
+                      '—'
+                    ) : (
+                      <Roll value={preview?.balance ?? v.gold!} />
+                    )}
                   </span>
                   <span title="商店等级">
                     <Store />

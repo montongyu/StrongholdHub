@@ -633,7 +633,7 @@ button.bond:hover {
     width: 100%;
   }
 }
-@media (height<740px) and (width>=1000px) {
+@media (height<835px) and (width>=1000px) {
   .page-nav button {
     min-height: 38px;
     padding-block: 7px;

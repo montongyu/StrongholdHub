@@ -1,10 +1,22 @@
 import { useState, useRef, useLayoutEffect } from 'preact/hooks';
-import { ArrowLeft, ChevronDown, Coins, Minus, Plus, Search, Check, RotateCcw } from 'lucide-preact';
+import {
+  ArrowLeft,
+  ChevronDown,
+  ChevronLeft,
+  ChevronRight,
+  Coins,
+  Minus,
+  Plus,
+  Search,
+  Check,
+  RotateCcw,
+} from 'lucide-preact';
 import type { Market, Card } from '../../src/hub/market-catalog';
 import type { Position } from '../../src/hub/state';
 import { blocked, budget, initialTarget, plan, type Stock } from '../../src/hub/market';
 import { Tier } from './tier';
 import './market.css';
+import { Roll, useRail } from './motion';
 
 type Props = {
   v?: Position | null;
@@ -20,6 +32,44 @@ const odds = (n: number | null) => (n == null ? '—' : (n * 100).toFixed(1) + '
 const stock = (c: Stock, complete: boolean, left = c.left) =>
   !complete && !c.personal && left ? '0–' + left : left;
 const suffix = (c: Card) => (c.personal ? ' · 自选' : c.substitute ? ' · 替补' : '');
+function Portrait({ card, index }: { card: Card; index: number }) {
+  const last = useRef({ card, index });
+  const [slide, move] = useState<{ from: Card; back: boolean }>();
+  useLayoutEffect(() => {
+    const old = last.current;
+    move(
+      old.card.id !== card.id && !matchMedia('(prefers-reduced-motion: reduce)').matches
+        ? { from: old.card, back: index < old.index }
+        : undefined,
+    );
+    last.current = { card, index };
+  }, [card.id, index]);
+  return (
+    <span class="face">
+      <span
+        key={card.id}
+        class={'target-slide' + (slide ? ' shifting' : '') + (slide?.back ? ' back' : '')}
+        onAnimationEnd={(e) => {
+          if (e.animationName === 'portrait-in') move(undefined);
+        }}
+      >
+        {slide && (
+          <img
+            alt=""
+            class="outgoing"
+            src={'../../../assets/operator-avatars/' + encodeURIComponent(slide.from.av) + '.png'}
+          />
+        )}
+        <img
+          alt=""
+          class="incoming"
+          src={'../../../assets/operator-avatars/' + encodeURIComponent(card.av) + '.png'}
+        />
+      </span>
+      <Tier value={card.tier} />
+    </span>
+  );
+}
 function Face({ card }: { card: Card }) {
   const [broken, fail] = useState('');
   return (
@@ -78,6 +128,7 @@ function Planner({
   const [focus, select] = useState(id);
   const [search, filter] = useState('');
   const [tier, setTier] = useState(0);
+  const tierRail = useRail<HTMLDivElement>(tier);
   const [notice, warn] = useState<{ v: Position; text: string }>();
   const [cart, save] = useState<{ v: Position; reserve: number; picks: number[] }>();
   const picks = cart?.v === v && cart.reserve === reserve ? cart.picks : [];
@@ -107,6 +158,18 @@ function Planner({
   const money = result.cart,
     amount = v.gold ?? 0;
   const ranges = [current, upgrade].filter((r) => r != null);
+  const position = visible.findIndex((o) => o.id === target.id);
+  const shift = (offset: number) => {
+    const next = position < 0 ? (offset > 0 ? 0 : visible.length - 1) : position + offset;
+    if (!visible[next]) return;
+    select(visible[next].id);
+    const pool = list.current?.querySelector<HTMLElement>('.pool-list');
+    const row = pool?.children[next];
+    if (!pool || !row) return;
+    const bounds = pool.getBoundingClientRect(),
+      item = row.getBoundingClientRect();
+    if (item.bottom > bounds.bottom || item.top < bounds.top) pool.scrollTop += item.top - bounds.top;
+  };
   return (
     <>
       <div class="wallet">
@@ -115,7 +178,9 @@ function Planner({
             <Coins />
             持有
           </span>
-          <b>{amount}</b>
+          <b>
+            <Roll value={amount} />
+          </b>
         </div>
         <div class="saving">
           <label for="minimum">保留</label>
@@ -129,8 +194,16 @@ function Planner({
               value={reserve}
               min="0"
               max="99"
+              required
+              onKeyDown={(e) => {
+                if (e.key === 'Enter') e.currentTarget.blur();
+                if (e.key === 'Escape') {
+                  e.currentTarget.value = String(reserve);
+                  e.currentTarget.blur();
+                }
+              }}
               onChange={(e) => {
-                const x = Math.min(99, Math.max(0, Math.floor(+e.currentTarget.value)));
+                const x = e.currentTarget.validity.valid ? e.currentTarget.valueAsNumber : reserve;
                 e.currentTarget.value = String(x);
                 changeReserve(x);
               }}
@@ -146,11 +219,15 @@ function Planner({
         </div>
         <div class="fund">
           <span>已选</span>
-          <b>{money.spent}</b>
+          <b>
+            <Roll value={money.spent} />
+          </b>
         </div>
         <div class="fund balance">
           <span>可用</span>
-          <b>{money.balance}</b>
+          <b>
+            <Roll value={money.balance} />
+          </b>
         </div>
         <div class="money-bar" aria-hidden="true">
           <i style={{ width: Math.min(100, (reserve * 100) / (amount || 1)) + '%' }} />
@@ -205,24 +282,40 @@ function Planner({
             {notice?.v === v && <p role="alert">{notice.text}</p>}
           </div>
           <div class="market-card hunt" ref={hero}>
-            <button
-              class="target-op"
-              onClick={() => {
-                jump(list.current);
-                list.current?.querySelector('input')?.focus({ preventScroll: true });
-              }}
-            >
-              <Face card={target} />
-              <span>
-                <b>
-                  {target.name}
-                  {suffix(target)}
-                </b>
-                {target.price} 金 · {picked ? '预选后余' : '余'} {stock(target, complete, result.left)} /{' '}
-                {target.cap} 张
-              </span>
-              <ChevronDown />
-            </button>
+            <div class="target-controls">
+              <button
+                class="target-op"
+                onClick={() => {
+                  jump(list.current);
+                  list.current?.querySelector('input')?.focus({ preventScroll: true });
+                }}
+              >
+                <Portrait card={target} index={entries.indexOf(target)} />
+                <span>
+                  <b>
+                    {target.name}
+                    {suffix(target)}
+                  </b>
+                  {target.price} 金 · {picked ? '预选后余' : '余'} {stock(target, complete, result.left)} /{' '}
+                  {target.cap} 张
+                </span>
+                <ChevronDown />
+              </button>
+              <button
+                aria-label="上一名干员"
+                onClick={() => shift(-1)}
+                disabled={!visible.length || position === 0}
+              >
+                <ChevronLeft />
+              </button>
+              <button
+                aria-label="下一名干员"
+                onClick={() => shift(1)}
+                disabled={position === visible.length - 1}
+              >
+                <ChevronRight />
+              </button>
+            </div>
             <div class="advice-banner" role="status">
               {advice}
             </div>
@@ -311,7 +404,7 @@ function Planner({
               onInput={(e) => filter(e.currentTarget.value)}
             />
           </label>
-          <div class="market-tiers" role="group" aria-label="费用阶">
+          <div class="market-tiers" ref={tierRail} role="group" aria-label="费用阶">
             {[0, 1, 2, 3, 4, 5, 6].map((n) => (
               <button
                 aria-pressed={tier === n}

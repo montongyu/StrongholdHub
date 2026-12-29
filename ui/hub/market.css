@@ -153,6 +153,78 @@
   text-align: left;
   gap: 14px;
 }
+.target-controls {
+  display: grid;
+  align-items: center;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  gap: 4px;
+}
+.target-controls > button:not(.target-op) {
+  background: var(--surface);
+  color: var(--blue);
+  border-radius: 50%;
+  padding: 0;
+  width: 36px;
+  height: 36px;
+}
+.target-controls .target-op {
+  min-width: 0;
+  justify-content: flex-start;
+}
+.target-slide {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  border-radius: inherit;
+  --offset: 100%;
+}
+.target-slide.back {
+  --offset: -100%;
+}
+.target-slide .outgoing {
+  display: none;
+}
+.saving div:has(input:invalid) {
+  box-shadow: 0 0 0 3px var(--neg);
+}
+.saving input:invalid {
+  color: var(--neg);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .target-slide.shifting .outgoing {
+    display: block;
+    animation: portrait-out 0.35s var(--ease-sheet) both;
+  }
+  .target-slide.shifting .incoming {
+    animation: portrait-in 0.35s var(--ease-sheet) both;
+  }
+  @keyframes portrait-in {
+    from {
+      transform: translateX(var(--offset));
+    }
+  }
+  @keyframes portrait-out {
+    to {
+      transform: translateX(calc(-1 * var(--offset)));
+    }
+  }
+}
+@container (max-width:450px) {
+  .target-controls .target-op {
+    gap: 8px;
+    padding-inline: 3px;
+  }
+  .target-controls .target-op .face {
+    width: 43px;
+  }
+  .target-controls .target-op svg {
+    display: none;
+  }
+  .target-controls .target-op > span:last-of-type {
+    line-height: 1.4;
+    text-wrap: balance;
+  }
+}
 .target-op .face {
   width: 56px;
   flex-shrink: 0;
