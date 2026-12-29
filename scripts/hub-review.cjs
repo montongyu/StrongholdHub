@@ -1,5 +1,5 @@
 // Hidden-window smoke tests for the local Electron build. No live sessions.
-const { nativeTheme } = require('electron');
+const { nativeTheme, BrowserWindow, ipcMain } = require('electron');
 const fs = require('node:fs');
 const assert = require('node:assert/strict');
 const pause = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
@@ -12,7 +12,19 @@ module.exports = async (win) => {
   const run = (script) => wc.executeJavaScript(script);
   const click = (selector) => run('document.querySelector(' + JSON.stringify(selector) + ').click()');
   for (let i = 0; i < 90 && !(await run('!!document.querySelector(".board")')); i++) await pause(150);
-  console.log(await run('document.body.innerText.slice(0,140)'));
+  const waitFor = async (check, description) => {
+    for (let n = 0; n < 100; n++) {
+      if (await check()) return;
+      await pause(70);
+    }
+    throw Error('Timeout: ' + description);
+  };
+  const onlyMain = () => {
+    assert.equal(BrowserWindow.getAllWindows().length, 1);
+    assert.equal(win.isAlwaysOnTop(), false);
+  };
+  const shows = (s) =>
+    waitFor(() => run('document.querySelector("main").innerText.includes(' + JSON.stringify(s) + ')'), s);
   const state = () => run('document.querySelector("h1")?.innerText');
   assert.equal(await state(), '第 8 回合');
   fs.mkdirSync('shots', { recursive: true });
@@ -33,6 +45,58 @@ module.exports = async (win) => {
     assert.equal(info[2], 0);
   }
   await shot('hub-light', 1280, 850, 'light');
+  onlyMain();
+  const page = async (i) => {
+    if (!(await run('!!document.querySelector(".page-nav")'))) await click('[aria-label="切换侧栏"]');
+    await click('.page-nav button:nth-child(' + i + ')');
+    await pause(100);
+    onlyMain();
+  };
+  await click('.appearance');
+  await waitFor(() => nativeTheme.themeSource === 'dark', 'dark theme');
+  await waitFor(() => run('matchMedia("(prefers-color-scheme:dark)").matches'), 'dark theme applied');
+  await click('.appearance');
+  await waitFor(() => nativeTheme.themeSource === 'light', 'light theme');
+  await page(2);
+  await shows('卡涅利安');
+  await shot('hub-bans', 1250, 810, 'dark');
+  await click('.retained .person');
+  await shows('莱塔尼亚');
+  await click('.page-controls button:last-child');
+  await shows('赛前候选');
+  await run(
+    'const q=document.querySelector(".filter input");q.value="不存在";q.dispatchEvent(new Event("input",{bubbles:true}))',
+  );
+  await shows('没有匹配');
+  await run('q.value="";q.dispatchEvent(new Event("input",{bubbles:true}))');
+  await shot('hub-ban-compact', 360, 730, 'light');
+  await page(3);
+  await shows('渡桥');
+  await click('.page-controls:nth-of-type(3) button:last-child');
+  await shot('hub-phone', 1210, 810, 'light');
+  await page(4);
+  await click('.rounds button:last-child');
+  await shows('第 15 回合');
+  await shot('hub-waves', 1200, 820, 'dark');
+  await page(5);
+  await click('.layer-record summary');
+  await shows('本轮增加');
+  await shot('hub-layers', 1210, 810, 'light');
+  await page(6);
+  await shot('hub-aura', 1150, 790, 'dark');
+  await page(7);
+  await click('.open-library');
+  await click('.library .sample[title$="v3_1_1-multi-full.jsonl"]');
+  await shows('协防顺序');
+  await shot('hub-assist', 1150, 790, 'dark');
+  await click('.open-library');
+  await click('.library .sample[title="完整对局"]');
+  await shows('本局暂无协防记录');
+  await page(8);
+  await shows('帕拉斯');
+  await shot('hub-boss', 1150, 790, 'light');
+  await page(1);
+  await shot('hub-home', 1250, 798, 'dark');
   await click('.segments button:last-child');
   assert.match(await run('document.querySelector(".exchange").innerText'), /青枳/);
   await click('.piece.change');
@@ -40,11 +104,17 @@ module.exports = async (win) => {
   await click('[aria-label="下一回合"]');
   assert.equal(await state(), '第 9 回合');
   await click('[aria-label="上一回合"]');
+  await click('.open-library');
   await click('.sample[aria-current="true"]');
   await pause(1200);
   await shot('hub-dark', 1120, 750, 'dark');
   await click('[aria-label="策略偏好"]');
   assert.ok(await run('document.querySelector("dialog").open'));
+  await run(
+    'const t=document.querySelector("dialog select");t.value="system";t.dispatchEvent(new Event("change",{bubbles:true}))',
+  );
+  await waitFor(() => nativeTheme.themeSource === 'system', 'follow system');
+  assert.equal(await run('localStorage.getItem("appearance")'), 'system');
   await shot('hub-settings', 850, 695, 'light');
   await run(
     `const money=document.querySelector('dialog input');money.value='12';money.dispatchEvent(new Event('change',{bubbles:true}));`,
@@ -57,15 +127,109 @@ module.exports = async (win) => {
   await run('document.documentElement.style.fontSize="24px"');
   await shot('hub-large-text', 750, 800, 'light');
   await run('document.documentElement.style.fontSize=""');
-  await run('document.querySelector("header button").focus()');
+  await run('document.querySelector(".reopen").focus()');
   wc.sendInputEvent({ type: 'keyDown', keyCode: 'Tab' });
   wc.sendInputEvent({ type: 'keyUp', keyCode: 'Tab' });
   await pause(80);
-  assert.equal(await run('document.activeElement.getAttribute("aria-label")'), '窗口置顶');
+  assert.ok(await run('document.activeElement.matches(".piece:not(:disabled)")'));
   await click('[aria-label="切换侧栏"]');
   await click('nav button:first-child');
   assert.match(await run('document.querySelector("dialog").innerText'), /开始监听/);
+  await waitFor(() => run('!document.querySelector(".probe button").disabled'), 'window probe');
+  await shot('hub-connection', 750, 730, 'light');
+  const replace = (channel, callback) => {
+    ipcMain.removeHandler(channel);
+    ipcMain.handle(channel, callback);
+  };
+  let game = null;
+  replace('hub:probe', () => ({ game, npcap: true, etw: false, helper: true }));
+  await click('.probe button');
+  await waitFor(
+    () => run('document.querySelector(".probe").innerText.includes("未找到游戏")'),
+    'absent game',
+  );
+  assert.ok(await run('document.querySelector("dialog .primary").disabled'));
+  game = '明日方舟 · PC 客户端';
+  await click('.probe button');
+  await waitFor(() => run('!document.querySelector("dialog .primary").disabled'), 'probe recovered');
   await click('dialog [aria-label="关闭"]');
+  await waitFor(() => run('!document.querySelector("dialog").open'), 'close dialog');
+  await click('.open-library');
+  await click('.sample[title$="single-full.jsonl"]');
+  await waitFor(
+    () => run('document.querySelector("input[type=range]")?.valueAsNumber > 500'),
+    'local record loaded',
+  );
+  assert.ok(
+    await run('(()=>{const s=document.querySelector("input[type=range]");return s.value===s.max})()'),
+  );
+  const { steps, analysis } = require('../dist/hub/replay').analyze(
+    process.cwd(),
+    'scripts/fixtures/records/fixture-v3_1_1-single-full.jsonl',
+  );
+  const eight = steps.find((s) => s.state.round === 8).state;
+  let current = {
+    listening: true,
+    state: null,
+    frames: 1,
+    age: null,
+    message: '已识别赛前 Ban 位',
+    analysis: { ...analysis, groups: analysis.groups.slice(1) },
+  };
+  replace('hub:live', () => current);
+  replace('live:start', (_, opts) => {
+    assert.deepEqual(opts, { recordVideo: false, continuous: false });
+    return true;
+  });
+  replace('live:stop', () => {
+    current = { listening: false, state: null };
+  });
+  await click('[aria-label="切换侧栏"]');
+  await click('nav button:first-child');
+  await waitFor(() => run('!document.querySelector("dialog .primary").disabled'), 'simulated session');
+  await click('dialog .primary');
+  await shows('查看赛前 Ban 位');
+  await click('main .empty button');
+  await shows('赛前候选');
+  current = {
+    listening: true,
+    state: eight,
+    frames: 10,
+    age: 0,
+    message: '已同步',
+    analysis: { ...analysis, groups: analysis.groups.slice(0, 1) },
+  };
+  await shows('开局已确认');
+  await page(1);
+  await shows('风丸');
+  await waitFor(() => run('document.querySelector(".shell").dataset.source==="live"'), 'live view');
+  onlyMain();
+  await shot('hub-live', 360, 720, 'dark');
+  current = { ...current, state: { ...eight, viewingSeat: 9 } };
+  await shows('观战 9P');
+  assert.ok(
+    await run('!document.querySelector(".exchange") && !document.querySelector(".piece:not(:disabled)")'),
+  );
+  current = { ...current, age: 16, stale: true, state: null, message: '等待新的对局数据，建议已暂停' };
+  await shows('建议已暂停');
+  assert.ok(await run('!document.querySelector(".board")'));
+  current = {
+    ...current,
+    age: 0,
+    stale: false,
+    state: { ...eight, modeId: null, mapId: null },
+    message: '已同步 · 缺少开局信息',
+  };
+  await shows('基础盟约试算');
+  await shot('hub-limited', 760, 750, 'light');
+  await click('.stop-live');
+  await click('dialog .primary');
+  await waitFor(
+    () =>
+      run('!!document.querySelector(".board") && document.querySelector(".shell").dataset.source==="replay"'),
+    'replay restored',
+  );
+  onlyMain();
   console.log('Renderer errors', errors);
   assert.equal(errors.length, 0);
   console.log('PASS hub offline UI');

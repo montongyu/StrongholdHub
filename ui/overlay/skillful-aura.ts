@@ -22,7 +22,7 @@ const inBoard = (row: number, col: number) =>
   Number.isInteger(col) && col >= BOARD_MIN_COL && col <= BOARD_MAX_COL;
 
 /** 只检查本机休整布局：已激活时检视光环覆盖，未激活且灵巧 > 100 层时给出高灵巧未开预警。成员自身受益，重叠光环取并集，备战席不计。 */
-export function checkSkillfulAura(state: ViewState | null): SkillfulAura | null {
+export function checkSkillfulAura(state: Pick<ViewState,'layoutPending'|'viewingSeat'|'mySeat'|'modeId'|'covenants'|'board'> | null): SkillfulAura | null {
   if (!state || state.layoutPending || (state.viewingSeat != null && state.viewingSeat !== state.mySeat)) return null;
   // 两版 config.modes.inactiveBondIds，避免缺少服务端快照时按阵容误激活。
   if (/^mode_(multi_funny|single_(funny|[1-4]))$/.test(state.modeId ?? '')) return null;

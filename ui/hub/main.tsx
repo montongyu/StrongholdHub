@@ -1,12 +1,12 @@
 import { render } from 'preact';
 import { useState, useMemo, useEffect, useRef } from 'preact/hooks';
 import {
-  Layers,
+  Sun,
+  Moon,
   Radio,
   History,
   Settings2,
   PanelLeft,
-  Pin,
   FolderOpen,
   ChevronLeft,
   ChevronRight,
@@ -23,7 +23,6 @@ import {
   User,
   Play,
   Pause,
-  Shield,
   ScanLine,
   Check,
   ChevronsUp,
@@ -34,6 +33,7 @@ import { advise, modes, targets, type Options } from '../../src/hub/advice.mjs';
 import type { Position, Recording } from '../../src/hub/state';
 import './tokens.css';
 import './hub.css';
+import { pages, ToolPage } from './pages';
 
 import type { Live, Probe } from '../../src/hub/live';
 type Unit = Position['board'][number] | Position['bench'][number] | Position['shop'][number];
@@ -46,7 +46,7 @@ declare global {
       probe: () => Promise<Probe>;
       listen: () => Promise<void>;
       stop: () => Promise<void>;
-      pin: (v: boolean) => Promise<void>;
+      theme: (value: string) => void;
       command: (f: (cmd: string) => void) => void;
     };
   }
@@ -160,6 +160,19 @@ function Field({
   );
 }
 function App() {
+  const [theme, setTheme] = useState(() => localStorage.getItem('appearance') || 'system');
+  const [dark, setDark] = useState(() => matchMedia('(prefers-color-scheme:dark)').matches);
+  useEffect(() => {
+    const mq = matchMedia('(prefers-color-scheme:dark)');
+    const changed = () => setDark(mq.matches);
+    mq.addEventListener('change', changed);
+    return () => mq.removeEventListener('change', changed);
+  }, []);
+  useEffect(() => {
+    api.theme(theme);
+    localStorage.setItem('appearance', theme);
+  }, [theme]);
+  const themeAction = dark ? '切换到浅色' : '切换到深色';
   const [rec, setRec] = useState<Recording | null>(null),
     [index, seek] = useState(0),
     [id, select] = useState(0);
@@ -168,8 +181,7 @@ function App() {
     [playing, play] = useState(false);
   const [narrow, resize] = useState(innerWidth < 1000),
     [hidden, hide] = useState(innerWidth < 1000);
-  const [pin, pinned] = useState(false),
-    [panel, show] = useState(''),
+  const [panel, show] = useState(''),
     [prefsState, config] = useState<Omit<Options, 'locks'>>(prefs);
   const [probe, setProbe] = useState<Probe | null | 'error'>(null);
   const [recent, setRecent] = useState<{ file: string; time: number }[]>([]);
@@ -195,6 +207,17 @@ function App() {
   const result = useMemo(() => (v ? advise(v, { ...prefsState, locks }) : null), [v, prefsState, locks]);
   const chosen = result?.plans[variant] ?? result?.plans[0];
   const name = realtime ? '实时对局' : id < 0 ? rec?.name : samples[id][0];
+  const [page, setPage] = useState(0);
+  const data = realtime ? live?.analysis : rec?.analysis;
+  const main = useRef<HTMLElement>(null);
+  useEffect(() => {
+    main.current?.scrollTo(0, 0);
+  }, [page, rec, realtime]);
+  const navigate = (i: number) => {
+    play(false);
+    setPage(i);
+    dismiss();
+  };
   const dismiss = () => {
     if (narrow) hide(true);
   };
@@ -211,7 +234,8 @@ function App() {
     if (i >= 0) jump(i);
   }
   async function open(i: number | string) {
-    if (realtime || modal.current?.open) return;
+    if (realtime || (panel && panel !== 'library')) return;
+    show('');
     const ticket = ++generation.current;
     load(true);
     warn('');
@@ -335,16 +359,12 @@ function App() {
   }, [panel]);
   useEffect(() => {
     if (narrow && !hidden) document.querySelector<HTMLButtonElement>('.brand button')?.focus();
-    if (narrow && hidden && !panel) document.querySelector<HTMLButtonElement>('header button')?.focus();
+    if (narrow && hidden && !panel) document.querySelector<HTMLButtonElement>('.reopen')?.focus();
   }, [narrow, hidden]);
   const pos = rounds.indexOf(round);
   function command(c: string) {
     if (panel || busy) return;
     if (c === 'sidebar') hide(!hidden);
-    if (c === 'pin') {
-      pinned(!pin);
-      void api.pin(!pin);
-    }
     if (c === 'settings') show('settings');
     if (realtime) return;
     if (c === 'import') void open(-1);
@@ -370,126 +390,100 @@ function App() {
     };
   }, []);
   return (
-    <div class={'shell' + (hidden ? ' closed' : '')}>
+    <div class={'shell' + (hidden ? ' closed' : '')} data-source={realtime ? 'live' : 'replay'}>
+      <div class="drag-area" aria-hidden="true" />
       {!hidden && narrow && <button class="scrim" aria-label="关闭侧栏" onClick={() => hide(true)} />}
       {!hidden && (
         <aside class="sidebar">
           <div class="brand">
-            <span>
-              <Layers />
-            </span>
             卫戍终端
-            {narrow && (
-              <button aria-label="收起侧栏" onClick={dismiss}>
-                <X />
-              </button>
-            )}
+            <button aria-label="收起侧栏" title="收起侧栏  Ctrl+B" onClick={() => hide(true)}>
+              {narrow ? <X /> : <PanelLeft />}
+            </button>
           </div>
-          <nav>
+          <nav aria-label="数据来源" class="source-nav">
             <button
-              class={realtime ? 'active' : ''}
+              aria-pressed={realtime}
               disabled={busy}
               onClick={() => (realtime ? dismiss() : show('live'))}
             >
               <Radio />
-              实时对局
+              实时
             </button>
-            <button class={!realtime ? 'active' : ''} onClick={() => (realtime ? show('stop') : dismiss())}>
+            <button aria-pressed={!realtime} onClick={() => (realtime ? show('stop') : show('library'))}>
               <History />
-              战术回放
-            </button>
-            <button
-              onClick={() => {
-                dismiss();
-                show('settings');
-              }}
-            >
-              <Settings2 />
-              策略偏好
+              回放
             </button>
           </nav>
-          {recent.length > 0 && (
-            <>
-              <h3>本地回放</h3>
-              {recent.map((item) => (
-                <button
-                  class="sample"
-                  key={item.file}
-                  title={item.file}
-                  aria-current={!realtime && id === -2 && rec?.name === item.file ? 'true' : undefined}
-                  disabled={busy || realtime}
-                  onClick={() => open(item.file)}
-                >
-                  <History />
-                  <span>
-                    {new Date(item.time).toLocaleString('zh-CN', {
-                      month: '2-digit',
-                      day: '2-digit',
-                      hour: '2-digit',
-                      minute: '2-digit',
-                    })}
-                    <small>本机记录</small>
-                  </span>
-                  {id === -2 && rec?.name === item.file && !realtime && <Check />}
-                </button>
-              ))}
-            </>
-          )}
-          <h3>示例回放</h3>
-          {samples.map(([title, detail], i) => (
+          <nav class="page-nav" aria-label="分析工具">
+            {pages.map(([label, Icon], i) => (
+              <button
+                key={label}
+                class={i === page ? 'active' : ''}
+                aria-current={i === page ? 'page' : undefined}
+                onClick={() => navigate(i)}
+              >
+                <Icon />
+                {label}
+              </button>
+            ))}
+          </nav>
+          <div class="library-tools">
+            {realtime && live && (
+              <details class="sync-info">
+                <summary>{live.state?.mySeat ? live.state.mySeat + 'P · ' : ''}同步详情</summary>
+                <span>
+                  {live.message}，已接收 {live.frames} 帧
+                  {live.age != null ? '，' + live.age + ' 秒前更新' : ''}
+                </span>
+              </details>
+            )}
             <button
-              key={i}
-              class="sample"
-              disabled={busy || realtime}
-              aria-current={!realtime && i === id ? 'true' : undefined}
-              onClick={() => open(i)}
+              class="open-library"
+              aria-label={realtime ? '停止监听' : '回放库'}
+              title={realtime ? '停止监听' : name}
+              disabled={busy}
+              onClick={() => show(realtime ? 'stop' : 'library')}
             >
-              {i === 0 || i === 2 ? <User /> : <Users />}
+              {realtime ? <Radio /> : <History />}
               <span>
-                {title}
-                <small>
-                  {detail} · {i < 3 ? 'V3.1.1' : 'V3.1'}
-                </small>
+                {realtime
+                  ? '停止监听'
+                  : id === -2 && rec
+                    ? rec.name.replace(/^(\d{4})-(\d\d)-(\d\d)_(\d\d)-(\d\d)-(\d\d).*$/, '$2/$3 $4:$5:$6')
+                    : name || '回放库'}
               </span>
-              {i === id && !realtime && <Check />}
+              <ChevronRight />
             </button>
-          ))}
-          <div class="foot">
-            <Shield />
-            只读模式
+            <div class="preferences-row">
+              <button aria-label="策略偏好" onClick={() => command('settings')}>
+                <SlidersHorizontal />
+                策略偏好
+              </button>
+              <button
+                class="appearance"
+                aria-label={themeAction}
+                title={themeAction}
+                onClick={() => setTheme(dark ? 'light' : 'dark')}
+              >
+                {dark ? <Sun /> : <Moon />}
+              </button>
+            </div>
           </div>
         </aside>
       )}
-      <main inert={narrow && !hidden}>
-        <header>
+      <main ref={main} inert={narrow && !hidden}>
+        {hidden && (
           <button
+            class="reopen"
             title="切换侧栏  Ctrl+B"
             aria-label="切换侧栏"
-            aria-expanded={!hidden}
+            aria-expanded={false}
             onClick={() => command('sidebar')}
           >
             <PanelLeft />
           </button>
-          <strong>{name}</strong>
-          <div class="tools">
-            <button title="窗口置顶" aria-label="窗口置顶" aria-pressed={pin} onClick={() => command('pin')}>
-              <Pin />
-            </button>
-            <button title="策略偏好" aria-label="策略偏好" onClick={() => command('settings')}>
-              <SlidersHorizontal />
-            </button>
-            {realtime ? (
-              <button class="soft" onClick={() => show('stop')}>
-                停止监听
-              </button>
-            ) : (
-              <button class="soft" disabled={busy} onClick={() => open(-1)} aria-label="导入回放">
-                <FolderOpen />
-                <span>导入回放</span>
-              </button>
-            )}
-          </div>
-        </header>
+        )}
         {error && (
           <div class="notice" role="alert">
             {error}
@@ -498,34 +492,51 @@ function App() {
             </button>
           </div>
         )}
-        {realtime && (
+        {realtime && !v && (
           <div class="connection" role="status">
             <Radio />
             <strong>{live?.message ?? '同步暂时中断'}</strong>
-            {live && (
-              <small>
-                {live.midJoin ? '中途加入 · ' : ''}
-                {live.frames} 帧{live.age != null ? ' · ' + live.age + ' 秒前更新' : ''}
-              </small>
-            )}
+            <button class="text stop-live" onClick={() => show('stop')}>
+              停止监听
+            </button>
           </div>
         )}
-        {busy || !v || !v.round ? (
+        {!busy && page !== 0 ? (
+          <ToolPage
+            key={page + '-' + id + '-' + realtime}
+            page={page}
+            data={data}
+            v={v}
+            realtime={realtime}
+            rounds={rounds}
+            go={go}
+          />
+        ) : busy || !v || !v.round ? (
           <div class="empty" role="status">
             <ScanLine />
-            {busy
-              ? '正在读取对局…'
-              : realtime
-                ? live?.stale || live?.warning
-                  ? '数据恢复后将自动更新'
-                  : '进入休整期后，这里会显示棋盘和换人建议'
-                : '请导入回放或选择示例'}
+            {!busy && realtime && data?.groups.length ? (
+              <button class="primary" onClick={() => navigate(1)}>
+                查看赛前 Ban 位
+              </button>
+            ) : busy ? (
+              '正在读取对局…'
+            ) : realtime ? (
+              live?.stale || live?.warning ? (
+                '数据恢复后将自动更新'
+              ) : (
+                '进入休整期后，这里会显示棋盘和换人建议'
+              )
+            ) : (
+              '请导入回放或选择示例'
+            )}
           </div>
         ) : (
-          <div class="content">
+          <div class="content change-view">
             <section class="overview">
               <div class="title">
-                <h1>第 {v.round} 回合</h1>
+                <h1 key={v.round} class="change-view">
+                  第 {v.round} 回合
+                </h1>
                 <span class="phase">
                   {v.viewingSeat && v.viewingSeat !== v.mySeat
                     ? '观战 ' + v.viewingSeat + 'P'
@@ -535,6 +546,17 @@ function App() {
                         ? '战斗中'
                         : '过渡期'}
                 </span>
+                {realtime && (
+                  <button
+                    class="text stop-live"
+                    title="停止监听"
+                    aria-label="停止监听"
+                    onClick={() => show('stop')}
+                  >
+                    <Radio />
+                    {v.mySeat ? v.mySeat + 'P' : '实时'}
+                  </button>
+                )}
                 <div class="stats">
                   <span title="生命值">
                     <Heart />
@@ -595,6 +617,7 @@ function App() {
                   <input
                     type="range"
                     aria-label="休整快照"
+                    style={{ '--progress': (100 * index) / Math.max(1, steps.length - 1) + '%' }}
                     max={steps.length - 1}
                     value={index}
                     onInput={(e) => jump(+e.currentTarget.value)}
@@ -611,7 +634,6 @@ function App() {
             <section class="store">
               <div class="line">
                 <h2>当前商店</h2>
-                <span>{v.shop.length} 件商品</span>
               </div>
               <div class="shop">
                 {v.shop.map((u) => (
@@ -638,9 +660,7 @@ function App() {
                   {prefsState.mode}优先 <Settings2 />
                 </button>
               </div>
-              {(!v.mapId || !v.modeId) && (
-                <p class="limited">缺少开局数据，仅对比基础特质。未核对地图、可部署位置和模式加成。</p>
-              )}
+              {(!v.mapId || !v.modeId) && <p class="limited">缺少开局记录，仅比较基础特质。</p>}
               {result && chosen ? (
                 <div class="plan">
                   {result.plans.length > 1 && (
@@ -657,17 +677,28 @@ function App() {
                     class="details"
                     aria-live={playing ? 'off' : 'polite'}
                   >
-                    <div class="exchange">
+                    <div
+                      class="exchange"
+                      title={
+                        '第 ' +
+                        (7 - chosen.out.x) +
+                        ' 行第 ' +
+                        (chosen.out.y - 1) +
+                        ' 列，' +
+                        chosen.out.n +
+                        ' 移至备战席，' +
+                        (chosen.shop ? '购买' : '从备战席换入') +
+                        chosen.unit.n
+                      }
+                    >
                       <div>
                         <Avatar u={chosen.out} />
                         <strong>{chosen.out.n}</strong>
-                        <small>移至备战席</small>
                       </div>
-                      <ArrowRight />
+                      <ArrowRight aria-label="换为" />
                       <div>
                         <Avatar u={chosen.unit} />
                         <strong>{chosen.unit.n}</strong>
-                        <small>{chosen.shop ? '购买并上场' : '备战席上场'}</small>
                       </div>
                     </div>
                     {chosen.up.map((n) => (
@@ -682,15 +713,11 @@ function App() {
                         {n} · {chosen.lost.includes(n) ? '失效' : '降档'}
                       </div>
                     ))}
-                    {!chosen.up.length && !chosen.down.length && <p>盟约档位不变，按干员阶数与偏好评分。</p>}
-                    <p class="hint">
-                      替换第 {7 - chosen.out.x} 行、第 {chosen.out.y - 1} 列的{chosen.out.n}
-                    </p>
+                    {!chosen.up.length && !chosen.down.length && <p>盟约档位不变</p>}
+
                     <div class="cost">
-                      <span>预计花费</span>
-                      <b>{chosen.cost} 金</b>
-                      <span>剩余</span>
-                      <b>{chosen.balance} 金</b>
+                      <b>{chosen.shop ? '购入 ' + chosen.cost + ' 金' : '备战席上场'}</b>
+                      <b>剩 {chosen.balance} 金</b>
                     </div>
                   </div>
                 </div>
@@ -699,7 +726,6 @@ function App() {
               )}
               <div class="line bonds">
                 <h2>生效盟约</h2>
-                <span>{v.bonds.length} 项</span>
               </div>
               {v.bonds.map((b) => (
                 <div class="bond" key={b.id}>
@@ -713,17 +739,12 @@ function App() {
                   <strong>{b.stackCount != null ? b.stackCount + ' 层' : '已激活'}</strong>
                 </div>
               ))}
-              <div class="explain">
-                <LockKeyhole />
-                <span>
-                  点击地图上的干员锁定主力。精锐和带装备的干员自动保护。
-                  {locks.length > 0 && (
-                    <button class="text" onClick={() => lock([])}>
-                      解除手动锁定
-                    </button>
-                  )}
-                </span>
-              </div>
+              {locks.length > 0 && (
+                <button class="text" onClick={() => lock([])}>
+                  <LockKeyhole />
+                  解除手动锁定
+                </button>
+              )}
             </section>
           </div>
         )}
@@ -731,14 +752,77 @@ function App() {
       <dialog ref={modal} aria-labelledby="heading" onCancel={() => show('')}>
         <div class="line">
           <h2 id="heading">
-            {panel === 'settings' ? '策略偏好' : panel === 'live' ? '连接实时对局' : '停止监听？'}
+            {panel === 'library'
+              ? '回放库'
+              : panel === 'settings'
+                ? '策略偏好'
+                : panel === 'live'
+                  ? '连接实时对局'
+                  : '停止监听？'}
           </h2>
           <button aria-label="关闭" onClick={() => show('')}>
             <X />
           </button>
         </div>
-        {panel === 'settings' ? (
+        {panel === 'library' ? (
+          <div class="library">
+            <button class="soft" disabled={busy} onClick={() => open(-1)} aria-label="导入回放">
+              <FolderOpen />
+              导入回放
+            </button>
+            {recent.length > 0 && (
+              <>
+                <h3>本地回放</h3>
+                {recent.map((item) => (
+                  <button
+                    class="sample"
+                    key={item.file}
+                    title={item.file}
+                    aria-current={!realtime && id === -2 && rec?.name === item.file ? 'true' : undefined}
+                    disabled={busy || realtime}
+                    onClick={() => open(item.file)}
+                  >
+                    <History />
+                    <span>
+                      {new Date(item.time).toLocaleString('zh-CN', {
+                        month: '2-digit',
+                        day: '2-digit',
+                        hour: '2-digit',
+                        minute: '2-digit',
+                        second: '2-digit',
+                      })}
+                    </span>
+                    {id === -2 && rec?.name === item.file && !realtime && <Check />}
+                  </button>
+                ))}
+              </>
+            )}
+            <h3>示例回放</h3>
+            {samples.map(([title, detail], i) => (
+              <button
+                key={i}
+                title={detail}
+                class="sample"
+                disabled={busy || realtime}
+                aria-current={!realtime && i === id ? 'true' : undefined}
+                onClick={() => open(i)}
+              >
+                {i === 0 || i === 2 ? <User /> : <Users />}
+                <span>{title}</span>
+                {i === id && !realtime && <Check />}
+              </button>
+            ))}
+          </div>
+        ) : panel === 'settings' ? (
           <>
+            <label>
+              外观
+              <select aria-label="外观" value={theme} onChange={(e) => setTheme(e.currentTarget.value)}>
+                <option value="system">跟随系统</option>
+                <option value="light">浅色</option>
+                <option value="dark">深色</option>
+              </select>
+            </label>
             <label>
               推荐偏好
               <select
@@ -776,9 +860,7 @@ function App() {
                 }}
               />
             </label>
-            <p>
-              每次比较一次换人，不出售干员，不预估三连。建议按基础盟约与干员特质评分，未计入转职和实际战斗伤害。
-            </p>
+            <p>点击棋盘锁定主力。精锐和带装备的干员自动保护。</p>
             <div class="actions">
               <button onClick={() => config(defaults)}>恢复默认</button>
               <button class="primary" onClick={() => show('')}>
@@ -812,7 +894,7 @@ function App() {
             )}
             <p>
               {panel === 'live'
-                ? '通过 Arknights Live 在本机读取游戏网络流量，保存本局回放。可能需要管理员权限。不会录像或操作游戏。'
+                ? '通过 Arknights Live 在本机读取游戏网络流量，保存本局回放。信息只显示在卫戍终端内，不会覆盖游戏、录像或操作游戏。可能需要管理员权限。'
                 : '本局监听将结束，已记录的内容保存在本机。'}
             </p>
             <div class="actions">

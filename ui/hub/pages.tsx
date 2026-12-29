@@ -1,0 +1,626 @@
+import { useState } from 'preact/hooks';
+import {
+  Ban,
+  PhoneCall,
+  Route,
+  Layers3,
+  Scan,
+  ShieldCheck,
+  ChartNoAxesColumn,
+  LayoutGrid,
+  ArrowRight,
+  Search,
+  CircleHelp,
+  Check,
+  ChevronRight,
+} from 'lucide-preact';
+import type { Analysis } from '../../src/hub/analysis';
+import type { Position } from '../../src/hub/state';
+import { checkSkillfulAura } from '../overlay/skillful-aura';
+import './pages.css';
+
+export const pages = [
+  ['阵容建议', LayoutGrid],
+  ['Ban 位检测', Ban],
+  ['招募组合', PhoneCall],
+  ['波次敌情', Route],
+  ['盟约叠层', Layers3],
+  ['灵巧覆盖', Scan],
+  ['协防记录', ShieldCheck],
+  ['Boss 伤害', ChartNoAxesColumn],
+] as const;
+type Group = Analysis['groups'][number];
+type Unit = { name: string; av: string; tier: number; keepBonds?: string[] };
+const format = (n: number) => n.toLocaleString('zh-CN', { maximumFractionDigits: 0 });
+function Icon({
+  name,
+  id,
+  kind = 'operator',
+}: {
+  name: string;
+  id: string;
+  kind?: 'operator' | 'covenant' | 'enemy';
+}) {
+  const [broken, fail] = useState('');
+  const src =
+    '../../../assets/' +
+    (kind === 'operator' ? 'operator-avatars' : kind + '-icons') +
+    '/' +
+    encodeURIComponent(id) +
+    '.png';
+  return (
+    <span class={'portrait ' + kind}>
+      {!id || broken === src ? name.slice(0, 1) : <img alt="" src={src} onError={() => fail(src)} />}
+    </span>
+  );
+}
+function Blank({ text }: { text: string }) {
+  return (
+    <div class="no-data" role="status">
+      <CircleHelp />
+      {text}
+    </div>
+  );
+}
+function Segments({
+  names,
+  value,
+  pick,
+  label,
+}: {
+  names: string[];
+  value: number;
+  pick: (index: number) => void;
+  label: string;
+}) {
+  return (
+    <div class="segments" role="group" aria-label={label}>
+      {names.map((n, i) => (
+        <button key={i} aria-pressed={i === value} onClick={() => pick(i)}>
+          {n}
+        </button>
+      ))}
+    </div>
+  );
+}
+function Roster({ list, available }: { list: Unit[]; available?: boolean }) {
+  const [selected, pick] = useState('');
+  const tiers = [...new Set(list.map((u) => u.tier))].sort((a, b) => a - b);
+  return (
+    <section class={'roster' + (available ? ' retained' : '')}>
+      <h2>{available ? '仍可招募' : '已移出卡池'}</h2>
+      {tiers.length ? (
+        tiers.map((tier) => {
+          const people = list.filter((u) => u.tier === tier);
+          const current = people.find((u) => u.name === selected);
+          return (
+            <div class="tier-line" key={tier}>
+              <b>{tier} 阶</b>
+              <div class="people">
+                {people.map((u) => {
+                  const face = (
+                    <>
+                      <Icon name={u.name} id={u.av} />
+                      <span>{u.name}</span>
+                    </>
+                  );
+                  return available ? (
+                    <button
+                      key={u.name}
+                      class="person"
+                      aria-expanded={u === current}
+                      onClick={() => pick(u === current ? '' : u.name)}
+                    >
+                      {face}
+                      <ChevronRight />
+                    </button>
+                  ) : (
+                    <div class="person" key={u.name}>
+                      {face}
+                    </div>
+                  );
+                })}
+              </div>
+              {current && (
+                <div role="status" class="retention change-view">
+                  {current.keepBonds?.length
+                    ? current.name + ' 仍属于' + current.keepBonds.join('、') + '，本局可以招募。'
+                    : '本局卡池仍保留' + current.name + '。'}
+                </div>
+              )}
+            </div>
+          );
+        })
+      ) : (
+        <p>{available ? '没有剩余干员。' : '全部保留。'}</p>
+      )}
+    </section>
+  );
+}
+function Bans({ group }: { group: Group }) {
+  const [chosen, select] = useState(''),
+    [query, setQuery] = useState('');
+  const filtered = group.bonds.filter((b) =>
+    [b.name, ...b.survivors.map((x) => x.name), ...b.banned.map((x) => x.name)].some((n) =>
+      n.toLowerCase().includes(query.trim().toLowerCase()),
+    ),
+  );
+  const b = filtered.find((x) => x.id === chosen) ?? filtered[0];
+  return (
+    <div class="ban-layout">
+      <div class="ban-list">
+        <label class="filter">
+          <Search />
+          <input
+            type="search"
+            placeholder="搜索盟约或干员"
+            aria-label="搜索盟约或干员"
+            value={query}
+            onInput={(e) => setQuery(e.currentTarget.value)}
+          />
+        </label>
+        {[true, false].map(
+          (core) =>
+            filtered.some((x) => x.isCore === core) && (
+              <div key={String(core)}>
+                <h3>
+                  {core ? '核心盟约' : '特质盟约'}
+                  <span>剩余 / 总数</span>
+                </h3>
+                <div class="choices">
+                  {filtered
+                    .filter((x) => x.isCore === core)
+                    .map((x) => (
+                      <button key={x.id} aria-pressed={b === x} onClick={() => select(x.id)}>
+                        <Icon kind="covenant" id={x.id} name={x.name} />
+                        <b>{x.name}</b>
+                        <span>
+                          {x.survivors.length} / {x.total}
+                        </span>
+                      </button>
+                    ))}
+                </div>
+              </div>
+            ),
+        )}
+      </div>
+      {b ? (
+        <div class="ban-detail change-view" key={b.id}>
+          <div class="bond-heading">
+            <Icon kind="covenant" id={b.id} name={b.name} />
+            <div>
+              <h2>{b.name}</h2>
+            </div>
+          </div>
+          <Roster list={b.survivors} available />
+          <Roster list={b.banned} />
+        </div>
+      ) : (
+        <Blank text="没有匹配的盟约或干员。" />
+      )}
+    </div>
+  );
+}
+function Combos({ group, term }: { group: Group; term?: number | null }) {
+  const [mode, set] = useState(0),
+    [level, filter] = useState(0);
+  const all = mode ? group.pager : group.phone;
+  const matches = all.filter((x) => !level || x.shops.includes(level));
+  return (
+    <>
+      <div class="page-controls">
+        <Segments label="招募道具" names={['电话机', '寻呼模块']} value={mode} pick={set} />
+        <select aria-label="商店等级" value={level} onChange={(e) => filter(+e.currentTarget.value)}>
+          <option value={0}>全部等级</option>
+          {[1, 2, 3, 4, 5, 6].map((n) => (
+            <option value={n}>
+              {n} 本{n === term ? ' · 当前' : ''}
+            </option>
+          ))}
+        </select>
+      </div>
+      <div key={mode + '-' + level} class="change-view">
+        {matches.length ? (
+          matches.map((c) => (
+            <div class="combo record-row">
+              <div class="person" title={c.carrierTier + ' 阶 · ' + c.firstBondName}>
+                <Icon name={c.carrier} id={c.carrierAv} />
+                <b>{c.carrier}</b>
+                <Icon name={c.firstBondName} kind="covenant" id={c.firstBondId} />
+              </div>
+              <ArrowRight aria-label="招募" />
+              <div class="person" title={c.targetTier + ' 阶'}>
+                <Icon name={c.target} id={c.targetAv} />
+                <b>
+                  {c.target}
+                  {c.isSelf ? '（自印）' : ''}
+                </b>
+              </div>
+              <strong>{c.shops.join('、')} 本</strong>
+            </div>
+          ))
+        ) : (
+          <Blank text="当前筛选下没有确定组合。" />
+        )}
+      </div>
+    </>
+  );
+}
+function Pool({ data, term, combos }: { data: Analysis; term?: number | null; combos: boolean }) {
+  const [choice, set] = useState(0);
+  const g = data.groups[choice] ?? data.groups[0];
+  if (!g) return <Blank text="没有收到赛前或开局的 Ban 位数据。请在匹配前开启监听，或选择包含开局的回放。" />;
+  return (
+    <>
+      <div class="page-controls">
+        <p class={g.confirmed ? 'confirmed' : ''}>
+          {g.confirmed ? (
+            <>
+              <Check />
+              开局已确认
+            </>
+          ) : (
+            '赛前候选 · 以开局结果为准'
+          )}{' '}
+          · {g.bonds.length} 个盟约
+        </p>
+        {data.groups.length > 1 && (
+          <Segments
+            label="Ban 位分组"
+            names={data.groups.map((x) => (x.confirmed ? '本局' : x.label + '预选'))}
+            value={data.groups.indexOf(g)}
+            pick={set}
+          />
+        )}
+      </div>
+      {combos ? <Combos key={g.label} group={g} term={term} /> : <Bans key={g.label} group={g} />}
+    </>
+  );
+}
+function Waves({ v, data }: { v: Position; data: Analysis }) {
+  const [pick, select] = useState(0);
+  const r = pick || v.round,
+    plan = data.waves.find((w) => w.round === r);
+  const wave = v.wave?.round === r ? v.wave : plan;
+  return (
+    <>
+      <div class="rounds">
+        {data.waves.map((w) => (
+          <button
+            aria-pressed={r === w.round}
+            aria-label={'第 ' + w.round + ' 回合敌情'}
+            onClick={() => select(w.round === v.round ? 0 : w.round)}
+          >
+            {w.round}
+          </button>
+        ))}
+      </div>
+      {wave ? (
+        <div class="change-view" key={r}>
+          <h2>
+            第 {r} 回合 ·{' '}
+            {wave.boss?.name || plan?.boss?.name || wave.enemyTypeName || plan?.enemyTypeName || '本波敌人'}
+            <span class="figure">
+              {wave.scope === 'team' ? '全队 ' : ''}共 {wave.total} 只
+            </span>
+          </h2>
+          {wave.enemies.map((e) => (
+            <div class="record-row">
+              <Icon name={e.name} id={e.id} kind="enemy" />
+              <b>{e.name}</b>
+              <strong>× {e.count}</strong>
+            </div>
+          ))}
+          {r === v.round &&
+            v.extras.map((e) => (
+              <div class="record-row">
+                <Icon name={e.name} id={e.id} kind="enemy" />
+                <b>{e.name}</b>
+                <span class="figure">{e.kind === 'duck' ? '神秘顾客' : '悬赏'}</span>
+                <strong>× {e.count}</strong>
+              </div>
+            ))}
+        </div>
+      ) : (
+        <Blank text="尚未同步本波敌情。" />
+      )}
+      {!!v.quota?.types.length && (
+        <>
+          <h2>
+            出怪额度
+            <span class="figure">
+              截至第 {v.round} 回合{!v.quota.fromStart ? ' · 部分记录' : ''}
+            </span>
+          </h2>
+          {v.quota.types.map((t) => (
+            <div class="record-row">
+              <b>{t.name}</b>
+              <span class="figure">{t.rounds.map((n) => 'R' + n).join(' · ')}</span>
+              <strong>
+                {t.used} / {t.max ?? '—'}
+              </strong>
+            </div>
+          ))}
+        </>
+      )}
+    </>
+  );
+}
+function Layers({ v }: { v: Position }) {
+  const rows = v.covenants.filter((c) => c.active || c.stackCount || c.count);
+  return (
+    <>
+      <div class="layer-head">
+        <span>盟约</span>
+        <span>人数</span>
+        <span>档位</span>
+        <span>层数</span>
+      </div>
+      {rows.length ? (
+        rows.map((b) => {
+          const g = v.gains.find((x) => x.bondId === b.id);
+          return (
+            <details class="layer-record" key={b.id}>
+              <summary>
+                <span>
+                  <Icon kind="covenant" name={b.name} id={b.id} />
+                  <b>{b.name}</b>
+                </span>
+                <span>{b.count} 人</span>
+                <span class={b.tier ? 'active-tier' : ''}>{b.tier ? b.tier + ' 档' : '未激活'}</span>
+                <span>
+                  {b.stackCount != null ? b.stackCount + ' 层' : b.stack ? '待同步' : '—'}
+                  <ChevronRight />
+                </span>
+              </summary>
+              <div class="layer-more change-view">
+                <div>{b.members.join('、') || '成员待同步'}</div>
+                {g && (
+                  <div>
+                    本轮增加 {g.roundDelta} 层
+                    {g.sources.length
+                      ? '，来自' + g.sources.map((s) => s.name + ' +' + s.stacks).join('、')
+                      : ''}
+                  </div>
+                )}
+              </div>
+            </details>
+          );
+        })
+      ) : (
+        <Blank text="当前没有可显示的盟约。" />
+      )}
+      {v.phase === 'prep' &&
+        v.predicted &&
+        [v.predicted.prepEnd, v.predicted.prepStart].map(
+          (rows, i) =>
+            !!rows.length && (
+              <>
+                <h2>
+                  {i ? '下回合开始' : '本次休整结束'}
+                  <span class="figure">预计增量</span>
+                </h2>
+                {rows.map((x) => (
+                  <div class="record-row">
+                    <b>{x.name}</b>
+                    <span class="figure">{x.sources.map((s) => s.name).join('、') || '随机来源'}</span>
+                    <strong>+{x.layers}</strong>
+                  </div>
+                ))}
+              </>
+            ),
+        )}
+    </>
+  );
+}
+function Coverage({ v }: { v: Position }) {
+  const a = v.mySeat && v.modeId && v.phase === 'prep' ? checkSkillfulAura(v) : null;
+  const missed = a?.missed ?? [];
+  return (
+    <>
+      <h2>
+        灵巧光环
+        <span class="figure">
+          {a?.active
+            ? (a.stacks ?? '未知') +
+              ' 层 · ' +
+              (a.wide ? '含对角格' : a.stacks == null ? '仅标出确定覆盖' : '十字覆盖')
+            : '未确认激活'}
+        </span>
+      </h2>
+      <div class="aura">
+        {Array.from({ length: 36 }, (_, i) => {
+          const x = 5 - Math.floor(i / 9),
+            y = 2 + (i % 9),
+            u = v.board.find((u) => u.x === x && u.y === y);
+          const hit = a?.covered.some((p) => p.row === x && p.col === y),
+            miss = missed.some((p) => p.row === x && p.col === y);
+          const desc =
+            6 - x + ' 行 ' + (y - 1) + ' 列 ' + (u?.n ?? '') + (hit ? ' 已覆盖' : miss ? ' 未覆盖' : '');
+          return (
+            <div class={hit ? 'hit' : miss ? 'miss' : ''} role="img" title={desc} aria-label={desc}>
+              {u && <Icon name={u.n} id={u.av || ''} />}
+              {hit && <Check />}
+              {miss && <b>!</b>}
+            </div>
+          );
+        })}
+      </div>
+      {a?.active ? (
+        <>
+          <h2>
+            未覆盖的干员<span class="figure">{missed.length} 人</span>
+          </h2>
+          {missed.map((m) => (
+            <div class="record-row">
+              {m.name}
+              <strong>
+                第 {6 - m.row} 行 · 第 {m.col - 1} 列
+              </strong>
+            </div>
+          ))}
+          <details class="explanation">
+            <summary>覆盖规则</summary>勾号表示确定覆盖。层数未同步时，对角格暂不计入漏覆盖。
+          </details>
+        </>
+      ) : (
+        <p>
+          {a
+            ? '当前灵巧已有 ' + a.stacks + ' 层，但未激活。'
+            : '仅在本机休整期且模式支持、灵巧生效时显示覆盖。'}
+        </p>
+      )}
+    </>
+  );
+}
+function Reports({ data, boss }: { data: Analysis; boss: boolean }) {
+  const [pick, set] = useState(0);
+  const rows = boss ? data.damage : data.assists;
+  const round = rows.find((x) => x.round === pick)?.round ?? rows.at(-1)?.round;
+  const a = data.assists.find((x) => x.round === round),
+    d = data.damage.find((x) => x.round === round);
+  if (!rows.length)
+    return <Blank text={boss ? '尚未收到 Boss 战伤害记录。' : '本局暂无协防记录，可选择联合对局查看。'} />;
+  return (
+    <>
+      <div class="rounds">
+        {rows.map((x) => (
+          <button aria-pressed={x.round === round} onClick={() => set(x.round)}>
+            R{x.round}
+          </button>
+        ))}
+      </div>
+      {boss && d ? (
+        <div key={round} class="change-view">
+          <h2>
+            第 {round} 回合
+            <span class="figure">
+              {d.partial ? '部分记录' : d.defeated == null ? '结算未确认' : d.defeated ? '已击败' : '未击败'}
+            </span>
+          </h2>
+          <details class="explanation">
+            <summary>统计口径</summary>按已记录的 Boss 伤害排序，可能含溢出伤害。里程碑仅表示伤害下限。
+          </details>
+          {d.players
+            .filter((p) => p.damage != null)
+            .map((p) => (
+              <div class="record-row">
+                {p.seat}P 合计
+                <strong>
+                  {p.source === 'milestone' ? '≥ ' : ''}
+                  {p.damage != null ? format(p.damage) : '待同步'}
+                </strong>
+              </div>
+            ))}
+          <h2>干员贡献</h2>
+          {d.operators.map((u) => (
+            <div class="record-row">
+              <Icon name={u.name} id={u.avatar} />
+              <div class="damage-name">
+                <b>{u.name}</b> <span class="figure">{u.seat ? u.seat + 'P' : ''}</span>
+                <div class="bar">
+                  <i style={{ width: (100 * u.damage) / Math.max(1, d.operators[0].damage) + '%' }} />
+                </div>
+              </div>
+              <strong>{format(u.damage)}</strong>
+            </div>
+          ))}
+        </div>
+      ) : (
+        a && (
+          <div class="change-view" key={round}>
+            <h2>
+              第 {round} 回合
+              <span class="figure">
+                {{ live: '进行中', settled: '已结算', timeout: '超时推算', partial: '部分记录' }[a.status]}
+              </span>
+            </h2>
+            <div class="assist-score">
+              <b>漏出 {a.total}</b>
+              <b>拦截 {a.caught}</b>
+              <b>进门 {a.leaked}</b>
+              {a.timeout > 0 && <b>超时 {a.timeout}</b>}
+              {a.pending > 0 && <b>待确认 {a.pending}</b>}
+            </div>
+            <table>
+              <thead>
+                <tr>
+                  {['座位', '漏出', '被拦截', '超时', '进门'].map((n) => (
+                    <th>{n}</th>
+                  ))}
+                </tr>
+              </thead>
+              <tbody>
+                {a.players.map((p) => (
+                  <tr>
+                    <th>{p.seat}P</th>
+                    <td>{p.leaks}</td>
+                    <td>{p.caught}</td>
+                    <td>{p.timeoutLeaks}</td>
+                    <td>{p.finalLeaks}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+            <h2>协防顺序</h2>
+            {a.defenders.map((p, i) => (
+              <div class="record-row">
+                {i + 1}
+                <ChevronRight />
+                {p.seat}P<strong>拦截 {p.caught} 只</strong>
+              </div>
+            ))}
+          </div>
+        )
+      )}
+    </>
+  );
+}
+export function ToolPage({
+  page,
+  data,
+  v,
+  realtime,
+  rounds,
+  go,
+}: {
+  page: number;
+  data?: Analysis | null;
+  v?: Position | null;
+  realtime: boolean;
+  rounds: number[];
+  go: (round: number) => void;
+}) {
+  const pool = page === 1 || page === 2;
+  return (
+    <section class="tool-page change-view">
+      <div class="tool-title">
+        <h1>{pages[page][0]}</h1>
+        {!realtime && page >= 3 && page <= 5 && v ? (
+          <select aria-label="查看回合" value={v.round} onChange={(e) => go(+e.currentTarget.value)}>
+            {rounds.map((r) => (
+              <option value={r}>第 {r} 回合</option>
+            ))}
+          </select>
+        ) : !realtime && page > 5 ? (
+          <span>整局回顾</span>
+        ) : null}
+      </div>
+      {data && pool ? (
+        <Pool data={data} term={v?.term} combos={page === 2} key={String(data.groups[0]?.confirmed)} />
+      ) : !data || !v ? (
+        <Blank text={realtime ? '等待对局数据同步。' : '请选择回放。'} />
+      ) : page >= 6 ? (
+        <Reports data={data} boss={page === 7} />
+      ) : page === 3 ? (
+        <Waves data={data} v={v} key={v.round} />
+      ) : v.viewingSeat != null && v.mySeat !== v.viewingSeat ? (
+        <Blank text="观战中，已暂停本机阵容分析。" />
+      ) : page === 4 ? (
+        <Layers v={v} />
+      ) : (
+        <Coverage v={v} />
+      )}
+    </section>
+  );
+}

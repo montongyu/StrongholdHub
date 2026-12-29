@@ -9,7 +9,25 @@ const times = [];
 let planned = 0,
   foreign = 0;
 for (const file of files) {
-  const { steps } = analyze(process.cwd(), dir + file);
+  const { steps, analysis } = analyze(process.cwd(), dir + file);
+  if (file.includes('no300')) assert.equal(analysis.groups.length, 0);
+  else assert.ok(analysis.groups[0]?.confirmed);
+  for (const group of analysis.groups) {
+    for (const b of group.bonds) {
+      assert.equal(b.banned.length + b.survivors.length, b.total);
+      assert.ok(!b.banned.some((x) => b.survivors.some((y) => y.name === x.name)));
+    }
+  }
+  if (file.includes('v3_1_1-single-full')) {
+    assert.deepEqual(
+      analysis.groups.map((g) => g.label),
+      ['本局', '左组', '右组'],
+    );
+    assert.equal(analysis.waves.length, 15);
+    assert.ok(analysis.groups[0].phone.length && analysis.groups[0].pager.length);
+    assert.ok(analysis.damage.some((d) => d.operators.length));
+  }
+  if (file.includes('multi-full')) assert.ok(analysis.assists.length);
   for (const { state: v } of steps) {
     const t = performance.now(),
       result = advise(v);

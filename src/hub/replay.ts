@@ -4,6 +4,8 @@ import { statSync } from 'node:fs';
 import { readRecord } from '../engine/record';
 import { LiveEngine, detectSeat } from '../engine/engine';
 import { loadChessData } from '../engine/chess';
+import { analysis } from './analysis';
+import type { BanPoolView } from '../engine/engine';
 import { project, type Moment, type Recording } from './state';
 
 export function analyze(root: string, file: string): Recording {
@@ -11,12 +13,15 @@ export function analyze(root: string, file: string): Recording {
   const { frames } = readRecord(file);
   if (!frames.length || frames.length > 120000) throw Error('无法读取回放帧');
   const seat = detectSeat(frames);
-  const engine = new LiveEngine(loadChessData(root), seat ?? undefined, seat !== null);
+  const chess = loadChessData(root);
+  const engine = new LiveEngine(chess, seat ?? undefined, seat !== null);
+  let prematch: BanPoolView | null = null;
   const steps: Moment[] = [];
   let last = '';
   for (const f of frames) {
     engine.push(f);
     const v = engine.current;
+    if (v.banPool?.source === 'prematch') prematch = v.banPool;
     if (!v.round || v.phase !== 'prep' || (!v.shop.length && !v.board.length)) continue;
     const state = project(v);
     const key = JSON.stringify(state);
@@ -27,6 +32,6 @@ export function analyze(root: string, file: string): Recording {
     if (steps.length > 4000) throw Error('回放过长');
   }
   if (!steps.length) throw Error('没有休整期记录');
-  return { name: basename(file), steps };
+  return { name: basename(file), steps, analysis: analysis(engine.current, chess, prematch) };
 }
 if (parentPort && workerData?.hubReplay) parentPort.postMessage(analyze(workerData.root, workerData.file));

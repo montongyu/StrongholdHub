@@ -11,13 +11,28 @@ const root = process.cwd();
 
 function verify(file) {
   const { frames } = readRecord(file);
-  const engine = new LiveEngine(loadChessData(root), detectSeat(frames) ?? undefined, false);
+  const chess = loadChessData(root);
+  const engine = new LiveEngine(chess, detectSeat(frames) ?? undefined, false);
+  let sawPreview = false;
   const status = { phase: 'playing', frames: 0, match: { midJoin: true } };
   const { steps } = analyze(root, file);
   let last,
     updates = 0;
   for (const frame of frames) {
     engine.push(frame);
+    if (engine.current.phase === 'prematch' && engine.current.banPool?.source === 'prematch') {
+      const preview = buildLiveView(true, { phase: 'waiting' }, engine.current, 0, frame.t, chess);
+      assert.equal(preview.state, null);
+      assert.ok(preview.analysis?.groups.length);
+      assert.ok(preview.analysis.groups.every((g) => !g.confirmed));
+      assert.equal(buildLiveView(false, null, engine.current, 0, frame.t, chess).analysis, null);
+      sawPreview = true;
+    }
+    if (engine.current.phase === 'prematch' && engine.current.banPool?.source === 'battle') {
+      const confirmed = buildLiveView(true, { phase: 'playing' }, engine.current, 100, 101, chess);
+      assert.ok(confirmed.analysis?.groups[0].confirmed);
+      assert.equal(confirmed.state, null);
+    }
     if (frame.dir === 's2c') last = frame.t;
     status.frames++;
     if (!last) continue;
@@ -28,6 +43,7 @@ function verify(file) {
     if (live.state.phase === 'prep' && live.state.shop.length) updates++;
   }
   assert.ok(updates > 0);
+  if (file.includes('fixture-v3_1_1-single-full')) assert.ok(sawPreview);
   for (const [active, phase, warning, delay] of [
     [false, 'playing', false, 0],
     [true, 'waiting', false, 0],
@@ -42,8 +58,10 @@ function verify(file) {
       engine.current,
       last,
       last + delay,
+      chess,
     );
     assert.equal(state.state, null);
+    assert.equal(state.analysis, null);
   }
   const recovered = buildLiveView(true, status, engine.current, last + 16000, last + 16010);
   assert.ok(recovered.state && recovered.age === 0);

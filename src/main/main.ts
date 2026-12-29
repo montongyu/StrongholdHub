@@ -3,7 +3,7 @@
 import { app, BrowserWindow, clipboard, globalShortcut, ipcMain, Menu, nativeImage, protocol, shell, screen, dialog, powerMonitor, Tray } from 'electron';
 import * as fs from 'node:fs';
 import * as os from 'node:os';
-import {installHub, setupWindow} from '../hub/ipc';
+import {installHub, setupWindow, caption} from '../hub/ipc';
 import {buildLiveView} from '../hub/live';
 import * as path from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -299,8 +299,8 @@ function createWindow(): void {
     maximizable: true,
     autoHideMenuBar: true,
     title: hubMode ? '卫戍终端 · StrongholdHub' : 'Arknights Live',
-    titleBarStyle: hubMode ? 'default' : 'hidden',
-    titleBarOverlay: hubMode ? false : {
+    titleBarStyle: 'hidden',
+    titleBarOverlay: hubMode ? caption() : {
       color: '#0e1012',
       symbolColor: '#cbd5e1',
       height: 36,
@@ -335,7 +335,7 @@ function createWindow(): void {
   win.on('hide', () => syncSimHostLifecycle());
   win.on('restore', () => syncSimHostLifecycle());
   win.on('minimize', () => {
-    if (!isAutomatedShot && tray && win && !win.isDestroyed()) {
+    if (!hubMode && !isAutomatedShot && tray && win && !win.isDestroyed()) {
       // 未开始使用时保持常规最小化（留在任务栏正下方）；开始使用后再收到右下角托盘
       if (live || overlayController?.isActive()) {
         win.hide();
@@ -737,6 +737,7 @@ function clearHotkeyRetry(): void {
 
 function syncManagedHotkeys(retryAttempt = 0): void {
   clearHotkeyRetry();
+  if (hubMode) return;
   const hasElevated = Boolean(live && live.hasElevatedHotkeys());
   if (hotkeysSuspendedForRecording) {
     collapseHotkey.sync('');
@@ -1039,7 +1040,8 @@ app.whenReady().then(() => {
     powerMonitor?.off('resume', resume);
   });
 
-  overlayController = new OverlayController({
+  // StrongholdHub presents all analysis inside its own normal application window.
+  overlayController = hubMode ? null : new OverlayController({
     createWindow: (options) => {
       const w = new BrowserWindow(appIcon ? { ...options, icon: appIcon } : options);
       w.webContents.on('render-process-gone', (_e, details) => {
@@ -1192,9 +1194,9 @@ app.whenReady().then(() => {
     app.quit();
   });
   if (hubMode) {
-    installHub(ROOT, () => win, () => appPaths.recordsDir);
+    installHub(ROOT, () => win, () => hubCheck ? path.join(ROOT, 'scripts', 'fixtures', 'records') : appPaths.recordsDir);
     ipcMain.handle('hub:live', () =>
-      buildLiveView(!!live, liveStatus, liveStream.engine.current, hubLastReceived, Date.now()));
+      buildLiveView(!!live, liveStatus, liveStream.engine.current, hubLastReceived, Date.now(), chess));
     ipcMain.handle('hub:probe', async () => {
       const cap = findCapturer(appPaths.capturerExe);
       const windows = await listWindows(appPaths.winHelperExe);
@@ -1761,6 +1763,7 @@ app.whenReady().then(() => {
     if (forceQuit || applyingUpdate) {
       throw new Error(applyingUpdate ? '程序正在更新退出，无法启动监听' : '程序正在退出，无法启动监听');
     }
+    if (hubCheck) throw new Error('界面测试禁止启动监听');
     if (live) throw new Error('已经在监听中');
     appLogger.info('live', 'live:start requested', {
       hwnd: opts.hwnd ?? 'auto',
@@ -1894,7 +1897,7 @@ app.whenReady().then(() => {
       if (st.phase === 'error') {
         appLogger.error('live', 'session finished with error', { message: st.message, error: st.error });
         overlayController?.stop();
-        if (!isAutomatedShot) showMainWindow();
+        if (!hubMode && !isAutomatedShot) showMainWindow();
       } else {
         appLogger.info('live', 'session finished', { phase: st.phase, savedCount: st.savedCount, message: st.message });
       }
@@ -1991,7 +1994,7 @@ app.whenReady().then(() => {
           if (studioSource === 'live') broadcastLive(true);
           sendLiveStatus(true);
         }
-        if (!isAutomatedShot) showMainWindow();
+        if (!hubMode && !isAutomatedShot) showMainWindow();
         refreshTrayMenu();
       });
     refreshTrayMenu();

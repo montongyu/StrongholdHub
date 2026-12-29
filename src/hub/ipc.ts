@@ -1,4 +1,4 @@
-import { BrowserWindow, dialog, ipcMain, Menu, app } from 'electron';
+import { BrowserWindow, dialog, ipcMain, Menu, app, nativeTheme } from 'electron';
 import { join } from 'node:path';
 import { Worker } from 'node:worker_threads';
 import type { Recording } from './state';
@@ -14,13 +14,13 @@ const fixtures = [
 ];
 
 export function installHub(root: string, getWindow: () => BrowserWindow | null, recordsDir: () => string) {
+  ipcMain.on('hub:theme', (e, theme) => {
+    if (e.sender === getWindow()?.webContents && ['dark', 'light', 'system'].includes(theme))
+      nativeTheme.themeSource = theme;
+  });
   ipcMain.handle('hub:recent', (e) => {
     if (e.sender !== getWindow()?.webContents) return [];
     return recentRecords(recordsDir());
-  });
-  ipcMain.handle('hub:pin', (e, value) => {
-    const win = getWindow();
-    if (win && e.sender === win.webContents) win.setAlwaysOnTop(value === true);
   });
   let active: Worker | undefined;
   ipcMain.handle('hub:replay', async (event, id: number | string) => {
@@ -61,7 +61,19 @@ export function installHub(root: string, getWindow: () => BrowserWindow | null, 
   });
 }
 
+export function caption() {
+  return {
+    color: '#00000000',
+    symbolColor: nativeTheme.shouldUseDarkColors ? '#e1e5ed' : '#253047',
+    height: 32,
+  };
+}
 export function setupWindow(win: BrowserWindow, root: string, check: boolean) {
+  const retint = () => {
+    if (!win.isDestroyed()) win.setTitleBarOverlay(caption());
+  };
+  nativeTheme.on('updated', retint);
+  win.once('closed', () => nativeTheme.off('updated', retint));
   const send = (cmd: string) => () => win.webContents.send('hub:command', cmd);
   win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
   win.webContents.on('will-navigate', (e) => e.preventDefault());
@@ -81,7 +93,6 @@ export function setupWindow(win: BrowserWindow, root: string, check: boolean) {
         label: '显示',
         submenu: [
           { label: '切换侧栏', accelerator: 'Ctrl+B', click: send('sidebar') },
-          { label: '窗口置顶', click: send('pin') },
           { role: 'zoomIn', label: '放大' },
           { role: 'zoomOut', label: '缩小' },
           { role: 'resetZoom', label: '实际大小' },
