@@ -197,9 +197,6 @@ dialog.forecast {
   margin-left: 0.4em;
   white-space: nowrap;
 }
-dialog.forecast {
-  scrollbar-width: thin;
-}
 .forecast details {
   margin-top: 12px;
   border-top: 1px solid var(--line);

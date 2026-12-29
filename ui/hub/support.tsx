@@ -288,6 +288,7 @@ function Editor({ initial, market }: { initial: RecordState; market?: Market | n
           )}
           <div
             class={'support-grid view-' + tab}
+            data-scroll-pane
             key={[tab, tier, selected, local, eligible, query].join('|')}
           >
             {visible.map((o) => {
@@ -386,7 +387,7 @@ function Editor({ initial, market }: { initial: RecordState; market?: Market | n
             <h2>盟约缺口</h2>
             <span>待补 / 缺卡</span>
           </div>
-          <div class="support-bond-list">
+          <div class="support-bond-list" data-scroll-pane>
             {groups.map((row) => (
               <button
                 key={row.name}

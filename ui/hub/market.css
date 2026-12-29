@@ -343,7 +343,6 @@
 .pool-list {
   max-height: clamp(330px, 54vh, 660px);
   overflow-y: auto;
-  scrollbar-width: thin;
 }
 .pool-list p {
   padding: 20px 4px;

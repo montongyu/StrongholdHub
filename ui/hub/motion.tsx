@@ -2,15 +2,32 @@ import { useLayoutEffect, useRef } from 'preact/hooks';
 import './motion.css';
 
 // Keep the native thumb draggable without rendering the whole page on every scroll.
-export function useScrollHint() {
-  const timer = useRef<number | undefined>(undefined);
-  useLayoutEffect(() => () => window.clearTimeout(timer.current), []);
-  return (event: Event) => {
-    const pane = event.currentTarget as HTMLElement;
-    pane.setAttribute('data-scrolling', '');
-    window.clearTimeout(timer.current);
-    timer.current = window.setTimeout(() => pane.removeAttribute('data-scrolling'), 650);
-  };
+export function useScrollHints() {
+  useLayoutEffect(() => {
+    const timers = new Map<HTMLElement, number>();
+    const reveal = (event: Event) => {
+      const pane = event.target;
+      if (!(pane instanceof HTMLElement) || !pane.hasAttribute('data-scroll-pane')) return;
+      pane.setAttribute('data-scrolling', '');
+      window.clearTimeout(timers.get(pane));
+      timers.set(
+        pane,
+        window.setTimeout(() => {
+          pane.removeAttribute('data-scrolling');
+          timers.delete(pane);
+        }, 650),
+      );
+    };
+    // Scroll does not bubble. Capture nested lists and top-layer panels independently.
+    document.addEventListener('scroll', reveal, { capture: true, passive: true });
+    return () => {
+      document.removeEventListener('scroll', reveal, true);
+      for (const [pane, timer] of timers) {
+        window.clearTimeout(timer);
+        pane.removeAttribute('data-scrolling');
+      }
+    };
+  }, []);
 }
 
 // Measure real button boxes, including nonuniform labels, zoom and wrapped layouts.

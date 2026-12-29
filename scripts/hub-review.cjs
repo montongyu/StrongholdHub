@@ -98,8 +98,20 @@ module.exports = async (win) => {
     await searchFor(text);
   };
   const accept = () => press('Enter');
+  const scrollHint = async (selector) => {
+    const node = 'document.querySelector(' + JSON.stringify(selector) + ')';
+    const thumb = () => run('getComputedStyle(' + node + ', "::-webkit-scrollbar-thumb").backgroundColor');
+    assert.equal(await thumb(), clear);
+    await run(node + '.scrollTop=66');
+    await waitFor(async () => (await thumb()) !== clear, selector + ' reveal');
+    assert.ok(await run(node + '.scrollTop>0'));
+    assert.ok(await run('!document.querySelector("main[data-scrolling],.sidebar[data-scrolling]")'));
+    await run(node + '.scrollTop=0');
+    await waitFor(async () => (await thumb()) === clear, selector + ' fade');
+  };
   await find('');
   await shot('hub-commands', 1280, 850, 'dark');
+  await scrollHint('.finder-list');
   await press('Down');
   assert.match(await run('document.querySelector(".current .finder-name").innerText'), /Ban/);
   await searchFor('没有这个结果');
@@ -229,6 +241,7 @@ module.exports = async (win) => {
   await run('document.querySelector(".finder-field input").focus()');
   await searchFor('第8回合');
   await shot('hub-shelf-compact', 360, 740, 'dark');
+  assert.ok(await run('document.querySelector(".shelf-dialog").clientHeight < innerHeight * .58'));
   assert.ok(
     await run(
       'document.querySelector(".shelf-dialog").scrollWidth<=document.querySelector(".shelf-dialog").clientWidth',
@@ -376,6 +389,7 @@ module.exports = async (win) => {
   assert.match(await run('document.querySelector(".target-op").innerText'), /风丸/);
   assert.equal(await run('document.querySelectorAll(".pool-list .pool-row").length'), 88);
   await shot('hub-market', 1280, 850, 'light');
+  await scrollHint('.pool-list');
   const targetName = () => run('document.querySelector(".target-op b").innerText');
   const arrowX = () =>
     run('document.querySelector(".target-controls button:last-child").getBoundingClientRect().x');

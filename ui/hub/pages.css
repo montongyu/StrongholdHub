@@ -364,7 +364,6 @@
     overflow-x: auto;
     gap: 6px;
     padding: 4px;
-    scrollbar-width: thin;
   }
   .choices button {
     width: auto;

@@ -21,7 +21,6 @@ import {
   updateMarks,
   type Bookmark,
 } from '../../src/hub/bookmarks';
-import { useScrollHint } from './motion';
 import './bookmarks.css';
 
 export function loadMarks(rec: Recording) {
@@ -87,7 +86,6 @@ type Props = {
 };
 export function Bookmarks({ rec, index, marks, change, jump }: Props) {
   const now = rec.steps[index];
-  const scroll = useScrollHint();
   const current = marks?.find((m) => m.frame === now.frame);
   const [text, setText] = useState(current?.text ?? '');
   const [against, setAgainst] = useState<number>();
@@ -155,7 +153,7 @@ export function Bookmarks({ rec, index, marks, change, jump }: Props) {
       </div>
       {against !== undefined && <Diff from={rec.steps[lookup.get(against)!]} to={now} />}
       {!marks.length && <div class="mark-blank">标记后可从这里跳回或与当前快照对比</div>}
-      <div class="mark-list" onScroll={scroll}>
+      <div class="mark-list" data-scroll-pane>
         {marks.map((mark) => {
           const at = lookup.get(mark.frame)!;
           const point = rec.steps[at];

@@ -197,7 +197,7 @@ function Bans({ group }: { group: Group }) {
                   {core ? '核心盟约' : '特质盟约'}
                   <span>剩余 / 总数</span>
                 </h3>
-                <div class="choices">
+                <div class="choices" data-scroll-pane>
                   {filtered
                     .filter((x) => x.isCore === core)
                     .map((x) => (

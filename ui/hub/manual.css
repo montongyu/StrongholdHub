@@ -17,7 +17,6 @@ dialog.forecast.manual {
   width: min(710px, 95vw);
   max-height: 90dvh;
   overflow: auto;
-  scrollbar-width: auto;
 }
 .manual-board .piece {
   position: absolute;

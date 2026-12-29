@@ -177,24 +177,24 @@ main {
   initial-value: transparent;
 }
 @media (forced-colors: none) {
-  :is(.shell > .sidebar, .shell > main, .cycle-list, dialog.notes, .mark-list, dialog.manual, .finder-list) {
+  [data-scroll-pane] {
     --pane-thumb: transparent;
   }
-  :is(.shell > .sidebar, .shell > main, .cycle-list, dialog.notes, .mark-list, dialog.manual, .finder-list)::-webkit-scrollbar {
+  [data-scroll-pane]::-webkit-scrollbar {
     width: 9px;
     height: 9px;
     background: transparent;
   }
-  :is(.shell > .sidebar, .shell > main, .cycle-list, dialog.notes, .mark-list, dialog.manual, .finder-list)::-webkit-scrollbar-thumb {
+  [data-scroll-pane]::-webkit-scrollbar-thumb {
     border: 2px solid transparent;
     border-radius: 99px;
     background: var(--pane-thumb) padding-box;
   }
-  :is(.shell > .sidebar, .shell > main, .cycle-list, dialog.notes, .mark-list, dialog.manual, .finder-list)[data-scrolling] {
+  [data-scroll-pane][data-scrolling] {
     --pane-thumb: color-mix(in srgb, var(--ink) 40%, transparent);
   }
   @media (prefers-reduced-motion: no-preference) {
-    :is(.shell > .sidebar, .shell > main, .cycle-list, dialog.notes, .mark-list, dialog.manual, .finder-list):not([data-scrolling]) {
+    [data-scroll-pane]:not([data-scrolling]) {
       transition: background-color 0.2s, --pane-thumb 0.18s ease-out;
     }
   }
@@ -1049,7 +1049,6 @@ main {
   max-height: 67dvh;
   overflow: auto;
   padding: 6px;
-  scrollbar-width: thin;
 }
 .library .sample {
   width: 100%;

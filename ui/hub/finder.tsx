@@ -1,7 +1,6 @@
 import type { ComponentChildren } from 'preact';
 import { useId, useLayoutEffect, useState, useRef } from 'preact/hooks';
 import { Search, Check, ChevronDown, X } from 'lucide-preact';
-import { useScrollHint } from './motion';
 
 export type Choice = {
   id: string;
@@ -30,7 +29,6 @@ export function Finder({
   const uid = useId(),
     list = useRef<HTMLDivElement>(null);
   const [query, search] = useState('');
-  const scroll = useScrollHint();
   const [cursor, move] = useState(selected);
   const term = clean(query);
   const rows = term
@@ -91,7 +89,7 @@ export function Finder({
           <X />
         </button>
       </div>
-      <div id={uid} role="listbox" class="finder-list" aria-label={placeholder} ref={list} onScroll={scroll}>
+      <div id={uid} role="listbox" class="finder-list" aria-label={placeholder} ref={list} data-scroll-pane>
         {rows.map((row, i) => (
           <div
             key={row.id}

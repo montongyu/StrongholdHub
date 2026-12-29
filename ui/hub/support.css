@@ -122,7 +122,6 @@
   max-height: max(330px, calc(100dvh - 385px));
   overflow: auto;
   padding: 9px 3px;
-  scrollbar-width: thin;
   overscroll-behavior: contain;
 }
 .support-cell {
@@ -197,7 +196,6 @@
 .support-bond-list {
   overflow: auto;
   max-height: max(330px, calc(100dvh - 287px));
-  scrollbar-width: thin;
 }
 .support-bond-list button {
   width: 100%;

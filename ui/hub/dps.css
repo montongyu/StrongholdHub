@@ -39,7 +39,6 @@
 }
 .shortcuts {
   overflow-x: auto;
-  scrollbar-width: thin;
   gap: 5px;
   padding: 4px;
 }

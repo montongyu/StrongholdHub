@@ -22,7 +22,7 @@ import type { Live } from '../../src/hub/live';
 import type { Market } from '../../src/hub/market-catalog';
 import type { CycleCatalog } from '../../src/hub/cycle-catalog';
 import { Tier } from './tier';
-import { Roll, useScrollHint } from './motion';
+import { Roll } from './motion';
 import './cycle.css';
 
 type Source = { live: Live | null } | { rec: Recording | null; index: number; jump: (index: number) => void };
@@ -101,7 +101,6 @@ function Desk({
   const [failed, fail] = useState(false);
   const [tab, pick] = useState(0);
   const [query, search] = useState('');
-  const listScroll = useScrollHint();
   // A refreshed shop can reuse every slot number. Selection belongs to one snapshot only.
   const [selection, focus] = useState<{ state: Position; i: number }>();
   const policy = useMemo(() => ({ keep: keep ?? [], locks, reserve }), [keep, locks, reserve]);
@@ -528,7 +527,7 @@ function Desk({
               onInput={(e) => search(e.currentTarget.value)}
             />
           </label>
-          <div class="cycle-list" key={tab + query} onScroll={listScroll}>
+          <div class="cycle-list" key={tab + query} data-scroll-pane>
             {visible.map((op) => (
               <button key={op.key} aria-pressed={keep.includes(op.key)} onClick={() => toggle(op.key)}>
                 <Face op={op} />

@@ -422,7 +422,7 @@ function Planner({
             {m.multi && <span>队友</span>}
             <span>估余</span>
           </div>
-          <div class="pool-list" key={tier + search}>
+          <div class="pool-list" key={tier + search} data-scroll-pane>
             {visible.map((c) => (
               <button
                 aria-pressed={target.id === c.id}

@@ -560,9 +560,6 @@ button.bond:hover {
   .ban-detail {
     padding: 16px 12px;
   }
-  .choices {
-    scrollbar-width: thin;
-  }
 }
 @media (prefers-reduced-motion: reduce) {
   .source-nav:before,

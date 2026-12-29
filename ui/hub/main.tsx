@@ -58,7 +58,7 @@ import { CyclePage } from './cycle';
 import { AiPage } from './ai';
 import type { Benchmark } from '../../src/hub/benchmark';
 import type { SupportCatalog } from '../../src/hub/market-catalog';
-import { Roll, useRail, useScrollHint } from './motion';
+import { Roll, useRail, useScrollHints } from './motion';
 import { unavailable, type Request, type Comparison } from '../../src/hub/simulation';
 import roster from '../../vendor/stronghold-lab/db.json';
 import { Finder, type Choice } from './finder';
@@ -376,9 +376,7 @@ function App() {
   const [marketTarget, chooseTarget] = useState<{ id: number }>();
   const data = realtime ? live?.analysis : rec?.analysis;
   const main = useRef<HTMLElement>(null);
-  const sidebarScroll = useScrollHint();
-  const mainScroll = useScrollHint();
-  const dialogScroll = useScrollHint();
+  useScrollHints();
   useEffect(() => {
     main.current?.scrollTo(0, 0);
   }, [page, rec, realtime]);
@@ -777,7 +775,7 @@ function App() {
       <div class="drag-area" aria-hidden="true" />
       {!hidden && narrow && <button class="scrim" aria-label="关闭侧栏" onClick={() => hide(true)} />}
       {!hidden && (
-        <aside class="sidebar" onScroll={sidebarScroll}>
+        <aside class="sidebar" data-scroll-pane>
           <div class="brand">
             卫戍终端
             <button aria-label="收起侧栏" title="收起侧栏  Ctrl+B" onClick={() => hide(true)}>
@@ -869,7 +867,7 @@ function App() {
           </div>
         </aside>
       )}
-      <main ref={main} inert={narrow && !hidden} onScroll={mainScroll}>
+      <main ref={main} inert={narrow && !hidden} data-scroll-pane>
         {hidden && (
           <button
             class="reopen"
@@ -1320,7 +1318,7 @@ function App() {
                   : ''
         }
         ref={modal}
-        onScroll={dialogScroll}
+        data-scroll-pane
         aria-labelledby="heading"
         onCancel={() => show('')}
       >
@@ -1444,7 +1442,7 @@ function App() {
                 </>
               )
             ) : panel === 'library' ? (
-              <div class="library">
+              <div class="library" data-scroll-pane>
                 <button class="soft" disabled={busy} onClick={() => open(-1)} aria-label="导入回放">
                   <FolderOpen />
                   导入回放

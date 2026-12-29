@@ -124,7 +124,7 @@ function Lab({ data, worker, v }: { data: Catalog; worker: Worker; v?: Position 
       {field.length > 0 && (
         <div class="dps-picker">
           <b>场上干员</b>
-          <div class="shortcuts">
+          <div class="shortcuts" data-scroll-pane>
             {field.map((o) => (
               <button
                 key={o.id}

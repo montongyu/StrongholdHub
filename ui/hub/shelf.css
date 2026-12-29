@@ -1,3 +1,10 @@
+dialog.commands.shelf-dialog {
+  top: max(7dvh, calc(44dvh - 255px));
+  bottom: auto;
+  margin-block: 0;
+  height: auto;
+  max-height: min(510px, 83dvh);
+}
 .shelf-top,
 .shelf-cost,
 .shelf-slot,
