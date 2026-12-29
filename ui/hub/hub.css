@@ -45,36 +45,36 @@
 }
 :root {
   --paper: #fff;
-  --ground: #f5f6f9;
+  --ground: #f6f7fa;
   --rail: #edf1f7;
-  --ink: #18202d;
-  --muted: #586272;
-  --line: #dce1e9;
-  --blue: #065ebd;
-  --tint: #dfecff;
+  --ink: #191b27;
+  --muted: #575d70;
+  --line: #dfe1eb;
+  --blue: #4844bb;
+  --tint: #eceaff;
   --pos: #087252;
   --neg: #ab3c2c;
   --gold: #83520a;
-  --surface: #f2f4f8;
-  --strong: #0864d1;
+  --surface: #f1f2f7;
+  --strong: #5953d9;
   --hover: #152e5010;
   --scale: 1;
   --pad: clamp(18px, 2.25vw, 40px);
 }
 @media (prefers-color-scheme: dark) {
   :root {
-    --paper: #1c1d21;
-    --ground: #141518;
+    --paper: #1e1f28;
+    --ground: #101116;
     --rail: #20232a;
     --ink: #f2f4fa;
     --muted: #b3bac7;
-    --line: #393d46;
-    --blue: #8fc2ff;
-    --tint: #203b5b;
+    --line: #383944;
+    --blue: #b7b4ff;
+    --tint: #333055;
     --pos: #67dfb3;
     --neg: #ffa598;
     --gold: #f5ce7b;
-    --surface: #292c33;
+    --surface: #2c2d39;
     --hover: #c7dfff18;
   }
 }
@@ -226,7 +226,7 @@ nav .active svg {
 nav .active:not(:disabled):hover,
 .primary:not(:disabled):hover,
 .play:not(:disabled):hover {
-  background: #0656b6;
+  background: #4640bd;
 }
 h3 {
   margin: 26px 11px 9px;
@@ -425,7 +425,7 @@ h3 {
   border-radius: 6px;
   font-size: 0.75rem;
   color: white;
-  background: #0754ae;
+  background: #5149c4;
 }
 .piece:not(:disabled):hover {
   transform: translateY(-2px) scale(1.06);
@@ -437,7 +437,7 @@ h3 {
   display: grid;
   place-items: center;
   color: white;
-  background: #1250ad;
+  background: #5149c4;
   border-radius: 50%;
   width: 35%;
   height: 35%;
@@ -896,7 +896,7 @@ dialog p {
   .inspector {
     padding-block: 14px;
     display: grid;
-    grid-template-columns: 1fr 1fr;
+    grid-template-columns: repeat(2,minmax(0,1fr));
     gap: 0 20px;
     align-content: start;
     grid-template-rows: auto auto auto auto 1fr;
@@ -908,22 +908,19 @@ dialog p {
   .inspector > .plan,
   .inspector > .reason {
     grid-column: 1;
-    grid-row: 3/20;
+    grid-row: 3;
     margin-top: 8px;
   }
   .inspector > .limited {
     grid-column: 1;
     grid-row: 2;
   }
-  .bonds {
+  .bond-group {
     grid-column: 2;
-    grid-row: 1;
-    margin: 0;
+    grid-row: 1/-1;
+    align-self:start;
   }
-  .bond,
-  .explain {
-    grid-column: 2;
-  }
+  .bonds {margin:0 0 8px;min-height:40px}
 }
 @media (width<630px) {
   .inspector {

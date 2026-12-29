@@ -1,5 +1,5 @@
 import { render } from 'preact';
-import { useState, useMemo, useEffect, useRef } from 'preact/hooks';
+import { useState, useMemo, useEffect, useLayoutEffect, useRef } from 'preact/hooks';
 import {
   Sun,
   Moon,
@@ -32,6 +32,7 @@ import {
   Undo2,
   Swords,
   Shuffle,
+  Search,
 } from 'lucide-preact';
 import { advise, modes, targets, type Options, type Plan } from '../../src/hub/advice.mjs';
 import type { Position, Recording } from '../../src/hub/state';
@@ -44,12 +45,16 @@ import { Timeline } from './timeline';
 import './interaction.css';
 import { Forecast } from './forecast';
 import { MarketPage } from './market';
+import { blocked } from '../../src/hub/market';
 import { SupportPage } from './support';
 import { CyclePage } from './cycle';
 import type { SupportCatalog } from '../../src/hub/market-catalog';
 import { Roll, useRail } from './motion';
 import { unavailable, type Request, type Comparison } from '../../src/hub/simulation';
 import roster from '../../vendor/stronghold-lab/db.json';
+import { Finder, type Choice } from './finder';
+import './studio.css';
+import './finder.css';
 
 import type { Live, Probe } from '../../src/hub/live';
 type Unit = Position['board'][number] | Position['bench'][number] | Position['shop'][number];
@@ -82,6 +87,21 @@ const samples = [
 const asset = (dir: string, name: string, ext = 'png') =>
   '../../../assets/' + dir + '/' + encodeURIComponent(name) + '.' + ext;
 const defaults = { mode: '综合', target: '', reserve: 0 };
+const toolKey = (i: number) => ['1', '2', '3', '4', '5', '6', '7', '8', '9', 'E', 'J', 'D'][i];
+const aliases = [
+  '棋盘 站位 换人',
+  '禁用 禁选 缺卡',
+  '电话 招聘',
+  '敌人 路线',
+  '羁绊 层数',
+  '范围 光环',
+  '队友',
+  '首领 输出',
+  '伤害 计算',
+  '找牌 牌库 卡池',
+  '好友 支援',
+  '刷新 循环',
+];
 function prefs() {
   try {
     const p = JSON.parse(localStorage.getItem('strategy') || 'null');
@@ -289,19 +309,34 @@ function App() {
   }, [panel, currentRequest]);
   const [speed, setSpeed] = useState(1);
   const [focus, setFocus] = useState<{ state: Position; bond?: string; item?: number }>();
+  const [glance, glanceAt] = useState<typeof focus>();
+  const inspect = (target: NonNullable<typeof focus>) => ({
+    onPointerEnter: (e: PointerEvent) => {
+      if (e.pointerType === 'mouse') glanceAt(target);
+    },
+    onPointerLeave: () => glanceAt(undefined),
+    onFocus: (e: FocusEvent) => {
+      if ((e.target as HTMLElement).matches(':focus-visible')) glanceAt(target);
+    },
+    onBlur: () => glanceAt(undefined),
+  });
   const selection = focus?.state === v ? focus : undefined;
+  const inspecting = !playing && !preview && !panel && glance?.state === v ? glance : undefined;
   const item = v?.shop.find((u) => u.i === selection?.item);
-  const traits =
-    item && item.kind === 'char'
-      ? ((roster.o as Record<string, unknown[]>)[item.n]?.[1] as string[] | undefined)
+  const highlighted = inspecting ? v?.shop.find((u) => u.i === inspecting.item) : item;
+  const traitsOf = (u?: Position['shop'][number]) =>
+    u && u.kind === 'char'
+      ? ((roster.o as Record<string, unknown[]>)[u.n]?.[1] as string[] | undefined)
       : undefined;
+  const traits = traitsOf(highlighted);
   const members = v?.covenants
-    .filter((b) => selection?.bond === b.id || traits?.includes(b.name))
+    .filter((b) => (inspecting ?? selection)?.bond === b.id || traits?.includes(b.name))
     .flatMap((b) => b.members);
   function compare(plan?: Plan) {
     play(false);
     setTrial(plan);
     setFocus(undefined);
+    glanceAt(undefined);
     if (plan && main.current) {
       const board = main.current.querySelector('.board');
       if (board && board.getBoundingClientRect().top < 0)
@@ -314,21 +349,23 @@ function App() {
   const name = realtime ? '实时对局' : id < 0 ? rec?.name : samples[id][0];
   const [page, setPage] = useState(0);
   const pageRail = useRail<HTMLElement>(page, hidden);
-  const [marketTarget, chooseTarget] = useState<number>();
+  const [marketTarget, chooseTarget] = useState<{ id: number }>();
   const data = realtime ? live?.analysis : rec?.analysis;
   const main = useRef<HTMLElement>(null);
   useEffect(() => {
     main.current?.scrollTo(0, 0);
   }, [page, rec, realtime]);
-  const navigate = (i: number) => {
-    if (i === 9)
-      chooseTarget(
-        item?.kind === 'char'
+  const navigate = (i: number, requested?: number) => {
+    if (i === 9 && (page !== 9 || requested != null)) {
+      const target =
+        requested ??
+        (item?.kind === 'char'
           ? item.chess
           : chosen?.shop && 'chess' in chosen.unit
             ? chosen.unit.chess
-            : undefined,
-      );
+            : undefined);
+      chooseTarget(target != null ? { id: target } : undefined);
+    }
     compare();
     setPage(i);
     dismiss();
@@ -471,10 +508,11 @@ function App() {
       if (id === checkId.current) setProbe('error');
     }
   }
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (panel) {
       play(false);
-      modal.current?.showModal();
+      if (!modal.current?.open) modal.current?.showModal();
+      modal.current?.querySelector<HTMLElement>('.finder-field input, .line button')?.focus();
     } else modal.current?.close();
   }, [panel]);
   useEffect(() => {
@@ -487,6 +525,7 @@ function App() {
     if (c === 'escape') {
       setTrial(undefined);
       setFocus(undefined);
+      glanceAt(undefined);
     }
     if (c.startsWith('tool:')) navigate(Number(c.slice(5)));
     if (c === 'play' && !page && !realtime && steps.length) {
@@ -496,6 +535,7 @@ function App() {
     }
     if (c === 'sidebar') hide(!hidden);
     if (c === 'settings') show('settings');
+    if (c === 'find') show('find');
     if (realtime) return;
     if (c === 'import') void open(-1);
     if (c === 'prev' || c === 'next') go(rounds[pos + (c === 'prev' ? -1 : 1)]);
@@ -511,7 +551,13 @@ function App() {
     };
     mq.addEventListener('change', onSize);
     const esc = (e: KeyboardEvent) => {
-      if (modal.current?.open) return;
+      if (modal.current?.open || e.isComposing || e.defaultPrevented) return;
+      if (e.ctrlKey && e.code === 'KeyK' && !e.repeat) {
+        e.preventDefault();
+        document.querySelector<HTMLElement>('.pick-pop:popover-open')?.hidePopover();
+        cmd.current('find');
+        return;
+      }
       if (e.key === 'Escape') {
         if (mq.matches) hide(true);
         cmd.current('escape');
@@ -542,6 +588,86 @@ function App() {
       window.removeEventListener('keydown', esc);
     };
   }, []);
+  function commands(): Choice[] {
+    const close = () => show('');
+    const entries: Choice[] = pages.map(([label, Icon], i) => ({
+      id: 'page' + i,
+      label,
+      icon: <Icon />,
+      keywords: aliases[i],
+      hint: <kbd>Ctrl {toolKey(i)}</kbd>,
+      run: () => {
+        close();
+        navigate(i);
+      },
+    }));
+    entries.push(
+      {
+        id: 'settings',
+        label: '策略偏好',
+        keywords: '设置 保留金币',
+        icon: <Settings2 />,
+        run: () => show('settings'),
+      },
+      {
+        id: 'theme',
+        label: themeAction,
+        keywords: '外观 主题 亮暗',
+        icon: dark ? <Sun /> : <Moon />,
+        run: () => {
+          close();
+          setTheme(dark ? 'light' : 'dark');
+        },
+      },
+    );
+    if (!realtime)
+      entries.push({
+        id: 'library',
+        label: '回放库',
+        keywords: '导入 历史',
+        icon: <History />,
+        run: () => show('library'),
+      });
+    const market = realtime ? live?.market : rec?.market;
+    if (v && market && !blocked(v, market)) {
+      for (const u of v.shop) {
+        if (
+          u.kind !== 'char' ||
+          !market.cards.some((c) => c.id === u.chess) ||
+          entries.some((e) => e.id === 'unit' + u.chess)
+        )
+          continue;
+        entries.push({
+          id: 'unit' + u.chess,
+          label: u.n,
+          keywords: '商店 干员',
+          icon: <Avatar u={u} />,
+          hint: <b>商店规划</b>,
+          run: () => {
+            close();
+            navigate(9, u.chess);
+            main.current?.scrollTo(0, 0);
+          },
+        });
+      }
+    }
+    if (!realtime)
+      for (const r of rounds)
+        entries.push({
+          id: 'round' + r,
+          label: '第 ' + r + ' 回合',
+          keywords: 'R' + r + ' ' + r + '回合',
+          icon: <History />,
+          hint: <b>回放</b>,
+          run: () => {
+            close();
+            navigate(0);
+            go(r);
+            main.current?.scrollTo(0, 0);
+          },
+        });
+    return entries;
+  }
   return (
     <div class={'shell' + (hidden ? ' closed' : '')} data-source={realtime ? 'live' : 'replay'}>
       <div class="drag-area" aria-hidden="true" />
@@ -572,11 +698,20 @@ function App() {
               回放
             </button>
           </nav>
+          <button
+            class="open-finder"
+            aria-keyshortcuts="Control+K"
+            disabled={busy}
+            onClick={() => command('find')}
+          >
+            <Search />
+            快捷查找<kbd>Ctrl K</kbd>
+          </button>
           <nav class="page-nav" ref={pageRail} aria-label="分析工具">
             {pages.map(([label, Icon], i) => (
               <button
                 key={label}
-                title={label + '　Ctrl+' + (i === 11 ? 'D' : i === 10 ? 'J' : i === 9 ? 'E' : i + 1)}
+                title={label + '　Ctrl+' + toolKey(i)}
                 class={i === page ? 'active' : ''}
                 aria-current={i === page ? 'page' : undefined}
                 onClick={() => navigate(i)}
@@ -824,7 +959,7 @@ function App() {
                 <h2>当前商店</h2>
                 {item && (
                   <button class="shop-focus" onClick={() => setFocus(undefined)}>
-                    {traits?.join(' / ') || item.n}
+                    {traitsOf(item)?.join(' / ') || item.n}
                     <X />
                   </button>
                 )}
@@ -837,6 +972,7 @@ function App() {
                 {v.shop.map((u) => (
                   <button
                     key={u.i}
+                    {...inspect({ state: v, item: u.i })}
                     aria-pressed={item === u}
                     onClick={() => {
                       compare();
@@ -983,32 +1119,44 @@ function App() {
                   优化站位
                 </button>
               )}
-              <div class="line bonds">
-                <h2>{preview ? '原阵盟约' : '生效盟约'}</h2>
-                <button class="open-layers" aria-label="查看盟约叠层" onClick={() => navigate(4)}>
-                  <ChevronRight />
-                </button>
+              <div class="bond-group">
+                <div class="line bonds">
+                  <h2>{preview ? '原阵盟约' : '生效盟约'}</h2>
+                  <button class="open-layers" aria-label="查看盟约叠层" onClick={() => navigate(4)}>
+                    <ChevronRight />
+                  </button>
+                </div>
+                {v.bonds.map((b) => (
+                  <button
+                    class={'bond' + (traits?.includes(b.name) ? ' related' : '')}
+                    key={b.id}
+                    {...inspect({ state: v, bond: b.id })}
+                    aria-pressed={selection?.bond === b.id}
+                    onClick={() => {
+                      compare();
+                      if (selection?.bond !== b.id) setFocus({ state: v, bond: b.id });
+                    }}
+                  >
+                    <img
+                      alt=""
+                      src={asset('covenant-icons', b.id)}
+                      onError={(e) => (e.currentTarget.hidden = true)}
+                    />
+                    <b class="bond-name">
+                      {b.name}
+                      <span class="bond-meter" role="img" aria-label={'盟约第 ' + b.tier + ' 档'}>
+                        {v.covenants
+                          .find((c) => c.id === b.id)
+                          ?.tiers.map((n, i) => (
+                            <i title={n + ' 人档'} class={i < b.tier ? 'lit' : ''} />
+                          ))}
+                      </span>
+                    </b>
+                    <span>{b.count} 人</span>
+                    <strong>{b.stackCount != null ? b.stackCount + ' 层' : '已激活'}</strong>
+                  </button>
+                ))}
               </div>
-              {v.bonds.map((b) => (
-                <button
-                  class={'bond' + (traits?.includes(b.name) ? ' related' : '')}
-                  key={b.id}
-                  aria-pressed={selection?.bond === b.id}
-                  onClick={() => {
-                    compare();
-                    if (selection?.bond !== b.id) setFocus({ state: v, bond: b.id });
-                  }}
-                >
-                  <img
-                    alt=""
-                    src={asset('covenant-icons', b.id)}
-                    onError={(e) => (e.currentTarget.hidden = true)}
-                  />
-                  <b>{b.name}</b>
-                  <span>{b.count} 人</span>
-                  <strong>{b.stackCount != null ? b.stackCount + ' 层' : '已激活'}</strong>
-                </button>
-              ))}
               {locks.length > 0 && (
                 <button class="text" onClick={() => lock([])}>
                   <LockKeyhole />
@@ -1020,204 +1168,228 @@ function App() {
         )}
       </main>
       <dialog
-        class={panel === 'forecast' ? 'forecast' : ''}
+        class={panel === 'forecast' ? 'forecast' : panel === 'find' ? 'commands' : ''}
         ref={modal}
         aria-labelledby="heading"
         onCancel={() => show('')}
       >
-        <div class="line">
-          <h2 id="heading">
-            {panel === 'forecast'
-              ? (currentRequest?.optimize ? '站位优化' : '战前推演') + ' · 第 ' + round + ' 回合'
-              : panel === 'library'
-                ? '回放库'
-                : panel === 'settings'
-                  ? '策略偏好'
-                  : panel === 'live'
-                    ? '连接实时对局'
-                    : '停止监听？'}
-          </h2>
-          <button aria-label="关闭" onClick={() => show('')}>
-            <X />
-          </button>
-        </div>
-        {panel === 'forecast' ? (
-          currentRequest && (
-            <>
-              {chosen && !currentRequest.optimize && (
-                <div class="duo">
-                  <Avatar u={chosen.out} />
-                  {chosen.out.n}
-                  <ArrowRight />
-                  <Avatar u={chosen.unit} />
-                  {chosen.unit.n}
-                </div>
-              )}
-              <Forecast
-                request={currentRequest}
-                board={v?.board ?? []}
-                multi={!!v?.modeId?.startsWith('mode_multi')}
-                close={() => show('')}
-              />
-            </>
-          )
-        ) : panel === 'library' ? (
-          <div class="library">
-            <button class="soft" disabled={busy} onClick={() => open(-1)} aria-label="导入回放">
-              <FolderOpen />
-              导入回放
-            </button>
-            {recent.length > 0 && (
-              <>
-                <h3>本地回放</h3>
-                {recent.map((item) => (
-                  <button
-                    class="sample"
-                    key={item.file}
-                    title={item.file}
-                    aria-current={!realtime && id === -2 && rec?.name === item.file ? 'true' : undefined}
-                    disabled={busy || realtime}
-                    onClick={() => open(item.file)}
-                  >
-                    <History />
-                    <span>
-                      {new Date(item.time).toLocaleString('zh-CN', {
-                        month: '2-digit',
-                        day: '2-digit',
-                        hour: '2-digit',
-                        minute: '2-digit',
-                        second: '2-digit',
-                      })}
-                    </span>
-                    {id === -2 && rec?.name === item.file && !realtime && <Check />}
-                  </button>
-                ))}
-              </>
-            )}
-            <h3>示例回放</h3>
-            {samples.map(([title, detail], i) => (
-              <button
-                key={i}
-                title={detail}
-                class="sample"
-                disabled={busy || realtime}
-                aria-current={!realtime && i === id ? 'true' : undefined}
-                onClick={() => open(i)}
-              >
-                {i === 0 || i === 2 ? <User /> : <Users />}
-                <span>{title}</span>
-                {i === id && !realtime && <Check />}
-              </button>
-            ))}
-          </div>
-        ) : panel === 'settings' ? (
+        {panel === 'find' ? (
           <>
-            <label>
-              外观
-              <select aria-label="外观" value={theme} onChange={(e) => setTheme(e.currentTarget.value)}>
-                <option value="system">跟随系统</option>
-                <option value="light">浅色</option>
-                <option value="dark">深色</option>
-              </select>
-            </label>
-            <label>
-              推荐偏好
-              <select
-                value={prefsState.mode}
-                onChange={(e) => config({ ...prefsState, mode: e.currentTarget.value })}
-              >
-                {modes.map((x) => (
-                  <option>{x}</option>
-                ))}
-              </select>
-            </label>
-            <label>
-              目标盟约
-              <select
-                value={prefsState.target}
-                onChange={(e) => config({ ...prefsState, target: e.currentTarget.value })}
-              >
-                <option value="">不限</option>
-                {targets.map((x) => (
-                  <option>{x}</option>
-                ))}
-              </select>
-            </label>
-            <label>
-              保留金币
-              <input
-                type="number"
-                min="0"
-                max="99"
-                value={prefsState.reserve}
-                onChange={(e) => {
-                  const x = Math.max(0, Math.min(99, Math.floor(+e.currentTarget.value)));
-                  e.currentTarget.value = String(x);
-                  config({ ...prefsState, reserve: x });
-                }}
-              />
-            </label>
-            <p>点击棋盘锁定主力。精锐和带装备的干员自动保护。</p>
-            <div class="actions">
-              <button onClick={() => config(defaults)}>恢复默认</button>
-              <button class="primary" onClick={() => show('')}>
-                完成
-              </button>
+            <h2 id="heading" class="sr">
+              快捷查找
+            </h2>
+            <Finder
+              items={commands()}
+              placeholder={realtime ? '查找工具或商店干员' : '查找工具、商店干员或回合'}
+              close={() => show('')}
+            />
+            <div class="finder-help">
+              <kbd>↑</kbd>
+              <kbd>↓</kbd>选择 <kbd>Enter</kbd>打开 <kbd>Esc</kbd>关闭
             </div>
           </>
         ) : (
           <>
-            {panel === 'live' && (
-              <div class="probe" role="status">
-                <div>
-                  <Monitor />
-                  {probe === 'error'
-                    ? '窗口检测失败'
-                    : probe
-                      ? (probe.game ?? '未找到游戏，请先启动客户端')
-                      : '正在检查游戏窗口…'}
-                  <button title="重新检测" aria-label="重新检测" onClick={checkConnection} disabled={!probe}>
-                    <RefreshCw />
-                  </button>
-                </div>
-                {probe && probe !== 'error' && (
-                  <div>
-                    <Radio />
-                    {[probe.npcap ? 'Npcap' : '', probe.etw ? 'ETW' : ''].filter(Boolean).join(' / ') ||
-                      (probe.helper ? '未找到可用的监听方式' : '请重新构建原生工具')}
-                  </div>
-                )}
-              </div>
-            )}
-            <p>
-              {panel === 'live'
-                ? '通过 Arknights Live 在本机读取游戏网络流量，保存本局回放。信息只显示在卫戍终端内，不会覆盖游戏、录像或操作游戏。可能需要管理员权限。'
-                : '本局监听将结束，已记录的内容保存在本机。'}
-            </p>
-            <div class="actions">
-              <button onClick={() => show('')}>取消</button>
-              <button
-                class="primary"
-                disabled={
-                  panel === 'live' &&
-                  (!probe || probe === 'error' || !probe.game || !(probe.npcap || probe.etw))
-                }
-                onClick={
-                  panel === 'live'
-                    ? connect
-                    : async () => {
-                        show('');
-                        try {
-                          await api.stop();
-                        } catch {
-                          warn('停止失败，请重试。');
-                        }
-                      }
-                }
-              >
-                {panel === 'live' ? '开始监听' : '停止监听'}
+            <div class="line">
+              <h2 id="heading">
+                {panel === 'forecast'
+                  ? (currentRequest?.optimize ? '站位优化' : '战前推演') + ' · 第 ' + round + ' 回合'
+                  : panel === 'library'
+                    ? '回放库'
+                    : panel === 'settings'
+                      ? '策略偏好'
+                      : panel === 'live'
+                        ? '连接实时对局'
+                        : '停止监听？'}
+              </h2>
+              <button aria-label="关闭" onClick={() => show('')}>
+                <X />
               </button>
             </div>
+            {panel === 'forecast' ? (
+              currentRequest && (
+                <>
+                  {chosen && !currentRequest.optimize && (
+                    <div class="duo">
+                      <Avatar u={chosen.out} />
+                      {chosen.out.n}
+                      <ArrowRight />
+                      <Avatar u={chosen.unit} />
+                      {chosen.unit.n}
+                    </div>
+                  )}
+                  <Forecast
+                    request={currentRequest}
+                    board={v?.board ?? []}
+                    multi={!!v?.modeId?.startsWith('mode_multi')}
+                    close={() => show('')}
+                  />
+                </>
+              )
+            ) : panel === 'library' ? (
+              <div class="library">
+                <button class="soft" disabled={busy} onClick={() => open(-1)} aria-label="导入回放">
+                  <FolderOpen />
+                  导入回放
+                </button>
+                {recent.length > 0 && (
+                  <>
+                    <h3>本地回放</h3>
+                    {recent.map((item) => (
+                      <button
+                        class="sample"
+                        key={item.file}
+                        title={item.file}
+                        aria-current={!realtime && id === -2 && rec?.name === item.file ? 'true' : undefined}
+                        disabled={busy || realtime}
+                        onClick={() => open(item.file)}
+                      >
+                        <History />
+                        <span>
+                          {new Date(item.time).toLocaleString('zh-CN', {
+                            month: '2-digit',
+                            day: '2-digit',
+                            hour: '2-digit',
+                            minute: '2-digit',
+                            second: '2-digit',
+                          })}
+                        </span>
+                        {id === -2 && rec?.name === item.file && !realtime && <Check />}
+                      </button>
+                    ))}
+                  </>
+                )}
+                <h3>示例回放</h3>
+                {samples.map(([title, detail], i) => (
+                  <button
+                    key={i}
+                    title={detail}
+                    class="sample"
+                    disabled={busy || realtime}
+                    aria-current={!realtime && i === id ? 'true' : undefined}
+                    onClick={() => open(i)}
+                  >
+                    {i === 0 || i === 2 ? <User /> : <Users />}
+                    <span>{title}</span>
+                    {i === id && !realtime && <Check />}
+                  </button>
+                ))}
+              </div>
+            ) : panel === 'settings' ? (
+              <>
+                <label>
+                  外观
+                  <select aria-label="外观" value={theme} onChange={(e) => setTheme(e.currentTarget.value)}>
+                    <option value="system">跟随系统</option>
+                    <option value="light">浅色</option>
+                    <option value="dark">深色</option>
+                  </select>
+                </label>
+                <label>
+                  推荐偏好
+                  <select
+                    value={prefsState.mode}
+                    onChange={(e) => config({ ...prefsState, mode: e.currentTarget.value })}
+                  >
+                    {modes.map((x) => (
+                      <option>{x}</option>
+                    ))}
+                  </select>
+                </label>
+                <label>
+                  目标盟约
+                  <select
+                    value={prefsState.target}
+                    onChange={(e) => config({ ...prefsState, target: e.currentTarget.value })}
+                  >
+                    <option value="">不限</option>
+                    {targets.map((x) => (
+                      <option>{x}</option>
+                    ))}
+                  </select>
+                </label>
+                <label>
+                  保留金币
+                  <input
+                    type="number"
+                    min="0"
+                    max="99"
+                    value={prefsState.reserve}
+                    onChange={(e) => {
+                      const x = Math.max(0, Math.min(99, Math.floor(+e.currentTarget.value)));
+                      e.currentTarget.value = String(x);
+                      config({ ...prefsState, reserve: x });
+                    }}
+                  />
+                </label>
+                <p>点击棋盘锁定主力。精锐和带装备的干员自动保护。</p>
+                <div class="actions">
+                  <button onClick={() => config(defaults)}>恢复默认</button>
+                  <button class="primary" onClick={() => show('')}>
+                    完成
+                  </button>
+                </div>
+              </>
+            ) : (
+              <>
+                {panel === 'live' && (
+                  <div class="probe" role="status">
+                    <div>
+                      <Monitor />
+                      {probe === 'error'
+                        ? '窗口检测失败'
+                        : probe
+                          ? (probe.game ?? '未找到游戏，请先启动客户端')
+                          : '正在检查游戏窗口…'}
+                      <button
+                        title="重新检测"
+                        aria-label="重新检测"
+                        onClick={checkConnection}
+                        disabled={!probe}
+                      >
+                        <RefreshCw />
+                      </button>
+                    </div>
+                    {probe && probe !== 'error' && (
+                      <div>
+                        <Radio />
+                        {[probe.npcap ? 'Npcap' : '', probe.etw ? 'ETW' : ''].filter(Boolean).join(' / ') ||
+                          (probe.helper ? '未找到可用的监听方式' : '请重新构建原生工具')}
+                      </div>
+                    )}
+                  </div>
+                )}
+                <p>
+                  {panel === 'live'
+                    ? '通过 Arknights Live 在本机读取游戏网络流量，保存本局回放。信息只显示在卫戍终端内，不会覆盖游戏、录像或操作游戏。可能需要管理员权限。'
+                    : '本局监听将结束，已记录的内容保存在本机。'}
+                </p>
+                <div class="actions">
+                  <button onClick={() => show('')}>取消</button>
+                  <button
+                    class="primary"
+                    disabled={
+                      panel === 'live' &&
+                      (!probe || probe === 'error' || !probe.game || !(probe.npcap || probe.etw))
+                    }
+                    onClick={
+                      panel === 'live'
+                        ? connect
+                        : async () => {
+                            show('');
+                            try {
+                              await api.stop();
+                            } catch {
+                              warn('停止失败，请重试。');
+                            }
+                          }
+                    }
+                  >
+                    {panel === 'live' ? '开始监听' : '停止监听'}
+                  </button>
+                </div>
+              </>
+            )}
           </>
         )}
       </dialog>

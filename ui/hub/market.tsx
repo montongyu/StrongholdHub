@@ -21,7 +21,7 @@ import { Roll, useRail } from './motion';
 type Props = {
   v?: Position | null;
   market?: Market | null;
-  target?: number;
+  target?: { id: number };
   reserve: number;
   changeReserve: (n: number) => void;
   rounds: number[];
@@ -121,11 +121,12 @@ export function MarketPage(props: Props) {
 function Planner({
   market: m,
   v,
-  target: id,
+  target: requested,
   reserve,
   changeReserve,
 }: Props & { v: Position; market: Market }) {
-  const [focus, select] = useState(id);
+  const [focus, select] = useState(requested?.id);
+  useLayoutEffect(() => select(requested?.id), [requested]);
   const [search, filter] = useState('');
   const [tier, setTier] = useState(0);
   const tierRail = useRail<HTMLDivElement>(tier);

@@ -1,0 +1,308 @@
+/* Top-layer menus share spacing, typography and selection feedback. */
+dialog::backdrop {
+  background: #0a0d2345;
+  backdrop-filter: blur(6px);
+}
+dialog,
+.pick-pop,
+select::picker(select) {
+  border: 1px solid var(--line);
+  background: var(--glass);
+  color: var(--ink);
+  box-shadow: var(--popup-shadow);
+  backdrop-filter: blur(26px) saturate(140%);
+}
+select,
+select::picker(select) {
+  appearance: base-select;
+}
+select {
+  align-items: center;
+  gap: 8px;
+  border: 1px solid transparent;
+  line-height: 1.4;
+  transition:
+    background-color 0.16s,
+    border-color 0.16s;
+}
+select:hover,
+.pick-value:hover {
+  border-color: var(--line);
+  color: var(--blue);
+}
+select:open,
+.pick-value[aria-expanded='true'] {
+  background: var(--selection);
+  color: var(--blue);
+  border-color: var(--blue);
+  outline: 0;
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--blue) 12%, transparent);
+}
+select::picker-icon {
+  content: '';
+  flex: none;
+  width: 7px;
+  height: 7px;
+  rotate: 45deg;
+  border: solid currentColor;
+  border-width: 0 1.7px 1.7px 0;
+  margin: -3px 3px 0 4px;
+  transition: rotate 0.17s;
+}
+select:open::picker-icon {
+  rotate: 225deg;
+  margin-top: 3px;
+}
+select::picker(select) {
+  background: var(--pane);
+  margin-block: 6px;
+  padding: 5px;
+  border-radius: 15px;
+  min-width: min(11rem, 92vw);
+  max-width: 92vw;
+  max-height: min(22rem, 52dvh);
+  scrollbar-width: thin;
+  overscroll-behavior: contain;
+}
+option {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 8px 11px;
+  border-radius: 10px;
+  font-weight: 500;
+  font-size: 1rem;
+  min-height: 40px;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+option:checked {
+  color: var(--blue);
+  font-weight: 650;
+  background: var(--selection);
+}
+option:is(:hover, :focus-visible) {
+  background: var(--hover);
+  color: var(--ink);
+  outline: none;
+}
+option::checkmark {
+  order: 1;
+  margin-left: auto;
+  color: var(--blue);
+}
+.dps-picker > b {
+  white-space: nowrap;
+}
+.dps:not(:has(.dps-picker)) .lab-grid {
+  margin-top: 20px;
+}
+.dps .gear-choice {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+  min-height: 48px;
+  flex-wrap: wrap;
+  padding: 5px 0;
+  font-weight: 550;
+}
+.pick-value {
+  background: var(--pane);
+  border: 1px solid transparent;
+  max-width: 74%;
+  justify-content: space-between;
+  font-size: 1rem;
+  font-weight: 500;
+  min-height: 38px;
+}
+.pick-value span {
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  overflow: hidden;
+}
+.pick-value svg {
+  width: 16px;
+  transition: transform 0.16s;
+}
+.pick-value[aria-expanded='true'] svg {
+  transform: rotate(180deg);
+}
+.op-choice .pick-value {
+  flex: 1;
+  max-width: none;
+  font-weight: 650;
+  font-size: 1.35rem;
+  min-height: 46px;
+}
+.op-choice .pick-value svg {
+  width: 20px;
+}
+dialog.commands,
+.pick-pop {
+  flex-direction: column;
+  overflow: hidden;
+  padding: 0;
+  inset: auto;
+  margin: 0;
+  font-size: 1rem;
+  border-radius: 18px;
+}
+dialog.commands[open],
+.pick-pop:popover-open {
+  display: flex;
+}
+dialog.commands {
+  width: min(560px, 94vw);
+  height: min(510px, 78dvh);
+  margin: auto;
+  inset: 0;
+  bottom: 6vh;
+}
+.pick-pop {
+  max-width: 96vw;
+  background: var(--pane);
+}
+.pick-pop .finder-list b {
+  background: var(--surface);
+  color: var(--ink);
+  border-radius: 8px;
+  padding: 2px 8px;
+}
+.finder-field,
+.finder-list [role='option'],
+.finder-help {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex: none;
+}
+.finder-field {
+  padding: 10px 10px 10px 18px;
+  border-bottom: 1px solid var(--line);
+  color: var(--muted);
+}
+.finder-field input {
+  min-width: 0;
+  flex: 1;
+  cursor: text;
+  color: var(--ink);
+  outline: none;
+  font-size: 1rem;
+}
+.finder-field:focus-within > svg {
+  color: var(--blue);
+}
+.finder-field input::placeholder {
+  color: var(--muted);
+}
+.finder-list {
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  position: relative;
+  margin: 6px;
+  padding: 2px;
+  scrollbar-width: thin;
+  scrollbar-color: var(--fill) transparent;
+}
+.finder-list:empty {
+  display: none;
+}
+.finder-list [role='option'] {
+  padding: 9px 12px;
+  min-height: 46px;
+  cursor: pointer;
+  border-radius: 11px;
+  font-weight: 550;
+  user-select: none;
+}
+.finder-name {
+  flex: 1;
+  overflow-wrap: anywhere;
+}
+.finder-list [role='option'] .face {
+  width: 36px;
+  flex: none;
+  margin: 1px 3px 1px 1px;
+}
+.finder-list [role='option'] .face .rank {
+  font-size: 10px;
+}
+.finder-list [role='option'] b {
+  font-size: 0.89rem;
+  font-weight: 500;
+}
+.finder-list .current {
+  background: var(--selection);
+  color: var(--blue);
+}
+.finder-list:focus-within .current,
+.finder-field:focus-within + .finder-list .current {
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--blue) 17%, transparent);
+}
+.finder-help {
+  gap: 6px;
+  justify-content: end;
+  border-top: 1px solid var(--line);
+  padding: 12px 18px;
+  margin-top: auto;
+  font-size: 0.92rem;
+}
+.finder-help kbd:not(:nth-child(2)) {
+  margin-left: 8px;
+}
+.no-match {
+  padding: 26px;
+  text-align: center;
+}
+@media (width<500px) {
+  .finder-help {
+    display: none;
+  }
+  .finder-field {
+    gap: 6px;
+    padding: 6px 7px 6px 12px;
+  }
+  .finder-list [role='option'] {
+    padding-inline: 9px;
+  }
+  option,
+  .pick-value {
+    min-height: 44px;
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  select::picker(select),
+  .pick-pop:popover-open {
+    animation: menu-in 0.16s var(--ease-sheet);
+  }
+  @keyframes menu-in {
+    from {
+      opacity: 0.35;
+      transform: translateY(-3px) scale(0.99);
+    }
+  }
+}
+@media (prefers-reduced-transparency: reduce), (prefers-contrast: more) {
+  :root {
+    --glass: var(--pane);
+  }
+  dialog::backdrop,
+  .sidebar,
+  .pick-pop,
+  dialog,
+  select::picker(select) {
+    backdrop-filter: none;
+  }
+}
+@media (forced-colors: active) {
+  .finder-list .current,
+  option:checked,
+  option:focus-visible {
+    outline: 2px solid Highlight;
+    outline-offset: -2px;
+  }
+  .bond-meter .lit {
+    border: 2px solid Highlight;
+  }
+}

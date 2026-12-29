@@ -43,8 +43,56 @@ module.exports = async (win) => {
     const image = await wc.capturePage();
     fs.writeFileSync('shots/' + name + '.png', image.toPNG());
     assert.equal(info[2], 0);
+    assert.ok(
+      await run(
+        'Array.from(document.querySelectorAll(".sidebar")).every(el=>el.scrollWidth<=el.clientWidth+1)',
+      ),
+      name + ' sidebar width',
+    );
   }
   await shot('hub-light', 1280, 850, 'light');
+  const press = async (keyCode, modifiers = []) => {
+    for (const type of ['keyDown', 'keyUp']) wc.sendInputEvent({ type, keyCode, modifiers });
+    await pause(80);
+  };
+  const searchFor = async (text) => {
+    await waitFor(() => run('document.activeElement.matches(".finder-field input")'), 'finder focus');
+    await run(
+      `(()=>{const q=document.activeElement;q.value=${JSON.stringify(text)};q.dispatchEvent(new Event('input',{bubbles:true}))})()`,
+    );
+  };
+  const find = async (text) => {
+    await press('K', ['control']);
+    await searchFor(text);
+  };
+  const accept = () => press('Enter');
+  await find('');
+  await shot('hub-commands', 1280, 850, 'dark');
+  await press('Down');
+  assert.match(await run('document.querySelector(".current .finder-name").innerText'), /Ban/);
+  await searchFor('没有这个结果');
+  assert.ok(await run('!!document.querySelector(".no-match")'));
+  await searchFor('渡桥');
+  await accept();
+  await shows('本局牌库');
+  assert.match(await run('document.querySelector(".target-op").innerText'), /渡桥/);
+  await click('[aria-label="下一名干员"]');
+  await find('渡桥');
+  await accept();
+  assert.match(await run('document.querySelector(".target-op").innerText'), /渡桥/);
+  await find('r7');
+  await accept();
+  await shows('第 7 回合');
+  await find('第8回合');
+  await accept();
+  await shows('第 8 回合');
+  await click('.open-finder');
+  await searchFor('设置');
+  await accept();
+  assert.equal(await run('document.querySelector("#heading").innerText'), '策略偏好');
+  await press('Escape');
+  await waitFor(() => run('!document.querySelector("dialog").open'), 'close settings');
+  onlyMain();
   await click('.simulate');
   for (let i = 0; i < 320; i++) {
     if (await run('!!document.querySelector(".forecast-results, .forecast-wait[role=alert]")')) break;
@@ -108,11 +156,18 @@ module.exports = async (win) => {
     await pause(100);
     onlyMain();
   };
+  // Screenshot capture sets the native theme directly. Wait for the renderer
+  // to adopt the starting theme before testing the two user-driven changes.
+  nativeTheme.themeSource = 'light';
+  const themeButton = (label) => run('document.querySelector(".appearance")?.title===' + JSON.stringify(label));
+  await waitFor(() => themeButton('切换到深色'), 'start theme switch in light mode');
   await click('.appearance');
   await waitFor(() => nativeTheme.themeSource === 'dark', 'dark theme');
   await waitFor(() => run('matchMedia("(prefers-color-scheme:dark)").matches'), 'dark theme applied');
+  await waitFor(() => themeButton('切换到浅色'), 'dark theme control');
   await click('.appearance');
   await waitFor(() => nativeTheme.themeSource === 'light', 'light theme');
+  await waitFor(() => themeButton('切换到深色'), 'light theme control');
   for (const type of ['keyDown', 'keyUp']) wc.sendInputEvent({ type, keyCode: 'E', modifiers: ['control'] });
   await shows('本局牌库');
   assert.match(await run('document.querySelector(".target-op").innerText'), /风丸/);
@@ -353,6 +408,31 @@ module.exports = async (win) => {
   const dps = () => run('document.querySelector(".dps-num").textContent');
   const firstDps = await dps();
   await shot('hub-dps', 1250, 850, 'light');
+  const picker = '.op-choice .pick-value';
+  const nameBefore = await run('document.querySelector(".op-choice .pick-value").innerText');
+  const popFits = async () => {
+    assert.ok(
+      await run(`(()=>{const el=document.querySelector('.pick-pop:popover-open');if(!el)return false;
+      const r=el.getBoundingClientRect();return r.top>=0&&r.left>=0&&r.bottom<=innerHeight+1&&r.right<=innerWidth+1&&el.scrollWidth===el.clientWidth})()`),
+    );
+  };
+  await click(picker);
+  await searchFor('');
+  await shot('hub-picker', 1250, 850, 'light');
+  await popFits();
+  assert.equal(await run('document.querySelector(".pick-pop .current .finder-name").innerText'), nameBefore);
+  await press('Escape');
+  assert.ok(await run('document.activeElement.matches(".op-choice .pick-value")'));
+  await click('.gear-choice .pick-value');
+  await searchFor('强化');
+  await shot('hub-gear', 1250, 850, 'dark');
+  await popFits();
+  await press('Escape');
+  await run('document.querySelector(".lab-input select").focus()');
+  await press('Down', ['alt']);
+  await shot('hub-skill', 1250, 850, 'light');
+  assert.ok(await run('document.querySelector(".lab-input select").matches(":open")'));
+  await press('Escape');
   await click('.mechanics button');
   await waitFor(() => run('!!document.querySelector(".lab-totals")'), 'boss mechanic');
   assert.ok(Number(await dps()) < Number(firstDps));
@@ -374,9 +454,25 @@ module.exports = async (win) => {
     'duration',
   );
   await shot('hub-dps-compact', 360, 720, 'light');
+  await click(picker);
+  const nextName = nameBefore === '风丸' ? '陨星' : '风丸';
+  await searchFor(nextName);
+  await shot('hub-picker-compact', 360, 720, 'dark');
+  await popFits();
+  await accept();
+  await waitFor(() => run('!!document.querySelector(".lab-totals")'), 'DPS after selecting operator');
+  assert.equal(await run('document.querySelector(".op-choice .pick-value").innerText'), nextName);
   win.setContentSize(1250, 798);
   await pause(240);
   await page(1);
+  await run(
+    'document.querySelector(".bond").dispatchEvent(new PointerEvent("pointerenter",{pointerType:"mouse"}))',
+  );
+  assert.equal(await run('document.querySelectorAll(".piece.related").length'), 4);
+  await run(
+    'document.querySelector(".bond").dispatchEvent(new PointerEvent("pointerleave",{pointerType:"mouse"}))',
+  );
+  assert.equal(await run('document.querySelectorAll(".piece.related").length'), 0);
   await click('.bond');
   assert.equal(await run('document.querySelectorAll(".piece.related").length'), 4);
   await click('.shop button:first-child');
@@ -420,7 +516,10 @@ module.exports = async (win) => {
   await pause(1200);
   await shot('hub-dark', 1120, 750, 'dark');
   await click('[aria-label="策略偏好"]');
-  assert.ok(await run('document.querySelector("dialog").open'));
+  await waitFor(
+    () => run('document.querySelector("dialog").open && document.querySelector("#heading").innerText==="策略偏好"'),
+    'open strategy preferences',
+  );
   await run(
     'const t=document.querySelector("dialog select");t.value="system";t.dispatchEvent(new Event("change",{bubbles:true}))',
   );

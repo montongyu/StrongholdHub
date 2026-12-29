@@ -1,21 +1,21 @@
 /* A continuous workspace. Give the board the strongest contrast. */
 :root {
-  --stage: #f3f5f8;
+  --stage: #f6f7fb;
   --pane: #fff;
-  --selection: #e5efff;
-  --depth: 0 2px 7px #18325008, 0 12px 30px #18325008;
-  --rail: #e9eef5;
+  --selection: #eeedff;
+  --depth: 0 0 0 1px #21274e0a, 0 2px 4px #1d223504, 0 8px 24px #20275308;
+  --rail: #eeeff6;
 }
 @media (prefers-color-scheme: dark) {
   :root {
-    --stage: #15171c;
-    --pane: #22252c;
-    --selection: #203856;
-    --depth: 0 8px 30px #03081726;
-    --rail: #1b1e25;
-    --line: #343841;
-    --surface: #2a2e37;
-    --strong: #1064ce;
+    --stage: #101116;
+    --pane: #1e1f28;
+    --selection: #343252;
+    --depth: 0 0 0 1px #ffffff0c, 0 6px 24px #0002;
+    --rail: #171820;
+    --line: #343541;
+    --surface: #292b37;
+    --strong: #5c55dd;
   }
 }
 main {

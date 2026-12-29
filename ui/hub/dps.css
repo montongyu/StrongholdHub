@@ -19,7 +19,6 @@
   --gap: clamp(12px, 2cqw, 24px);
 }
 .dps-picker,
-.dps-picker label,
 .shortcuts,
 .op-choice,
 .lab-input > label,
@@ -37,16 +36,6 @@
 .dps-picker {
   margin: 18px 0;
   gap: var(--gap);
-}
-.dps-picker label {
-  background: var(--pane);
-  padding: 6px 14px;
-  border-radius: 14px;
-  max-width: 200px;
-}
-.dps-picker input {
-  width: 100%;
-  cursor: text;
 }
 .shortcuts {
   overflow-x: auto;
@@ -84,12 +73,6 @@
 .op-choice .face {
   width: 60px;
   flex-shrink: 0;
-}
-.dps .op-choice select {
-  font-size: 1.35rem;
-  font-weight: 650;
-  flex: 1;
-  background: transparent;
 }
 .dps .segments {
   margin: 16px 0 10px;
@@ -246,9 +229,6 @@
     align-items: stretch;
     flex-direction: column;
     gap: 6px;
-  }
-  .dps-picker label {
-    max-width: none;
   }
   .lab-output {
     position: static;

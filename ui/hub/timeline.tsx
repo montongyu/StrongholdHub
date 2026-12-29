@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'preact/hooks';
 import type { Moment } from '../../src/hub/state';
+import { Heart, Coins, Users } from 'lucide-preact';
 const clock = (t: number) =>
   [Math.floor(t / 60000), Math.floor(t / 1000) % 60].map((x) => String(x).padStart(2, '0')).join(':');
 export function Timeline({
@@ -43,7 +44,15 @@ export function Timeline({
           ))}
           {pointer && (
             <output style={{ left: 'clamp(36px, ' + (100 * hover!) / max + '%, 100% - 36px)' }}>
-              R{pointer.state.round}　{clock(pointer.time)}
+              <b>
+                R{pointer.state.round}　{clock(pointer.time)}
+              </b>
+              <span>
+                <Heart />
+                {pointer.state.hp ?? '—'} <Coins />
+                {pointer.state.gold ?? '—'} <Users />
+                {pointer.state.board.length}
+              </span>
             </output>
           )}
         </div>

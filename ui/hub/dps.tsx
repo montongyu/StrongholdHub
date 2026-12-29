@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
-import { Pin, RotateCcw, Search, X, ChevronDown } from 'lucide-preact';
+import { Pin, RotateCcw, X, ChevronDown } from 'lucide-preact';
+import { Picker } from './finder';
 import type { Catalog } from './dps-worker';
 import type { CalcInput, CalcResult } from '../../vendor/stronghold-dps/engine/types';
 import type { Position } from '../../src/hub/state';
@@ -64,7 +65,6 @@ function Lab({ data, worker, v }: { data: Catalog; worker: Worker; v?: Position 
   const initial =
     operators.find((o) => o.id === v?.board[0]?.av) ?? operators.find((o) => o.name === '陨星')!;
   const [input, set] = useState<CalcInput>(() => defaults(initial));
-  const [query, filter] = useState('');
   const [pin, save] = useState<{ dps: number; name: string; target: string }>();
   const [reply, receive] = useState<Reply>();
   const seq = useRef(0);
@@ -97,7 +97,6 @@ function Lab({ data, worker, v }: { data: Catalog; worker: Worker; v?: Position 
       equips: input.equips.slice(0, o.slots[input.tier]),
     });
   const field = operators.filter((o) => v?.board.some((u) => u.av === o.id));
-  const matches = query.trim() ? operators.filter((o) => o.name.includes(query.trim())) : field;
   const names = operators.slice().sort((a, b) => a.name.localeCompare(b.name, 'zh'));
   const issues = result
     ? [...new Set([...(result.assumptions ?? []), ...result.notes, ...result.caveats])]
@@ -114,7 +113,6 @@ function Lab({ data, worker, v }: { data: Catalog; worker: Worker; v?: Position 
           class="text"
           onClick={() => {
             save(undefined);
-            filter('');
             receive(undefined);
             set(defaults(op));
           }}
@@ -123,26 +121,24 @@ function Lab({ data, worker, v }: { data: Catalog; worker: Worker; v?: Position 
           重置参数
         </button>
       </div>
-      <div class="dps-picker">
-        <label>
-          <Search />
-          <input
-            type="search"
-            aria-label="搜索干员"
-            placeholder="搜索干员"
-            value={query}
-            onInput={(e) => filter(e.currentTarget.value)}
-          />
-        </label>
-        <div class="shortcuts">
-          {matches.map((o) => (
-            <button aria-pressed={op === o} title={o.name} aria-label={o.name} onClick={() => select(o)}>
-              <Face op={o} />
-            </button>
-          ))}
-          {query && !matches.length && '没有匹配的干员'}
+      {field.length > 0 && (
+        <div class="dps-picker">
+          <b>场上干员</b>
+          <div class="shortcuts">
+            {field.map((o) => (
+              <button
+                key={o.id}
+                aria-pressed={op === o}
+                title={o.name}
+                aria-label={o.name}
+                onClick={() => select(o)}
+              >
+                <Face op={o} />
+              </button>
+            ))}
+          </div>
         </div>
-      </div>
+      )}
       <button
         class="quick-result"
         onClick={() =>
@@ -159,15 +155,18 @@ function Lab({ data, worker, v }: { data: Catalog; worker: Worker; v?: Position 
         <div class="lab-input">
           <div class="op-choice">
             <Face op={op} tier={op.diy ? input.diyShopLevel : op.tier} />
-            <select
-              aria-label="干员"
+            <Picker
+              label="干员"
               value={op.id}
-              onChange={(e) => select(operators.find((o) => o.id === e.currentTarget.value)!)}
-            >
-              {names.map((o) => (
-                <option value={o.id}>{o.name}</option>
-              ))}
-            </select>
+              items={names.map((o) => ({
+                id: o.id,
+                label: o.name,
+                keywords: o.id,
+                icon: <Face op={o} />,
+                hint: field.includes(o) ? <b>场上</b> : null,
+                run: () => select(o),
+              }))}
+            />
           </div>
           <div class="segments">
             {(['a', 'b'] as const).map((t) => (
@@ -230,22 +229,22 @@ function Lab({ data, worker, v }: { data: Catalog; worker: Worker; v?: Position 
             </select>
           </label>
           {Array.from({ length: op.slots[input.tier] }, (_, i) => (
-            <label>
+            <div class="gear-choice" key={i}>
               装备 {i + 1}
-              <select
+              <Picker
+                label={'装备 ' + (i + 1)}
                 value={input.equips[i] ?? ''}
-                onChange={(e) => {
-                  const equips = [...input.equips];
-                  equips[i] = e.currentTarget.value;
-                  update({ equips: equips.filter(Boolean) });
-                }}
-              >
-                <option value="">无</option>
-                {items.map((it) => (
-                  <option value={it.id}>{it.name}</option>
-                ))}
-              </select>
-            </label>
+                items={[{ id: '', name: '无' }, ...items].map((it) => ({
+                  id: it.id,
+                  label: it.name,
+                  run: () => {
+                    const equips = [...input.equips];
+                    equips[i] = it.id;
+                    update({ equips: equips.filter(Boolean) });
+                  },
+                }))}
+              />
+            </div>
           ))}
           <label>
             盟约
