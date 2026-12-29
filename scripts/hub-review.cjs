@@ -51,6 +51,35 @@ module.exports = async (win) => {
     );
   }
   await shot('hub-light', 1280, 850, 'light');
+  // Make both panes overflow. Only the pane being scrolled should expose its thumb.
+  await shot('hub-scroll-idle', 1120, 560, 'light');
+  const paneState = () =>
+    run(`[...document.querySelectorAll('.shell > .sidebar, .shell > main')].map(el => ({
+      width: el.clientWidth,
+      top: el.scrollTop,
+      thumb: getComputedStyle(el, '::-webkit-scrollbar-thumb').backgroundColor
+    }))`);
+  const idle = await paneState();
+  const clear = 'rgba(0, 0, 0, 0)';
+  assert.deepEqual(idle.map((p) => p.thumb), [clear, clear]);
+  for (const [i, selector] of ['.sidebar', 'main'].entries()) {
+    await run(`document.querySelector('${selector}').scrollTop = 48`);
+    await waitFor(async () => (await paneState())[i].thumb !== clear, selector + ' scroll hint');
+    const active = await paneState();
+    assert.ok(active[i].top > 0);
+    assert.equal(active[1 - i].thumb, clear);
+    assert.equal(active[i].width, idle[i].width);
+    // Flush the hidden compositor before saving the active frame.
+    await wc.capturePage();
+    await pause(120);
+    const image = await wc.capturePage();
+    fs.writeFileSync('shots/hub-scroll-' + i + '.png', image.toPNG());
+    await waitFor(async () => (await paneState())[i].thumb === clear, selector + ' auto hide');
+    assert.equal((await paneState())[i].width, idle[i].width);
+  }
+  await run("document.querySelectorAll('.sidebar,main').forEach(el => el.scrollTop = 0)");
+  win.setContentSize(1280, 850);
+  await pause(250);
   const press = async (keyCode, modifiers = []) => {
     for (const type of ['keyDown', 'keyUp']) wc.sendInputEvent({ type, keyCode, modifiers });
     await pause(80);

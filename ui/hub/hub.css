@@ -169,7 +169,32 @@ h3 {
 .sidebar,
 main {
   overflow: auto;
-  scrollbar-width: thin;
+}
+/* Keep the gutter constant while the thumb fades. Leave nested lists alone. */
+@property --pane-thumb {
+  syntax: '<color>';
+  inherits: true;
+  initial-value: transparent;
+}
+@media (forced-colors: none) {
+  .shell > :is(.sidebar, main)::-webkit-scrollbar {
+    width: 9px;
+    height: 9px;
+    background: transparent;
+  }
+  .shell > :is(.sidebar, main)::-webkit-scrollbar-thumb {
+    border: 2px solid transparent;
+    border-radius: 99px;
+    background: var(--pane-thumb) padding-box;
+  }
+  .shell > :is(.sidebar, main)[data-scrolling] {
+    --pane-thumb: color-mix(in srgb, var(--ink) 40%, transparent);
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    .shell > :is(.sidebar, main):not([data-scrolling]) {
+      transition: background-color 0.2s, --pane-thumb 0.18s ease-out;
+    }
+  }
 }
 .sidebar {
   padding: 42px 14px 18px;

@@ -1,6 +1,18 @@
 import { useLayoutEffect, useRef } from 'preact/hooks';
 import './motion.css';
 
+// Keep the native thumb draggable without rendering the whole page on every scroll.
+export function useScrollHint() {
+  const timer = useRef<number | undefined>(undefined);
+  useLayoutEffect(() => () => window.clearTimeout(timer.current), []);
+  return (event: Event) => {
+    const pane = event.currentTarget as HTMLElement;
+    pane.setAttribute('data-scrolling', '');
+    window.clearTimeout(timer.current);
+    timer.current = window.setTimeout(() => pane.removeAttribute('data-scrolling'), 650);
+  };
+}
+
 // Measure real button boxes, including nonuniform labels, zoom and wrapped layouts.
 export function useRail<T extends HTMLElement>(active: number, hidden = false) {
   const ref = useRef<T>(null);
