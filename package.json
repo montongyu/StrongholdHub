@@ -24,6 +24,8 @@
   "main": "dist/main/main.js",
   "scripts": {
     "hub": "node scripts/start.js --hub",
+    "verify:hub": "node scripts/verify-hub.cjs",
+    "contrast:hub": "node scripts/hub-contrast.mjs",
     "test:hub": "node scripts/test-hub.mjs",
     "test:hub-market": "node scripts/test-hub-market.cjs",
     "test:hub-support": "node scripts/test-hub-support.cjs",
