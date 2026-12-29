@@ -11,6 +11,10 @@ function load(version: string) {
     return null;
   }
 }
+export function currentPreset(version: string) {
+  const book = load(version);
+  return book?.entries[book.active];
+}
 // Scope each mounted editor to one version. Refuse stale writes across app windows.
 export function useBook(version: string, onConflict?: () => void) {
   const [book, update] = useState(() => load(version));

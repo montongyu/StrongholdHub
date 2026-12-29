@@ -610,6 +610,7 @@ module.exports = async (win) => {
   await shows('风丸');
   await click('.shop button:last-child');
   await click('.quick-save');
+  assert.ok(await run('!document.querySelector(".shop-focus,.shop .picked")'));
   assert.deepEqual((await readBook()).entries[0].keep, ['item:400']);
   await shot('hub-quick-keep', 1250, 810, 'light');
   win.setContentSize(360, 740);
@@ -621,6 +622,22 @@ module.exports = async (win) => {
   await click('.quick-plan');
   await shows('买入后保留道具');
   assert.equal(await run('document.querySelector(".cycle-detail h2").textContent'), '驱逐者警棍');
+  await click('.kept-history');
+  await searchFor('道具');
+  assert.ok(await run('!!document.querySelector(".shelf-kept[aria-pressed=true]")'));
+  assert.deepEqual(
+    await run('[...document.querySelectorAll(".shelf-dialog .finder-name")].map(e=>e.textContent)'),
+    ['驱逐者警棍'],
+  );
+  await shot('hub-kept-history', 360, 740, 'light');
+  await accept();
+  await press('Backspace');
+  assert.equal(await run('document.querySelector(".finder-field input").value'), '道具');
+  await click('.shelf-kept');
+  assert.ok(await run('document.querySelectorAll(".shelf-dialog .finder-name").length>1'));
+  await press('Escape');
+  win.setContentSize(1250, 810);
+  await pause(260);
   await page(1);
   await click('.shop button:last-child');
   await run(

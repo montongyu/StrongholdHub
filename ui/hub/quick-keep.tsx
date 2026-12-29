@@ -3,7 +3,7 @@ import { Plus, ShieldCheck, ArrowUpRight } from 'lucide-preact';
 import type { Position } from '../../src/hub/state';
 import type { Market } from '../../src/hub/market-catalog';
 import type { CycleCatalog } from '../../src/hub/cycle-catalog';
-import { keepKey } from '../../src/hub/cycle';
+import { regularProduct } from '../../src/hub/shelf';
 import { useBook } from './keep';
 import './quick-keep.css';
 
@@ -11,27 +11,14 @@ type Props = { cell: Position['shop'][number]; market: Market; cycle: CycleCatal
 export function QuickKeep({ cell, market, cycle, plan }: Props) {
   const { active, apply } = useBook(market.version);
   const [error, warn] = useState('');
-  const known =
-    cell.kind === 'item'
-      ? cycle.gear.some((x) => x.id === cell.chess && x.name === cell.n)
-      : cell.kind === 'char' &&
-        market.cards.some((x) => x.id === cell.chess && x.name === cell.n && !x.personal && !x.substitute);
-  if (
-    !known ||
-    cell.chess == null ||
-    !cell.kind ||
-    cell.standInFor ||
-    market.modeId !== cycle.mode ||
-    market.version !== cycle.version
-  )
-    return null;
+  const key = regularProduct(cell, market, cycle);
+  if (!key) return null;
   if (!active)
     return (
       <div role="alert" class="quick-error">
         保留名单无法读取，原数据已保留。
       </div>
     );
-  const key = keepKey(cell.kind, cell.chess);
   const saved = active.keep.includes(key);
   return (
     <div class="quick-keep">

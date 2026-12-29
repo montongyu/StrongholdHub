@@ -50,6 +50,7 @@ import './interaction.css';
 import { Forecast } from './forecast';
 import { ManualBoard } from './manual';
 import { Shelf } from './shelf';
+import { currentPreset } from './keep';
 import { shelfHistory, productKey } from '../../src/hub/shelf';
 import { MarketPage } from './market';
 import { blocked } from '../../src/hub/market';
@@ -340,13 +341,15 @@ function App() {
   const source = realtime ? live : rec;
   const [cycleTarget, chooseCycle] = useState<{ state: Position; i: number }>();
   const [shelfKey, chooseShelf] = useState<string>();
+  const [savedFirst, filterShelf] = useState(false);
   const needShelf = !!rec && !realtime && (panel === 'find' || panel === 'shelf');
   const catalog = useMemo(
     () => (needShelf && rec ? shelfHistory(rec.steps, prefsState.reserve) : []),
     [needShelf, rec, prefsState.reserve],
   );
-  function openShelf(key?: string) {
+  function openShelf(key?: string, saved = false) {
     if (!rec || realtime) return;
+    filterShelf(saved);
     chooseShelf(key);
     show('shelf');
   }
@@ -905,6 +908,7 @@ function App() {
         ) : !busy && page === 11 ? (
           <CyclePage
             initial={cycleTarget}
+            history={() => openShelf(undefined, true)}
             key={realtime ? 'live' : rec?.revision}
             source={realtime ? { live } : { rec, index, jump }}
             locks={locks}
@@ -1072,9 +1076,9 @@ function App() {
             <section class="store">
               <div class="line shop-heading">
                 <h2>当前商店</h2>
-                {item && (
-                  <button class="shop-focus" onClick={() => setFocus(undefined)}>
-                    {traitsOf(item)?.join(' / ') || item.n}
+                {item && !!traitsOf(item)?.length && (
+                  <button class="shop-focus" title="取消选中" onClick={() => setFocus(undefined)}>
+                    {traitsOf(item)?.join(' / ')}
                     <X />
                   </button>
                 )}
@@ -1106,7 +1110,9 @@ function App() {
                       compare();
                       if (item !== u) setFocus({ state: v, item: u.i });
                     }}
-                    class={chosen?.shop && 'i' in chosen.unit && chosen.unit.i === u.i ? 'picked' : ''}
+                    class={
+                      !item && chosen?.shop && 'i' in chosen.unit && chosen.unit.i === u.i ? 'picked' : ''
+                    }
                   >
                     <Avatar u={u} />
                     <strong>{u.n}</strong>
@@ -1343,6 +1349,10 @@ function App() {
       >
         {panel === 'shelf' && rec && !realtime ? (
           <Shelf
+            market={rec.market}
+            cycle={rec.cycle}
+            preset={rec.market && rec.cycle ? currentPreset(rec.market.version) : undefined}
+            savedFirst={savedFirst}
             catalog={catalog}
             steps={steps}
             reserve={prefsState.reserve}

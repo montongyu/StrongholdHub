@@ -6,6 +6,7 @@ import {
   ChevronLeft,
   ChevronRight,
   Coins,
+  History,
   LockKeyhole,
   Minus,
   Plus,
@@ -30,6 +31,7 @@ import './cycle.css';
 
 type Source = { live: Live | null } | { rec: Recording | null; index: number; jump: (index: number) => void };
 type Props = {
+  history: () => void;
   initial?: { state: Position; i: number };
   source: Source;
   back: () => void;
@@ -84,6 +86,7 @@ export function CyclePage(props: Props) {
 }
 function Desk({
   initial,
+  history,
   source,
   v,
   m,
@@ -487,6 +490,16 @@ function Desk({
         <section class="cycle-card">
           <div class="cycle-heading">
             <h2>保留名单</h2>
+            {rec && saved.length > 0 && (
+              <button
+                class="text kept-history"
+                aria-label="查看保留项的货架记录"
+                title="查看保留项的货架记录"
+                onClick={history}
+              >
+                <History />
+              </button>
+            )}
             {rec ? (
               <button
                 class="cycle-only"

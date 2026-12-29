@@ -38,6 +38,16 @@ dialog.commands.shelf-dialog {
   gap: 4px;
   font-size: 0.92rem;
 }
+.shelf-count {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  white-space: nowrap;
+}
+.shelf-count svg {
+  color: var(--pos);
+  width: 18px;
+}
 .shelf-cost svg {
   width: 16px;
   color: var(--gold);

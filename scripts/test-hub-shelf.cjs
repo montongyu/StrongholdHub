@@ -1,7 +1,7 @@
 const assert = require('node:assert/strict');
 const { readdirSync } = require('node:fs');
 const { analyze } = require('../dist/hub/replay');
-const { shelfHistory, productKey } = require('../dist/hub/shelf');
+const { shelfHistory, productKey, regularProduct } = require('../dist/hub/shelf');
 const { own } = require('../dist/hub/bookmarks');
 const base = 'scripts/fixtures/records/';
 let count = 0,
@@ -26,6 +26,29 @@ for (const file of readdirSync(base).filter((f) => f.endsWith('.jsonl'))) {
   count++;
 }
 const c = { i: 0, chess: 3, kind: 'char', n: '折桠', p: 3 };
+const market = {
+  modeId: 'm',
+  version: 'v',
+  cards: [
+    { id: 3, name: c.n },
+    { id: 7, name: c.n, personal: true },
+    { id: 9, name: c.n, substitute: true },
+  ],
+};
+const cycle = { mode: 'm', version: 'v', gear: [{ id: 3, name: '警棍' }] };
+assert.equal(regularProduct(c, market, cycle), 'char:3');
+assert.equal(regularProduct({ ...c, kind: 'item', n: '警棍' }, market, cycle), 'item:3');
+for (const patch of [
+  { kind: 'item' },
+  { kind: undefined },
+  { chess: 9 },
+  { chess: 7 },
+  { standInFor: 9 },
+  { n: '同号不同名' },
+])
+  assert.equal(regularProduct({ ...c, ...patch }, market, cycle), undefined);
+assert.equal(regularProduct(c, market, { ...cycle, version: 'old' }), undefined);
+assert.equal(regularProduct(c, market, { ...cycle, mode: 'pvp' }), undefined);
 const mk = (gold, shop = [c], more = {}) => ({
   state: { mySeat: 1, phase: 'prep', round: 1, gold, shop, ...more },
 });

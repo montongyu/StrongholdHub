@@ -359,6 +359,10 @@
 .cycle-only {
   color: var(--blue);
 }
+.cycle-heading .kept-history {
+  margin-right: auto;
+  padding-inline: 5px;
+}
 .cycle-only[aria-pressed='true'] {
   background: var(--selection);
 }

@@ -1,5 +1,26 @@
 import type { Moment, Position } from './state';
 import { own } from './bookmarks';
+import type { Market } from './market-catalog';
+import type { CycleCatalog } from './cycle-catalog';
+import { keepKey } from './cycle';
+
+// A numeric id alone cannot distinguish gear, personal cards and stand-ins.
+export function regularProduct(cell: Cell, market: Market, cycle: CycleCatalog) {
+  if (
+    cell.chess == null ||
+    !cell.kind ||
+    cell.standInFor ||
+    market.modeId !== cycle.mode ||
+    market.version !== cycle.version
+  )
+    return;
+  const known =
+    cell.kind === 'item'
+      ? cycle.gear.some((x) => x.id === cell.chess && x.name === cell.n)
+      : cell.kind === 'char' &&
+        market.cards.some((x) => x.id === cell.chess && x.name === cell.n && !x.personal && !x.substitute);
+  if (known) return keepKey(cell.kind, cell.chess);
+}
 
 export type Cell = Position['shop'][number];
 export type Appearance = { start: number; end: number; funded?: number; slot: number; price: number };
