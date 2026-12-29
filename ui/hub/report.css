@@ -9,7 +9,7 @@
 }
 .trend-metrics {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: repeat(4, minmax(0, 1fr));
   padding: 4px;
   border-radius: 15px;
   background: var(--surface);
@@ -38,6 +38,33 @@
 }
 .trend-hp {
   --plot: var(--neg);
+}
+.trend-leaks {
+  --plot: var(--neg);
+}
+.battle-check {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  margin-top: 10px;
+}
+.battle-check .check-run {
+  color: var(--blue);
+  background: var(--selection);
+  padding: 6px 14px;
+}
+.battle-review [role='alert'] {
+  color: var(--neg);
+}
+.trend-metrics button {
+  min-width: 0;
+}
+@media (width<380px) {
+  .round-report .trend-metrics button {
+    font-size: 0.88rem;
+  }
 }
 .trend-position,
 .trend-position span,

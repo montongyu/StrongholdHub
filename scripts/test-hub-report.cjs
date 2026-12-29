@@ -2,11 +2,20 @@ const assert = require('node:assert/strict');
 const { readdirSync } = require('node:fs');
 const { analyze } = require('../dist/hub/replay');
 const { roundSummary, formatReport } = require('../dist/hub/report');
+const { settlements } = require('../dist/hub/settlements');
 const base = 'scripts/fixtures/records/';
 let n = 0;
 for (const file of readdirSync(base).filter((f) => f.endsWith('.jsonl'))) {
-  const { steps } = analyze('.', base + file);
-  const rows = roundSummary(steps);
+  const { steps, outcomes } = analyze('.', base + file);
+  const rows = roundSummary(steps, outcomes);
+  console.log(file, outcomes.length, outcomes.filter((x) => x.at != null).length);
+  for (const b of outcomes)
+    if (b.at != null) {
+      const v = steps[b.at].state;
+      assert.equal(b.round, v.round);
+      assert.equal(b.seat, v.mySeat);
+      assert.ok(!v.prepReady && !v.layoutPending && v.phase === 'prep' && v.round <= 13);
+    }
   for (const row of rows) {
     const a = steps[row.start].state,
       b = steps[row.end].state;
@@ -21,6 +30,39 @@ for (const file of readdirSync(base).filter((f) => f.endsWith('.jsonl'))) {
   if (file.includes('v3_1_1-single-full')) {
     assert.equal(rows.length, 15);
     assert.deepEqual([rows[7].gold, rows[7].balance], [12, 0]);
+    assert.equal(outcomes.length, 12);
+    assert.deepEqual([rows[7].kills, rows[7].leaks, rows[7].loss, steps[rows[7].at].frame], [29, 0, 0, 1058]);
+    assert.equal(rows[2].leaks, null);
+    const snapshot = steps[rows[7].at];
+    const start = { kind: 'phase', state: { ...snapshot.state, phase: 'battle' } };
+    const end = {
+      kind: 'result',
+      state: { ...start.state, phase: 'result', battle: { kills: 11, leaks: 3, loss: 2 } },
+    };
+    const collect = (...events) => {
+      const result = settlements([snapshot]);
+      events.forEach(result.accept);
+      return result.finish();
+    };
+    for (const events of [
+      [end],
+      [start],
+      [start, start, end],
+      [start, end, end],
+      [start, { ...end, state: { ...end.state, mySeat: 2 } }],
+      [start, { ...end, state: { ...end.state, viewingSeat: 3 } }],
+    ]) {
+      assert.deepEqual(collect(...events), []);
+    }
+    assert.equal(collect(start, end)[0].at, 0);
+    assert.equal(collect(start, { ...end, state: { ...end.state, hp: null } })[0].loss, null);
+    for (const patch of [{ dn: 77 }, { x: 80 }, { eqn: ['另一件装备'] }, { c: 1111111 }]) {
+      const board = structuredClone(start.state.board);
+      Object.assign(board[0], patch);
+      const [outcome] = collect({ ...start, state: { ...start.state, board } }, end);
+      assert.equal(outcome.at, null);
+      assert.equal(outcome.leaks, 3);
+    }
   }
   n++;
 }
@@ -42,6 +84,6 @@ assert.equal(formatReport([], []), null);
 assert.equal(formatReport(test, ['PRIVATE']), null);
 const result = formatReport(test, [1, 1, 2, 4, 5, 6]);
 assert.doesNotMatch(result, /PRIVATE|999|666/);
-assert.ok(result.includes('2\t00:12\t—\t7\t0\t0\t1\t1\r\n'));
-assert.ok(result.includes('3\t00:12\t—\t—\t—\t0\t1\t1\r\n'));
+assert.ok(result.includes('2\t00:12\t—\t7\t0\t0\t1\t1\t—\t—\t—\r\n'));
+assert.ok(result.includes('3\t00:12\t—\t—\t—\t0\t1\t1\t—\t—\t—\r\n'));
 console.log('PASS report projections, seat isolation and export', n);

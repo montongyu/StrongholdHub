@@ -198,6 +198,29 @@ module.exports = async (win) => {
     await run('document.querySelector(".notes").scrollWidth<=document.querySelector(".notes").clientWidth'),
   );
   await shot('hub-trend', 1250, 810, 'light');
+  await click('.trend-metrics button:last-child');
+  assert.equal(await run('document.querySelectorAll(".trend-leaks .trend-dot").length'), 12);
+  assert.match(await run('document.querySelector(".battle-review").innerText'), /击杀\s*29/);
+  await click('.check-run');
+  await waitFor(
+    () => run('!!document.querySelector(".battle-check strong,.battle-review [role=alert]")'),
+    'compare observed and simulated leaks',
+  );
+  assert.match(await run('document.querySelector(".battle-check").innerText'), /与记录相同/);
+  await shot('hub-battle-review', 360, 740, 'dark');
+  await run(
+    '(()=>{const n=document.querySelector(".trend-control");n.value="2";n.dispatchEvent(new Event("input",{bubbles:true}))})()',
+  );
+  assert.ok(
+    await run(
+      'document.querySelector(".trend-detail").innerText.includes("缺少完整结算")&&!document.querySelector(".battle-check")',
+    ),
+  );
+  await run(
+    '(()=>{const n=document.querySelector(".trend-control");n.value="7";n.dispatchEvent(new Event("input",{bubbles:true}))})()',
+  );
+  win.setContentSize(1250, 810);
+  await pause(240);
   const choose = dialog.showSaveDialog;
   const tmp = fs.mkdtempSync('shots/report-');
   const file = tmp + '/check.txt';
@@ -214,6 +237,7 @@ module.exports = async (win) => {
     const output = fs.readFileSync(file, 'utf8');
     assert.ok(output.includes('卫戍协议') && !output.includes('买风丸前') && !output.includes('.jsonl'));
     assert.equal(output.trim().split('\n').length, 18);
+    assert.ok(output.includes('本机漏怪') && output.split('\n')[10].trim().endsWith('\t29\t0\t0'));
     await exportCheck('文件已存在');
     assert.equal(fs.readFileSync(file, 'utf8'), output);
     dialog.showSaveDialog = async () => ({ canceled: true });

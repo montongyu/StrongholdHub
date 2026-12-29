@@ -218,7 +218,7 @@ export function installHub(
             file,
             stamp: fileStamp,
             frames: data.steps.map((s) => s.frame),
-            summary: roundSummary(data.steps),
+            summary: roundSummary(data.steps,data.outcomes),
           };
           resolve(data);
         } catch {

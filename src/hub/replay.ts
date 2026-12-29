@@ -11,6 +11,7 @@ import { marketCatalog } from './market-catalog';
 import { cycleCatalog } from './cycle-catalog';
 import type { BanPoolView } from '../engine/engine';
 import { project, type Moment, type Recording } from './state';
+import { settlements } from './settlements';
 
 function open(root: string, file: string) {
   if (statSync(file).size > 32 * 1024 * 1024) throw Error('文件超过 32 MB');
@@ -31,13 +32,14 @@ export function analyze(root: string, file: string): Recording {
   const { engine, chess, frames } = open(root, file);
   let prematch: BanPoolView | null = null;
   const steps: Moment[] = [];
+  const results = settlements(steps);
   let market: Recording['market'] = null;
   let last = '';
   // Identify the replay independently of its filename or its temporary revision.
   const digest = createHash('sha256');
   for (const [frame, f] of frames.entries()) {
     digest.update(JSON.stringify([f.t, f.dir, f.msg, f.data.length])).update(f.data);
-    engine.push(f);
+    for (const event of engine.push(f)) results.accept(event);
     const v = engine.current;
     if (v.banPool?.source === 'prematch') prematch = v.banPool;
     if (!v.round || v.phase !== 'prep' || (!v.shop.length && !v.board.length)) continue;
@@ -57,6 +59,7 @@ export function analyze(root: string, file: string): Recording {
     fingerprint: digest.digest('hex'),
     name: basename(file),
     steps,
+    outcomes: results.finish(),
     market,
     cycle: market ? cycleCatalog(market) : null,
     analysis: analysis(engine.current, chess, prematch),
