@@ -216,6 +216,42 @@ module.exports = async (win) => {
   await click('.mark-delete');
   await press('Escape');
   assert.ok(await run('!document.querySelector(".bookmark-dot")'));
+  await press('H', ['control']);
+  await searchFor('驱逐者警棍');
+  await accept();
+  await waitFor(() => run('document.querySelector("#heading").innerText==="驱逐者警棍"'), 'gear history');
+  await press('Backspace');
+  await searchFor('风丸');
+  await accept();
+  await waitFor(() => run('document.querySelector("#heading").innerText==="风丸"'), 'operator history');
+  await shot('hub-shelf', 1270, 840, 'light');
+  await click('.shelf-top [aria-pressed]');
+  await run('document.querySelector(".finder-field input").focus()');
+  await searchFor('第8回合');
+  await shot('hub-shelf-compact', 360, 740, 'dark');
+  assert.ok(
+    await run(
+      'document.querySelector(".shelf-dialog").scrollWidth<=document.querySelector(".shelf-dialog").clientWidth',
+    ),
+  );
+  await accept();
+  await shows('第 8 回合');
+  await waitFor(
+    () => run('!!document.querySelector(".shop button[aria-pressed=true]")'),
+    'restore exact slot',
+  );
+  assert.equal(await run('document.querySelector(".shop [aria-pressed=true] strong").innerText'), '风丸');
+  assert.equal(await run('document.querySelector(".timeline input").value'), initialAt);
+  await click('.shelf-open');
+  assert.equal(await run('document.querySelector("#heading").innerText'), '风丸');
+  await press('Escape');
+  await click('.shop-focus');
+  await find('驱逐者警棍');
+  await accept();
+  assert.equal(await run('document.querySelector("#heading").innerText'), '驱逐者警棍');
+  await press('Escape');
+  win.setContentSize(1280, 850);
+  await pause(300);
   onlyMain();
   await click('.simulate');
   for (let i = 0; i < 320; i++) {
@@ -857,7 +893,9 @@ module.exports = async (win) => {
   onlyMain();
   await shot('hub-live', 360, 720, 'dark');
   await press('M', ['control']);
-  assert.ok(await run('!document.querySelector("dialog").open && !document.querySelector(".marks-open")'));
+  assert.ok(
+    await run('!document.querySelector("dialog").open && !document.querySelector(".marks-open,.shelf-open")'),
+  );
   await page(12);
   await shows('实时货架');
   assert.ok(await run('!document.querySelector(".cycle-controls select, .cycle-only")'));

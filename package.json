@@ -31,6 +31,7 @@
     "test:hub-bookmarks": "node scripts/test-hub-bookmarks.cjs",
     "test:hub-report": "node scripts/test-hub-report.cjs",
     "test:hub-ai": "node scripts/test-hub-ai.cjs",
+    "test:hub-shelf": "node scripts/test-hub-shelf.cjs",
     "test:hub-sim": "node scripts/test-hub-sim.mjs",
     "test:hub-lab": "node --experimental-strip-types scripts/test-hub-lab.mjs",
     "test:hub-live": "node scripts/test-hub-live.cjs",

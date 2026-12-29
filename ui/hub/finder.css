@@ -202,8 +202,6 @@ dialog.commands {
   position: relative;
   margin: 6px;
   padding: 2px;
-  scrollbar-width: thin;
-  scrollbar-color: var(--fill) transparent;
 }
 .finder-list:empty {
   display: none;

@@ -49,6 +49,8 @@ import { stamp, type Bookmark } from '../../src/hub/bookmarks';
 import './interaction.css';
 import { Forecast } from './forecast';
 import { ManualBoard } from './manual';
+import { Shelf } from './shelf';
+import { shelfHistory, productKey } from '../../src/hub/shelf';
 import { MarketPage } from './market';
 import { blocked } from '../../src/hub/market';
 import { SupportPage } from './support';
@@ -334,6 +336,17 @@ function App() {
   const selection = focus?.state === v ? focus : undefined;
   const inspecting = !playing && !preview && !panel && glance?.state === v ? glance : undefined;
   const item = v?.shop.find((u) => u.i === selection?.item);
+  const [shelfKey, chooseShelf] = useState<string>();
+  const needShelf = !!rec && !realtime && (panel === 'find' || panel === 'shelf');
+  const catalog = useMemo(
+    () => (needShelf && rec ? shelfHistory(rec.steps, prefsState.reserve) : []),
+    [needShelf, rec, prefsState.reserve],
+  );
+  function openShelf(key?: string) {
+    if (!rec || realtime) return;
+    chooseShelf(key);
+    show('shelf');
+  }
   const highlighted = inspecting ? v?.shop.find((u) => u.i === inspecting.item) : item;
   const traitsOf = (u?: Position['shop'][number]) =>
     u && u.kind === 'char'
@@ -567,6 +580,7 @@ function App() {
     if (c === 'find') show('find');
     if (realtime) return;
     if (c === 'notes' && rec) show('notes');
+    if (c === 'shelf') openShelf(item ? productKey(item) : undefined);
     if (c === 'import') void open(-1);
     if (c === 'prev' || c === 'next') go(rounds[pos + (c === 'prev' ? -1 : 1)]);
   }
@@ -582,10 +596,10 @@ function App() {
     mq.addEventListener('change', onSize);
     const esc = (e: KeyboardEvent) => {
       if (modal.current?.open || e.isComposing || e.defaultPrevented) return;
-      if (e.ctrlKey && (e.code === 'KeyK' || e.code === 'KeyM') && !e.repeat) {
+      if (e.ctrlKey && (e.code === 'KeyK' || e.code === 'KeyM' || e.code === 'KeyH') && !e.repeat) {
         e.preventDefault();
         document.querySelector<HTMLElement>('.pick-pop:popover-open')?.hidePopover();
-        cmd.current(e.code === 'KeyM' ? 'notes' : 'find');
+        cmd.current(e.code === 'KeyM' ? 'notes' : e.code === 'KeyH' ? 'shelf' : 'find');
         return;
       }
       if (e.key === 'Escape') {
@@ -661,6 +675,14 @@ function App() {
       });
     if (!realtime && rec) {
       entries.push({
+        id: 'shelf',
+        label: '货架记录',
+        keywords: '回放 商店 查找道具 装备',
+        icon: <History />,
+        hint: <kbd>Ctrl H</kbd>,
+        run: () => openShelf(),
+      });
+      entries.push({
         id: 'report',
         label: '本局战报',
         keywords: '生命 金币 趋势 战报 导出',
@@ -721,6 +743,17 @@ function App() {
           },
         });
       }
+    }
+    for (const [i, group] of catalog.entries()) {
+      entries.push({
+        id: 'shelf' + i,
+        label: group.cell.n,
+        keywords: '货架记录',
+        searchOnly: true,
+        icon: <Avatar u={group.cell} />,
+        hint: <b>货架 · {group.hits.length} 次</b>,
+        run: () => openShelf(group.key),
+      });
     }
     if (!realtime)
       for (const r of rounds)
@@ -1042,10 +1075,23 @@ function App() {
                     <X />
                   </button>
                 )}
-                <button class="text" title="商店规划  Ctrl+E" onClick={() => navigate(9)}>
-                  商店规划
-                  <ChevronRight />
-                </button>
+                <div class="shelf-access">
+                  {!realtime && (
+                    <button
+                      class="shelf-open"
+                      title="货架记录  Ctrl+H"
+                      aria-label="货架记录"
+                      aria-keyshortcuts="Control+H"
+                      onClick={() => command('shelf')}
+                    >
+                      <History />
+                    </button>
+                  )}
+                  <button class="text" title="商店规划  Ctrl+E" onClick={() => navigate(9)}>
+                    商店规划
+                    <ChevronRight />
+                  </button>
+                </div>
               </div>
               <div class="shop">
                 {v.shop.map((u) => (
@@ -1265,18 +1311,38 @@ function App() {
             ? currentRequest?.manual
               ? 'forecast manual'
               : 'forecast'
-            : panel === 'find'
-              ? 'commands'
-              : panel === 'notes' || panel === 'report'
-                ? 'notes'
-                : ''
+            : panel === 'shelf'
+              ? 'commands shelf-dialog'
+              : panel === 'find'
+                ? 'commands'
+                : panel === 'notes' || panel === 'report'
+                  ? 'notes'
+                  : ''
         }
         ref={modal}
         onScroll={dialogScroll}
         aria-labelledby="heading"
         onCancel={() => show('')}
       >
-        {panel === 'find' ? (
+        {panel === 'shelf' && rec && !realtime ? (
+          <Shelf
+            catalog={catalog}
+            steps={steps}
+            reserve={prefsState.reserve}
+            initial={shelfKey}
+            icon={(cell) => <Avatar u={cell} />}
+            close={() => show('')}
+            jump={(at, slot) => {
+              returnToBoard(at);
+              setFocus({ state: steps[at].state, item: slot });
+              requestAnimationFrame(() =>
+                main.current
+                  ?.querySelector('.shop [aria-pressed=true]')
+                  ?.scrollIntoView({ block: 'nearest' }),
+              );
+            }}
+          />
+        ) : panel === 'find' ? (
           <>
             <h2 id="heading" class="sr">
               快捷查找

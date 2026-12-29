@@ -1,0 +1,83 @@
+.shelf-top,
+.shelf-cost,
+.shelf-slot,
+.shelf-access {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.shelf-top {
+  padding: 12px 14px 0 18px;
+  flex-wrap: wrap;
+}
+.shelf-top .face {
+  width: 40px;
+  flex: none;
+}
+.shelf-top h2 {
+  font-size: 1.06rem;
+  margin-right: auto;
+}
+.shelf-top button[aria-pressed] {
+  font-size: 0.92rem;
+  background: var(--surface);
+}
+.shelf-top button[aria-pressed='true'] {
+  color: var(--blue);
+  background: var(--selection);
+}
+.shelf-cost,
+.shelf-slot {
+  gap: 4px;
+  font-size: 0.92rem;
+}
+.shelf-cost svg {
+  width: 16px;
+  color: var(--gold);
+}
+.shelf-slot {
+  min-width: 40px;
+  justify-content: center;
+  background: var(--surface);
+  border-radius: 8px;
+  padding: 4px;
+}
+.shelf-access {
+  margin-left: auto;
+  gap: 0;
+}
+.shelf-access .shelf-open {
+  color: var(--blue);
+}
+@media (width<500px) {
+  .shelf-top {
+    padding-inline: 10px;
+    gap: 5px;
+  }
+  .shelf-top .face {
+    width: 32px;
+  }
+  .shelf-top h2 {
+    font-size: 1rem;
+  }
+  .shelf-top button[aria-pressed] {
+    font-size: 0.85rem;
+    padding-inline: 7px;
+    gap: 4px;
+  }
+  .shelf-dialog .finder-list [role='option'] {
+    gap: 7px;
+    font-size: 0.92rem;
+    padding-inline: 5px;
+  }
+  .shelf-cost,
+  .shelf-slot {
+    font-size: 0.87rem;
+  }
+  .shelf-dialog .finder-help {
+    display: block;
+    text-align: center;
+    padding: 10px 6px;
+    font-size: 0.88rem;
+  }
+}

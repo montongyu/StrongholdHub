@@ -1,6 +1,7 @@
 import type { ComponentChildren } from 'preact';
 import { useId, useLayoutEffect, useState, useRef } from 'preact/hooks';
 import { Search, Check, ChevronDown, X } from 'lucide-preact';
+import { useScrollHint } from './motion';
 
 export type Choice = {
   id: string;
@@ -8,6 +9,7 @@ export type Choice = {
   keywords?: string;
   icon?: ComponentChildren;
   hint?: ComponentChildren;
+  searchOnly?: boolean;
   run: () => void;
 };
 const clean = (s: string) => s.normalize('NFKC').toLowerCase().replace(/\s/g, '');
@@ -17,22 +19,25 @@ export function Finder({
   selected,
   placeholder,
   close,
+  back,
 }: {
   items: Choice[];
   selected?: string;
   placeholder: string;
   close: () => void;
+  back?: () => void;
 }) {
   const uid = useId(),
     list = useRef<HTMLDivElement>(null);
   const [query, search] = useState('');
+  const scroll = useScrollHint();
   const [cursor, move] = useState(selected);
   const term = clean(query);
   const rows = term
     ? items
         .filter((item) => clean(item.label + ' ' + (item.keywords ?? '')).includes(term))
         .sort((a, b) => Number(clean(b.label) === term) - Number(clean(a.label) === term))
-    : items;
+    : items.filter((item) => !item.searchOnly);
   const index = Math.max(
     0,
     rows.findIndex((row) => row.id === cursor),
@@ -68,6 +73,11 @@ export function Finder({
           }}
           onKeyDown={(e) => {
             if (e.isComposing || e.keyCode === 229) return;
+            if (e.key === 'Backspace' && !query && back && !e.repeat) {
+              e.preventDefault();
+              back();
+              return;
+            }
             const delta = e.key === 'ArrowDown' ? 1 : e.key === 'ArrowUp' ? -1 : 0;
             if (!delta && e.key !== 'Enter') return;
             e.preventDefault();
@@ -81,7 +91,7 @@ export function Finder({
           <X />
         </button>
       </div>
-      <div id={uid} role="listbox" class="finder-list" aria-label={placeholder} ref={list}>
+      <div id={uid} role="listbox" class="finder-list" aria-label={placeholder} ref={list} onScroll={scroll}>
         {rows.map((row, i) => (
           <div
             key={row.id}
