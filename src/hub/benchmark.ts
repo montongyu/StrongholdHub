@@ -1,4 +1,5 @@
 import { spawn } from 'node:child_process';
+import { createHash } from 'node:crypto';
 import { existsSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 
@@ -9,7 +10,8 @@ export type Placement = {
   cell: number;
   facing: 'left' | 'right' | 'up' | 'down';
 };
-export type Wave = { hp: number; lost: number; placed: Placement[] };
+export type Decision = { code: number; gold: number; level: number; name: string };
+export type Wave = { hp: number; lost: number; placed: Placement[]; actions: Decision[] };
 type Outcome = { seed: number; policy: 'ai' | 'rule'; steps: number; p95: number; waves: Wave[] } & (
   | { invalid: 0; leaks: number; last: number; cleared: boolean; trace: string }
   | { invalid: 1 }
@@ -46,12 +48,15 @@ export function consume(state: Benchmark, line: string) {
     throw Error();
   const waves = state.pending ?? [];
   if ('wave' in data) {
-    const { wave, hp, lost, placed } = data;
+    const { wave, hp, lost, placed, actions } = data;
     if (
       wave !== waves.length + 1 ||
       wave > 15 ||
       !integer(hp, 1000) ||
       !integer(lost, 100000) ||
+      !Array.isArray(actions) ||
+      !actions.length ||
+      actions.length + waves.reduce((n, w) => n + w.actions.length, 0) > 3000 ||
       !Array.isArray(placed) ||
       placed.length > 28
     )
@@ -72,7 +77,22 @@ export function consume(state: Benchmark, line: string) {
       cells.add(cell);
       return { name, elite, tier, cell, facing };
     });
-    waves.push({ hp, lost, placed: units });
+    const decisions = actions.map(({ code, gold, level, name }: Decision) => {
+      const named = code < 6 || (code >= 9 && code < 19) || code >= 25;
+      if (
+        !integer(code, 55) ||
+        !integer(gold, 100000) ||
+        !integer(level, 6) ||
+        !level ||
+        typeof name !== 'string' ||
+        name.length > 64 ||
+        !!name.trim() !== named ||
+        /[\u0000-\u001f\\/]/.test(name)
+      )
+        throw Error();
+      return { code, gold, level, name };
+    });
+    waves.push({ hp, lost, placed: units, actions: decisions });
     state.pending = waves;
     return;
   }
@@ -86,7 +106,11 @@ export function consume(state: Benchmark, line: string) {
     last === waves.length &&
     leaks === waves.reduce((sum, w) => sum + w.lost, 0) &&
     typeof cleared === 'boolean' &&
-    digest(trace)
+    digest(trace) &&
+    steps === waves.reduce((n, w) => n + w.actions.length, 0) &&
+    createHash('sha256')
+      .update(Buffer.from(waves.flatMap((w) => w.actions.map((a) => a.code))))
+      .digest('hex') === trace
   )
     state.games.push({ seed, policy, steps, p95, invalid, leaks, last, cleared, trace, waves });
   else throw Error();
@@ -140,9 +164,9 @@ export function benchmark(root: string) {
     child.stdout.on('data', (chunk: string) => {
       if (job.status !== 'running') return;
       buffer += chunk;
-      if (buffer.length > 16384) return abort('failed');
       const lines = buffer.split('\n');
       buffer = lines.pop()!;
+      if (buffer.length > 262144 || lines.some((line) => line.length > 262144)) return abort('failed');
       try {
         for (const line of lines) consume(job, line);
       } catch {

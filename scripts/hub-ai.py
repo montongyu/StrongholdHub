@@ -27,7 +27,7 @@ sys.path.insert(0, str(SIM))
 
 import numpy as np
 import onnxruntime as ort
-from env import StrongholdRLEnv, V8_NUM_ACTIONS, V8_OBS_DIM
+from env import StrongholdRLEnv, V8_NUM_ACTIONS, V8_OBS_DIM, STRAT_META
 from rule_policy import StrongholdRulePolicy
 
 SETTINGS = dict(
@@ -63,6 +63,20 @@ def load():
     return session
 
 
+def decision(env, action):
+    # Read only the simulator state before step. A settlement can already include next-round income.
+    name = ""
+    if action < 6:
+        name = env.shop[action].name
+    elif 9 <= action < 19:
+        name = env.bench[action - 9].spec.name
+    elif 25 <= action < 28:
+        name = STRAT_META[env.strategy_candidates[action - 25]][1]
+    elif action >= 28:
+        name = env._pending_place_units[len(env._placed_this_wave)].name
+    return dict(code=action, gold=int(env.money), level=int(env.level), name=name)
+
+
 def play(seed, model):
     random.seed(seed)
     np.random.seed(seed)
@@ -70,6 +84,7 @@ def play(seed, model):
     policy = StrongholdRulePolicy() if model is None else None
     obs, info = env.reset(seed=seed)
     timings = []
+    actions = []
     trace = hashlib.sha256()
     for step in range(1, 3001):
         mask = info["action_mask"]
@@ -91,6 +106,7 @@ def play(seed, model):
         trace.update(bytes([action]))
         current_round = int(info["round"])
         previous_leaks = int(info["leaks"])
+        actions.append(decision(env, action))
         obs, _, done, truncated, info = env.step(action)
         if truncated:
             raise ValueError("Truncated game")
@@ -102,7 +118,8 @@ def play(seed, model):
             ]
             emit(seed=seed, policy="rule" if model is None else "ai",
                  wave=current_round, hp=int(info["hp"]),
-                 lost=int(info["leaks"]) - previous_leaks, placed=placed)
+                 lost=int(info["leaks"]) - previous_leaks, placed=placed, actions=actions)
+            actions = []
         if done:
             return dict(steps=step, invalid=0, p95=float(np.percentile(timings, 95)),
                         cleared=bool(info["cleared"]), leaks=int(info["leaks"]),

@@ -1,11 +1,60 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
-import { ChevronLeft, ChevronRight, ChevronsUp, Heart, ArrowRight } from 'lucide-preact';
-import type { Placement, Wave } from '../../src/hub/benchmark';
+import { ChevronLeft, ChevronRight, ChevronsUp, Heart, ArrowRight, Coins } from 'lucide-preact';
+import type { Placement, Wave, Decision } from '../../src/hub/benchmark';
 import { Tier } from './tier';
 import './ai-rounds.css';
 
 const facings = { up: '上', down: '下', left: '左', right: '右' };
 const sides = ['强化学习', '规则策略'];
+function caption({ code, name, level }: Decision) {
+  if (code <= 5) return '买入 ' + name;
+  if (code === 6) return '升至 ' + (level + 1) + ' 本';
+  if (code === 7) return '刷新商店';
+  if (code === 8) return '切换冻结';
+  if (code <= 18) return '卖出 ' + name;
+  if (code === 19) return '装备输出位';
+  if (code === 20) return '装备前排';
+  if (code === 21) return '卖出装备';
+  if (code <= 24) return '结束休整';
+  if (code <= 27) return '开局 · ' + name;
+  return name;
+}
+function Decisions({ wave, side, cells }: { wave: Wave; side: number; cells: boolean }) {
+  const actions = wave.actions;
+  const rows = actions.map((a, i) => ({ a, i })).filter(({ a }) => a.code >= 28 === cells);
+  if (!rows.length) return <div class="ai-empty">无选格记录</div>;
+  return (
+    <ol aria-label={sides[side] + (cells ? '选格' : '经营')} tabIndex={0} class="ai-log" data-scroll-pane>
+      {rows.map(({ a, i }) => {
+        const next = actions[i + 1];
+        const n = a.code - 28;
+        const diff = next ? next.gold - a.gold : 0;
+        return (
+          <li key={i} value={i + 1}>
+            <span class="ai-step">{i + 1}</span>
+            <span>{caption(a)}</span>
+            {cells ? (
+              <span>
+                {Math.floor(n / 7) + 1} 行 {(n % 7) + 1} 列
+              </span>
+            ) : (
+              <span class="ai-cash" title={'操作前 ' + a.gold + ' 金 · ' + a.level + ' 本'}>
+                <Coins />
+                {a.gold}
+                {diff !== 0 && (
+                  <>
+                    <ArrowRight />
+                    <b data-gain={diff > 0}>{next.gold}</b>
+                  </>
+                )}
+              </span>
+            )}
+          </li>
+        );
+      })}
+    </ol>
+  );
+}
 function describe(p: Placement) {
   return (
     (p.elite ? '精锐·' : '') +
@@ -64,6 +113,7 @@ export function AiRounds({ left, right }: { left: Wave[]; right?: Wave[] }) {
   const first = left.findIndex((w, i) => right?.[i] && w.lost !== right[i].lost);
   const [at, set] = useState(first < 0 ? Math.max(0, count - 1) : first);
   const [current, choose] = useState<Picked>();
+  const [tab, switchTo] = useState(0);
   const [faces, load] = useState(new Map<string, string>());
   const ref = useRef<HTMLElement>(null);
   useEffect(() => {
@@ -93,6 +143,25 @@ export function AiRounds({ left, right }: { left: Wave[]; right?: Wave[] }) {
     choose(p.side === current?.side && p.unit.cell === current.unit.cell ? undefined : p);
   return (
     <section ref={ref} class="ai-rounds" aria-label="模拟站位对比">
+      <div
+        class="segments ai-mode"
+        role="group"
+        aria-label="模拟对比内容"
+        onKeyDown={(e) => {
+          if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
+          e.preventDefault();
+          const next = (tab + (e.key === 'ArrowLeft' ? 2 : 1)) % 3;
+          const btn = e.currentTarget.querySelectorAll('button')[next];
+          btn.focus();
+          btn.click();
+        }}
+      >
+        {['站位', '经营', '选格'].map((label, i) => (
+          <button aria-pressed={tab === i} onClick={() => switchTo(i)}>
+            {label}
+          </button>
+        ))}
+      </div>
       <div class="ai-scrub">
         <button aria-label="上一个模拟回合" disabled={!at} onClick={() => go(at - 1)}>
           <ChevronLeft />
@@ -129,6 +198,8 @@ export function AiRounds({ left, right }: { left: Wave[]; right?: Wave[] }) {
             </div>
             {!wave ? (
               <div class="ai-empty">{!right && side === 1 ? '尚未结算' : '该回合无记录'}</div>
+            ) : tab !== 0 ? (
+              <Decisions key={at + '/' + tab} wave={wave} side={side} cells={tab === 2} />
             ) : (
               <div class="ai-grid" role="group" aria-label={sides[side] + '站位'}>
                 {Array.from({ length: 28 }, (_, cell) => {
@@ -152,7 +223,11 @@ export function AiRounds({ left, right }: { left: Wave[]; right?: Wave[] }) {
         ))}
       </div>
       <div class="ai-caption" role="status">
-        {current ? (
+        {tab === 2 ? (
+          '显示策略选择的格位，最终部署以站位图为准'
+        ) : tab === 1 ? (
+          '金币按操作前后显示，包含同时触发的奖励'
+        ) : current ? (
           sides[current.side] + ' · ' + describe(current.unit)
         ) : first >= 0 ? (
           <button class="text" onClick={() => go(first)}>

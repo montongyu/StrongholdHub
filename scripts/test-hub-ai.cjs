@@ -28,12 +28,32 @@ const game = {
   cleared: false,
   leaks: 1,
   last: 1,
-  trace: 'a'.repeat(64),
+  trace: require('node:crypto')
+    .createHash('sha256')
+    .update(Buffer.from([1, 22, 38]))
+    .digest('hex'),
 };
 const placement = { name: '陨星', tier: 3, cell: 10, elite: true, facing: 'up' };
-const wave = { seed: 90000, policy: 'ai', wave: 1, hp: 20, lost: 1, placed: [placement] };
+const buy = { code: 1, gold: 4, level: 1, name: '陨星' };
+const wave = {
+  seed: 90000,
+  policy: 'ai',
+  wave: 1,
+  hp: 20,
+  lost: 1,
+  placed: [placement],
+  actions: [buy, { code: 22, gold: 1, level: 1, name: '' }, { ...buy, code: 38, gold: 1 }],
+};
 for (const bad of [
   { wave: 0 },
+  ...[
+    [],
+    null,
+    [{ ...buy, code: 56 }],
+    [{ ...buy, name: '' }],
+    [{ ...buy, gold: -1 }],
+    [{ ...buy, level: 7 }],
+  ].map((actions) => ({ actions })),
   { wave: 2 },
   { lost: -1 },
   { placed: [placement, placement] },
@@ -49,6 +69,8 @@ for (const bad of [
   { steps: -1 },
   { p95: null },
   { trace: '' },
+  { trace: 'b'.repeat(64) },
+  { steps: 4 },
   { invalid: 2 },
   { leaks: -1 },
   { leaks: 5 },

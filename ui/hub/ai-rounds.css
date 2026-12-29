@@ -1,6 +1,68 @@
 .ai-rounds {
   padding: 12px 0 6px;
 }
+.ai-mode {
+  max-width: 350px;
+  margin: 0 auto 12px;
+}
+.ai-log {
+  margin: 0;
+  list-style: none;
+  padding: 4px 14px;
+  overflow: auto;
+  max-height: min(44dvh, 400px);
+  background: var(--pane);
+  border-radius: 16px;
+  box-shadow: var(--depth);
+}
+.ai-log li {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 10px;
+  min-height: 46px;
+  padding: 5px 0;
+  overflow-wrap: anywhere;
+}
+.ai-log li + li {
+  border-top: 1px solid var(--line);
+}
+.ai-step {
+  display: grid;
+  place-items: center;
+  min-width: 28px;
+  height: 28px;
+  border-radius: 9px;
+  background: var(--surface);
+  font-variant-numeric: tabular-nums;
+}
+.ai-cash {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-variant-numeric: tabular-nums;
+}
+.ai-cash svg {
+  width: 16px;
+}
+.ai-cash svg:first-child {
+  color: var(--gold);
+}
+.ai-cash b[data-gain='true'] {
+  color: var(--pos);
+}
+@container (max-width:690px) {
+  .ai-log {
+    max-height: 30dvh;
+    padding-inline: 9px;
+  }
+  .ai-log li {
+    gap: 6px;
+  }
+  .ai-cash {
+    gap: 3px;
+  }
+}
 .ai-scrub,
 .ai-outcome,
 .ai-outcome span,

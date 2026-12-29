@@ -367,6 +367,22 @@ module.exports = async (win) => {
     await shot('hub-ai-compact', 360, 740, 'dark');
     await run('document.querySelector(".ai-rounds").scrollIntoView({block:"center"})');
     await shot('hub-ai-boards', 360, 740, 'dark');
+    await click('.ai-mode button:nth-child(2)');
+    await run('document.querySelector(".ai-scrub input").focus()');
+    await press('Home');
+    await waitFor(() => run('document.querySelectorAll(".ai-log").length===2'), 'paired economy');
+    for (const text of ['开局', '买入', '结束休整']) await shows(text);
+    await run('document.querySelector(".ai-rounds").scrollIntoView({block:"center"})');
+    await shot('hub-ai-economy-compact', 360, 740, 'dark');
+    win.setContentSize(1220, 880);
+    await pause(240);
+    await run('document.querySelector(".ai-rounds").scrollIntoView({block:"center"})');
+    await shot('hub-ai-economy', 1220, 880, 'light');
+    await click('.ai-mode button:last-child');
+    await shows('最终部署');
+    assert.match(await run('document.querySelector(".ai-log").innerText'), /行 .*列/);
+    await click('.ai-mode button:first-child');
+    assert.ok(await run('!!document.querySelector(".ai-grid")'));
     await run('document.querySelector("main").scrollTo(0,0)');
   }
   await shot('hub-ai-page', 1280, 850, 'light');
