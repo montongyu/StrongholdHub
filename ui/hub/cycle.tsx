@@ -11,20 +11,22 @@ import {
   Plus,
   Search,
   ShieldCheck,
+  Radio,
+  Repeat2,
 } from 'lucide-preact';
 import { keepKey, opportunities, preview, readKeep } from '../../src/hub/cycle';
-import type { Recording } from '../../src/hub/state';
+import { blocked } from '../../src/hub/market';
+import type { Position, Recording } from '../../src/hub/state';
+import type { Live } from '../../src/hub/live';
 import type { Market } from '../../src/hub/market-catalog';
 import type { CycleCatalog } from '../../src/hub/cycle-catalog';
 import { Tier } from './tier';
-import { Roll } from './motion';
+import { Roll, useScrollHint } from './motion';
 import './cycle.css';
 
+type Source = { live: Live | null } | { rec: Recording | null; index: number; jump: (index: number) => void };
 type Props = {
-  rec?: Recording | null;
-  realtime: boolean;
-  index: number;
-  jump: (index: number) => void;
+  source: Source;
   back: () => void;
   reserve: number;
   setReserve: (n: number) => void;
@@ -46,7 +48,16 @@ function Face({ op }: { op: Product }) {
   );
 }
 export function CyclePage(props: Props) {
-  const { rec, back, realtime } = props;
+  const { source, back } = props;
+  const live = 'live' in source ? source.live : null;
+  const data = 'rec' in source ? source.rec : live;
+  const v = 'rec' in source ? source.rec?.steps[source.index]?.state : live?.state;
+  const waiting =
+    'rec' in source
+      ? ''
+      : !live?.listening || live.stale || live.warning || !v
+        ? '等待实时货架同步'
+        : blocked(v, live.market) || (v.pendingCommand ? '等待选择完成' : '');
   return (
     <section class="tool-page change-view cycle">
       <div class="tool-title">
@@ -56,11 +67,11 @@ export function CyclePage(props: Props) {
           回棋盘
         </button>
       </div>
-      {!realtime && rec?.market && rec.cycle && rec.steps[props.index] ? (
-        <Desk {...props} rec={rec} m={rec.market} c={rec.cycle} />
+      {!waiting && v && data?.market && data.cycle ? (
+        <Desk key={data.market.version} {...props} v={v} m={data.market} c={data.cycle} />
       ) : (
         <div class="empty" role="status">
-          {realtime ? '倒转预览仅用于回放，请切换到回放后查看。' : '请选择包含开局资料的回放。'}
+          {waiting || ('live' in source ? '等待本局倒转规则同步' : '请选择包含开局资料的回放。')}
         </div>
       )}
     </section>
@@ -74,34 +85,35 @@ function load(key: string) {
   }
 }
 function Desk({
-  rec,
+  source,
+  v,
   m,
   c,
-  index,
-  jump,
   locks,
   reserve,
   setReserve,
-}: Props & { rec: Recording; m: Market; c: CycleCatalog }) {
+}: Props & { v: Position; m: Market; c: CycleCatalog }) {
+  const rec = 'rec' in source ? source.rec : null;
+  const index = 'rec' in source ? source.index : -1;
   const key = 'hub.cycle.v1.' + m.version;
   const [keep, update] = useState(() => load(key));
   const [failed, fail] = useState(false);
   const [tab, pick] = useState(0);
   const [query, search] = useState('');
-  const [selection, focus] = useState<{ index: number; i: number }>();
-  const step = rec.steps[index];
-  const v = step.state;
+  const listScroll = useScrollHint();
+  // A refreshed shop can reuse every slot number. Selection belongs to one snapshot only.
+  const [selection, focus] = useState<{ state: Position; i: number }>();
   const policy = useMemo(() => ({ keep: keep ?? [], locks, reserve }), [keep, locks, reserve]);
   const [onlyKeep, filter] = useState(false);
   const hits = useMemo(
-    () => (keep ? opportunities(rec.steps, m, c, policy, onlyKeep) : []),
+    () => (rec && keep ? opportunities(rec.steps, m, c, policy, onlyKeep) : []),
     [rec, m, c, policy, onlyKeep],
   );
   const before = hits.filter((h) => h.index < index).at(-1)?.index,
     after = hits.find((h) => h.index > index)?.index;
   const { rows, defaults, reason } = preview(v, m, c, policy);
   const active =
-    (selection?.index === index ? rows.find((r) => r.cell.i === selection.i) : undefined) ?? defaults;
+    (selection?.state === v ? rows.find((r) => r.cell.i === selection.i) : undefined) ?? defaults;
   const all = useMemo(
     () => [
       ...m.cards
@@ -136,39 +148,55 @@ function Desk({
     }
   }
   function go(i: number | undefined) {
-    if (i == null) return;
+    if (i == null || !('jump' in source)) return;
     focus(undefined);
-    jump(i);
+    source.jump(i);
   }
   const movable = active && all.some((o) => o.key === active.key);
   const protectedNow = !!active && keep.includes(active.key);
-  const time = Math.floor(step.time / 1000);
+  const time = rec ? Math.floor(rec.steps[index].time / 1000) : 0;
+  const count = rows.filter((r) => r.kind !== 'pass').length;
   return (
     <>
       <div class="cycle-strip">
-        <div class="cycle-controls">
-          <button aria-label="上一个机会" disabled={before == null} onClick={() => go(before)}>
-            <ChevronLeft />
-          </button>
-          <select aria-label="选择回放机会" value={index} onChange={(e) => go(Number(e.currentTarget.value))}>
-            {!hits.some((h) => h.index === index) && (
-              <option value={index}>
-                第 {v.round} 回合 · {hits.length ? '当前' : '无匹配机会'}
-              </option>
-            )}
-            {hits.map(({ index: i, name }) => {
-              const s = rec.steps[i];
-              return (
-                <option value={i} key={i}>
-                  第 {s.state.round} 回合 · {name} · #{i + 1}
+        {rec ? (
+          <div class="cycle-controls">
+            <button aria-label="上一个机会" disabled={before == null} onClick={() => go(before)}>
+              <ChevronLeft />
+            </button>
+            <select
+              aria-label="选择回放机会"
+              value={index}
+              onChange={(e) => go(Number(e.currentTarget.value))}
+            >
+              {!hits.some((h) => h.index === index) && (
+                <option value={index}>
+                  第 {v.round} 回合 · {hits.length ? '当前' : '无匹配机会'}
                 </option>
-              );
-            })}
-          </select>
-          <button aria-label="下一个机会" disabled={after == null} onClick={() => go(after)}>
-            <ChevronRight />
-          </button>
-        </div>
+              )}
+              {hits.map(({ index: i, name }) => {
+                const s = rec.steps[i];
+                return (
+                  <option value={i} key={i}>
+                    第 {s.state.round} 回合 · {name} · #{i + 1}
+                  </option>
+                );
+              })}
+            </select>
+            <button aria-label="下一个机会" disabled={after == null} onClick={() => go(after)}>
+              <ChevronRight />
+            </button>
+          </div>
+        ) : (
+          <div class="cycle-live">
+            <span class="phase">
+              <Radio />
+              实时
+            </span>
+            <strong>第 {v.round} 回合</strong>
+            <span>{v.mySeat}P</span>
+          </div>
+        )}
         <div class="cycle-controls">
           <b>
             <Coins />
@@ -211,10 +239,14 @@ function Desk({
         <div class="cycle-left">
           <section class="cycle-card">
             <div class="cycle-heading">
-              <h2>回放货架</h2>
-              <span>
-                {Math.floor(time / 60)}:{String(time % 60).padStart(2, '0')} · 快照 {index + 1}
-              </span>
+              <h2>{rec ? '回放货架' : '实时货架'}</h2>
+              {rec ? (
+                <span>
+                  {Math.floor(time / 60)}:{String(time % 60).padStart(2, '0')} · 快照 {index + 1}
+                </span>
+              ) : (
+                <span role="status">{count ? count + ' 件可选' : '暂无可保留或倒转的商品'}</span>
+              )}
             </div>
             {reason || !active ? (
               <div class="cycle-empty">{reason || '当前没有可预览的商品'}</div>
@@ -226,14 +258,22 @@ function Desk({
                       key={r.cell.i}
                       aria-pressed={active === r}
                       title={r.reason}
-                      onClick={() => focus({ index, i: r.cell.i })}
+                      onClick={() => focus({ state: v, i: r.cell.i })}
                     >
                       <Face
                         op={{ name: r.cell.n, tier: r.cell.tier ?? 0, av: r.cell.av, id: r.cell.chess ?? -1 }}
                       />
                       <span>{r.cell.n}</span>
                       <b>
-                        {keep.includes(r.key) ? <ShieldCheck /> : r.cell.lock ? <LockKeyhole /> : null}
+                        {r.kind === 'cycle' ? (
+                          <Repeat2 aria-label="可倒转" class="cycle-ready" />
+                        ) : r.kind === 'hold' ? (
+                          <ShieldCheck aria-label="可保留" class="cycle-ready" />
+                        ) : r.cell.lock ? (
+                          <LockKeyhole aria-label="已锁定" />
+                        ) : keep.includes(r.key) ? (
+                          <ShieldCheck aria-label="已列入保留名单" />
+                        ) : null}
                         {r.cell.p} 金
                       </b>
                     </button>
@@ -325,10 +365,10 @@ function Desk({
             <details>
               <summary>试算规则</summary>
               <p>
-                只预览回放中的一笔交易，卖回仅指刚买的干员。原阵、备战席和已有装备不动。保留名单在本机按版本保存，点击头像可增删。
+                只试算当前货架的一笔交易，卖回仅指刚买的干员。原阵、备战席和已有装备不动。保留名单在本机按版本保存，点击头像可增删。
               </p>
               <p>
-                基础售价按内置数据计算。获得效果按当前投资人倍率估算，层数只列出直接增量。额外返金、道具兑现和刷新收益不计入余额。左右箭头跳到其他回放机会，不会模拟后续货架或操作游戏。
+                基础售价按内置数据计算。获得效果按当前投资人倍率估算，层数只列出直接增量。额外返金、道具兑现和刷新收益不计入余额。不会模拟后续货架或操作游戏。
               </p>
             </details>
           </section>
@@ -336,14 +376,18 @@ function Desk({
         <section class="cycle-card">
           <div class="cycle-heading">
             <h2>保留名单</h2>
-            <button
-              class="cycle-only"
-              aria-pressed={onlyKeep}
-              disabled={!saved.length}
-              onClick={() => filter(!onlyKeep)}
-            >
-              {onlyKeep && <Check />}只看保留 · {saved.length}
-            </button>
+            {rec ? (
+              <button
+                class="cycle-only"
+                aria-pressed={onlyKeep}
+                disabled={!saved.length}
+                onClick={() => filter(!onlyKeep)}
+              >
+                {onlyKeep && <Check />}只看保留 · {saved.length}
+              </button>
+            ) : (
+              <span>本局 {saved.length} 件</span>
+            )}
           </div>
           <div
             class="segments"
@@ -380,7 +424,7 @@ function Desk({
               onInput={(e) => search(e.currentTarget.value)}
             />
           </label>
-          <div class="cycle-list" key={tab + query}>
+          <div class="cycle-list" key={tab + query} onScroll={listScroll}>
             {visible.map((op) => (
               <button key={op.key} aria-pressed={keep.includes(op.key)} onClick={() => toggle(op.key)}>
                 <Face op={op} />

@@ -61,7 +61,10 @@ module.exports = async (win) => {
     }))`);
   const idle = await paneState();
   const clear = 'rgba(0, 0, 0, 0)';
-  assert.deepEqual(idle.map((p) => p.thumb), [clear, clear]);
+  assert.deepEqual(
+    idle.map((p) => p.thumb),
+    [clear, clear],
+  );
   for (const [i, selector] of ['.sidebar', 'main'].entries()) {
     await run(`document.querySelector('${selector}').scrollTop = 48`);
     await waitFor(async () => (await paneState())[i].thumb !== clear, selector + ' scroll hint');
@@ -188,7 +191,8 @@ module.exports = async (win) => {
   // Screenshot capture sets the native theme directly. Wait for the renderer
   // to adopt the starting theme before testing the two user-driven changes.
   nativeTheme.themeSource = 'light';
-  const themeButton = (label) => run('document.querySelector(".appearance")?.title===' + JSON.stringify(label));
+  const themeButton = (label) =>
+    run('document.querySelector(".appearance")?.title===' + JSON.stringify(label));
   await waitFor(() => themeButton('切换到深色'), 'start theme switch in light mode');
   await click('.appearance');
   await waitFor(() => nativeTheme.themeSource === 'dark', 'dark theme');
@@ -546,7 +550,10 @@ module.exports = async (win) => {
   await shot('hub-dark', 1120, 750, 'dark');
   await click('[aria-label="策略偏好"]');
   await waitFor(
-    () => run('document.querySelector("dialog").open && document.querySelector("#heading").innerText==="策略偏好"'),
+    () =>
+      run(
+        'document.querySelector("dialog").open && document.querySelector("#heading").innerText==="策略偏好"',
+      ),
     'open strategy preferences',
   );
   await run(
@@ -602,7 +609,7 @@ module.exports = async (win) => {
   assert.ok(
     await run('(()=>{const s=document.querySelector("input[type=range]");return s.value===s.max})()'),
   );
-  const { steps, analysis, market } = require('../dist/hub/replay').analyze(
+  const { steps, analysis, market, cycle } = require('../dist/hub/replay').analyze(
     process.cwd(),
     'scripts/fixtures/records/fixture-v3_1_1-single-full.jsonl',
   );
@@ -637,6 +644,7 @@ module.exports = async (win) => {
     listening: true,
     state: eight,
     market,
+    cycle,
     revision: 101,
     frames: 10,
     age: 0,
@@ -650,8 +658,51 @@ module.exports = async (win) => {
   onlyMain();
   await shot('hub-live', 360, 720, 'dark');
   await page(12);
-  await shows('倒转预览仅用于回放');
-  assert.equal(await run('document.querySelector(".cycle-offers")'), null);
+  await shows('实时货架');
+  assert.ok(await run('!document.querySelector(".cycle-controls select, .cycle-only")'));
+  await click('.cycle-offers button:last-child');
+  await click('.cycle-detail button');
+  await shows('买入后保留道具');
+  await click('.cycle-detail button');
+  const { opportunities: cycleHits } = require('../dist/hub/cycle');
+  const firstCycle = cycleHits(steps, market, cycle, { keep: [], locks: [], reserve: 0 }).find(
+    (h) => h.index > steps.findIndex((s) => s.state === eight),
+  );
+  const frost = steps[firstCycle.index].state;
+  current = { ...current, state: frost };
+  await shows('灵巧 +2');
+  assert.equal(await run('document.querySelector(".cycle-math span:last-child b").innerText'), '6');
+  await shot('hub-cycle-live-compact', 360, 720, 'dark');
+  await shot('hub-cycle-live', 1250, 810, 'light');
+  const listThumb = () =>
+    run('getComputedStyle(document.querySelector(".cycle-list"), "::-webkit-scrollbar-thumb").backgroundColor');
+  assert.equal(await listThumb(), clear);
+  await run('document.querySelector(".cycle-list").scrollTop = 72');
+  await waitFor(async () => (await listThumb()) !== clear, 'retention list scroll hint');
+  await waitFor(async () => (await listThumb()) === clear, 'retention list auto hide');
+  assert.ok((await paneState()).every((pane) => pane.thumb === clear));
+  await click('.cycle-detail button');
+  await shows('买入后保留干员');
+  assert.equal(await run('document.querySelector(".cycle-math span:last-child b").innerText'), '5');
+  await click('.cycle-detail button');
+  for (const [patch, reason] of [
+    [{ state: { ...frost, viewingSeat: 9 } }, '请切回本机视角'],
+    [{ state: { ...frost, phase: 'battle' } }, '等待可调整的休整阶段'],
+    [{ state: { ...frost, pendingCommand: true } }, '等待选择完成'],
+    [{ state: frost, stale: true }, '等待实时货架同步'],
+    [{ state: frost, stale: false, cycle: null }, '等待本局倒转规则同步'],
+  ]) {
+    current = { ...current, ...patch };
+    await shows(reason);
+    assert.ok(await run('!document.querySelector(".cycle-offers, .cycle-math, .cycle-list")'));
+  }
+  current = { ...current, state: eight, cycle };
+  await shows('实时货架');
+  await shows('风丸');
+  assert.ok(await run('!document.querySelector(".cycle-math")'));
+  await run(`localStorage.removeItem('${cycleKey}')`);
+  win.setContentSize(360, 720);
+  await pause(300);
   await page(1);
   await click('.shop-heading .text');
   await shows('本局牌库');

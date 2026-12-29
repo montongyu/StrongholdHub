@@ -24,7 +24,7 @@ let moments = 0,
   selecting = 0;
 for (const [name, size] of Object.entries(catalogSizes)) {
   const file = 'scripts/fixtures/records/fixture-' + name + '.jsonl';
-  const { steps, market: m, analysis } = analyze(root, file);
+  const { steps, market: m, analysis, cycle } = analyze(root, file);
   const sample = steps.find((s) => s.state.round === 8 && !blocked(s.state, m)) ?? steps[0];
   const v = sample.state;
   const { frames } = readRecord(file),
@@ -34,7 +34,26 @@ for (const [name, size] of Object.entries(catalogSizes)) {
   const view = (now) => buildLiveView(true, { phase: 'playing' }, engine.current, 100, now, data, engine);
   assert.deepEqual(view(101).market, m);
   assert.deepEqual(view(101).state, v);
+  assert.deepEqual(view(101).cycle, cycle);
   assert.equal(view(15100).market, null);
+  assert.equal(view(15100).cycle, null);
+  for (const patch of [
+    { viewingSeat: 9 },
+    { phase: 'battle' },
+    { prepReady: true },
+    { layoutPending: true },
+  ]) {
+    const guarded = buildLiveView(
+      true,
+      { phase: 'playing' },
+      { ...engine.current, ...patch },
+      100,
+      101,
+      data,
+      engine,
+    );
+    assert.equal(guarded.cycle, null);
+  }
   moments += steps.length;
   for (const { state: s } of steps) {
     if (s.selecting) {

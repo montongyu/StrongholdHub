@@ -4,6 +4,8 @@ import { project } from './state';
 import { analysis } from './analysis';
 import type { ChessData } from '../engine/chess';
 import { marketCatalog } from './market-catalog';
+import { cycleCatalog } from './cycle-catalog';
+import { blocked } from './market';
 
 export type Probe = {
   game: string | null;
@@ -49,6 +51,8 @@ export function buildLiveView(
                     ? '已同步 · 缺少开局信息'
                     : '已同步'
                   : '正在等待棋盘数据';
+  const state = ready && raw.round ? project(raw) : null;
+  const market = ready && raw.phase === 'prep' && chess && engine ? marketCatalog(engine, chess) : null;
   return {
     listening: active,
     phase,
@@ -60,8 +64,9 @@ export function buildLiveView(
     frames: status?.frames ?? 0,
     midJoin: !!status?.match?.midJoin,
     analysis: chess && (ready || prematch) ? analysis(raw, chess) : null,
-    state: ready && raw.round ? project(raw) : null,
-    market: ready && raw.phase === 'prep' && chess && engine ? marketCatalog(engine, chess) : null,
+    state,
+    market,
+    cycle: state && market && !state.pendingCommand && !blocked(state, market) ? cycleCatalog(market) : null,
   };
 }
 export type Live = ReturnType<typeof buildLiveView> & { revision?: number };

@@ -24,6 +24,25 @@
 .cycle-strip {
   margin: 21px 0 var(--gap);
 }
+.cycle-live {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  flex-wrap: wrap;
+}
+.cycle-live .phase::before {
+  display: none;
+}
+.cycle-live strong {
+  font-size: 1.18rem;
+}
+.cycle-ready {
+  color: var(--pos);
+  stroke-width: 2.3;
+}
+.cycle-offers button:has(.cycle-ready):not([aria-pressed='true']) {
+  background: color-mix(in srgb, var(--pos) 8%, var(--pane));
+}
 .cycle-controls,
 .cycle-card {
   background: var(--pane);
@@ -204,7 +223,6 @@
 .cycle-list {
   max-height: max(300px, calc(100dvh - 389px));
   overflow: auto;
-  scrollbar-width: thin;
   padding: 4px;
 }
 .cycle-list button {

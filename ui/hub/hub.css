@@ -170,28 +170,31 @@ h3 {
 main {
   overflow: auto;
 }
-/* Keep the gutter constant while the thumb fades. Leave nested lists alone. */
+/* Each scrollable area controls its own thumb, without changing the gutter. */
 @property --pane-thumb {
   syntax: '<color>';
   inherits: true;
   initial-value: transparent;
 }
 @media (forced-colors: none) {
-  .shell > :is(.sidebar, main)::-webkit-scrollbar {
+  :is(.shell > .sidebar, .shell > main, .cycle-list) {
+    --pane-thumb: transparent;
+  }
+  :is(.shell > .sidebar, .shell > main, .cycle-list)::-webkit-scrollbar {
     width: 9px;
     height: 9px;
     background: transparent;
   }
-  .shell > :is(.sidebar, main)::-webkit-scrollbar-thumb {
+  :is(.shell > .sidebar, .shell > main, .cycle-list)::-webkit-scrollbar-thumb {
     border: 2px solid transparent;
     border-radius: 99px;
     background: var(--pane-thumb) padding-box;
   }
-  .shell > :is(.sidebar, main)[data-scrolling] {
+  :is(.shell > .sidebar, .shell > main, .cycle-list)[data-scrolling] {
     --pane-thumb: color-mix(in srgb, var(--ink) 40%, transparent);
   }
   @media (prefers-reduced-motion: no-preference) {
-    .shell > :is(.sidebar, main):not([data-scrolling]) {
+    :is(.shell > .sidebar, .shell > main, .cycle-list):not([data-scrolling]) {
       transition: background-color 0.2s, --pane-thumb 0.18s ease-out;
     }
   }

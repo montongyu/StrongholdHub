@@ -799,10 +799,7 @@ function App() {
         {!busy && page === 11 ? (
           <CyclePage
             key={realtime ? 'live' : rec?.revision}
-            realtime={realtime}
-            rec={realtime ? null : rec}
-            index={index}
-            jump={jump}
+            source={realtime ? { live } : { rec, index, jump }}
             locks={locks}
             reserve={prefsState.reserve}
             setReserve={(reserve) => config({ ...prefsState, reserve })}

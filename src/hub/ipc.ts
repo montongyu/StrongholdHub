@@ -247,7 +247,8 @@ export function setupWindow(win: BrowserWindow, root: string, check: boolean) {
   );
   if (check)
     win.webContents.once('did-finish-load', () => {
-      require(join(root, 'scripts', 'hub-review.cjs'))(win)
+      Promise.resolve()
+        .then(() => require(join(root, 'scripts', 'hub-review.cjs'))(win))
         .then(() => app.exit(0))
         .catch((err: unknown) => {
           console.error(err);
