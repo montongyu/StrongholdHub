@@ -28,6 +28,7 @@ export default defineConfig({
     cssCodeSplit: true,
     rollupOptions: {
       input: {
+        hub: path.resolve(rootDir, 'hub', 'index.html'),
         overlay: path.resolve(rootDir, 'overlay', 'index.html'),
         rail: path.resolve(rootDir, 'rail', 'index.html'),
         studio: path.resolve(rootDir, 'studio', 'index.html'),

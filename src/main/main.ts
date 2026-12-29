@@ -3,6 +3,8 @@
 import { app, BrowserWindow, clipboard, globalShortcut, ipcMain, Menu, nativeImage, protocol, shell, screen, dialog, powerMonitor, Tray } from 'electron';
 import * as fs from 'node:fs';
 import * as os from 'node:os';
+import {installHub, setupWindow} from '../hub/ipc';
+import {project} from '../hub/state';
 import * as path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { loadChessData, ChessData } from '../engine/chess';
@@ -81,6 +83,9 @@ let autoUpdateTimer: NodeJS.Timeout | null = null;
 let applyingUpdate = false;
 let studioPrefs = studioDefaults;
 const ROOT = path.resolve(__dirname, '..', '..');
+const hubMode = process.argv.includes('--hub');
+const hubCheck = hubMode && process.argv.includes('--hub-check');
+if (hubMode) app.setPath('userData', path.join(app.getPath('appData'), hubCheck ? 'StrongholdHub-Checks' : 'StrongholdHub'));
 let appPaths: AppPaths = resolveAppPaths({
   isPackaged: Boolean(app.isPackaged),
   appRoot: ROOT,
@@ -91,7 +96,7 @@ let appPaths: AppPaths = resolveAppPaths({
 let appLogger: AppLogger = createAppLogger(appPaths.logsDir);
 let lastNicLogSig = '';
 let lastWinLogSig = '';
-const isAutomatedShot = process.argv.includes('--shot');
+const isAutomatedShot = process.argv.includes('--shot') || hubCheck;
 // 自动化无头截图或显式指定 AK_DISABLE_GPU=1 时关闭硬件加速以保证 capturePage 稳定；
 // 正常交互态保持开启，确保 Windows 下透明悬浮层（transparent + backdrop-filter）正常合成。
 if (isAutomatedShot || process.env.AK_DISABLE_GPU === '1') {
@@ -281,8 +286,8 @@ function createWindow(): void {
   const work = screen.getPrimaryDisplay().workArea;
   const appIcon = loadAppIcon();
   studioMode = 'career';
-  const minWidth = Math.min(960, work.width);
-  const minHeight = Math.min(640, work.height);
+  const minWidth = Math.min(hubMode ? 360 : 960, work.width);
+  const minHeight = Math.min(hubMode ? 480 : 640, work.height);
   const headless = isAutomatedShot && !process.argv.includes('--grab') && !process.argv.includes('--rec');
   win = new BrowserWindow({
     show: !headless,
@@ -292,9 +297,9 @@ function createWindow(): void {
     minHeight,
     maximizable: true,
     autoHideMenuBar: true,
-    title: 'Arknights Live',
-    titleBarStyle: 'hidden',
-    titleBarOverlay: {
+    title: hubMode ? '卫戍终端 · StrongholdHub' : 'Arknights Live',
+    titleBarStyle: hubMode ? 'default' : 'hidden',
+    titleBarOverlay: hubMode ? false : {
       color: '#0e1012',
       symbolColor: '#cbd5e1',
       height: 36,
@@ -303,12 +308,13 @@ function createWindow(): void {
     backgroundColor: '#0b0f16',
     webPreferences: {
       backgroundThrottling: !headless,
-      preload: path.join(__dirname, 'preload.js'),
+      preload: hubMode ? path.join(__dirname, '../hub/preload.js') : path.join(__dirname, 'preload.js'),
       contextIsolation: true,
       nodeIntegration: false,
     },
   });
-  win.setMenu(null);
+  if (hubMode) setupWindow(win, ROOT, hubCheck);
+  else win.setMenu(null);
   let unresponsiveAt: number | undefined;
   win.on('unresponsive', () => {
     if (unresponsiveAt !== undefined) return;
@@ -323,7 +329,7 @@ function createWindow(): void {
   win.webContents.on('render-process-gone', (_e, details) => {
     appLogger.error('studio', 'render-process-gone', { reason: details.reason, exitCode: details.exitCode });
   });
-  win.loadFile(path.join(appPaths.uiDir, 'studio', 'index.html'));
+  win.loadFile(path.join(appPaths.uiDir, hubMode ? 'hub' : 'studio', 'index.html'));
   win.on('show', () => syncSimHostLifecycle());
   win.on('hide', () => syncSimHostLifecycle());
   win.on('restore', () => syncSimHostLifecycle());
@@ -339,7 +345,7 @@ function createWindow(): void {
   win.on('close', (e) => {
     if (closingConfirmed || isAutomatedShot) return;
     // 运行伴侣（监听或悬浮跟随）时点关闭默认收进右下角系统托盘，不中断抓包
-    if (!forceQuit && tray && (live || overlayController?.isActive())) {
+    if (!hubMode && !forceQuit && tray && (live || overlayController?.isActive())) {
       e.preventDefault();
       win?.hide();
       return;
@@ -1184,6 +1190,13 @@ app.whenReady().then(() => {
     forceQuit = true;
     app.quit();
   });
+  if (hubMode) {
+    installHub(ROOT, () => win);
+    ipcMain.handle('hub:live', () => ({
+      listening: !!live, phase: liveStatus?.phase, error: liveStatus?.error,
+      state: live ? project(liveStream.engine.current) : null
+    }));
+  }
   createWindow();
 
   const shotIdx = process.argv.indexOf('--shot');
@@ -1944,7 +1957,7 @@ app.whenReady().then(() => {
         syncManagedHotkeys();
         refreshTrayMenu();
         // 监听启动成功后，自动将主面板收进右下角系统托盘，让玩家无缝切回游戏
-        if (!isAutomatedShot && tray && studioPrefs.hideOnStart && studioMode !== 'replay') {
+        if (!hubMode && !isAutomatedShot && tray && studioPrefs.hideOnStart && studioMode !== 'replay') {
           hideMainToTray();
         }
       })

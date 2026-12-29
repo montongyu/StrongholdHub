@@ -23,6 +23,9 @@
   ],
   "main": "dist/main/main.js",
   "scripts": {
+    "hub": "node scripts/start.js --hub",
+    "test:hub": "node scripts/test-hub.mjs",
+    "check:hub": "node scripts/start.js --hub --hub-check",
     "build:cap": "node scripts/build-capturer.js",
     "build:win": "node scripts/build-winhelper.js",
     "build:updater": "node scripts/build-updater.js",
@@ -73,10 +76,11 @@
     "echarts": "^5.5.1",
     "electron": "45.3.2",
     "electron-builder": "^26.18.0",
+    "lucide-preact": "^1.96.0",
     "preact": "^11.3.0",
     "sharp": "^0.35.5",
     "typescript": "^5.7.2",
-    "vite": "^6.4.6",
-    "unzipper": "0.12.5"
+    "unzipper": "0.12.5",
+    "vite": "^6.4.6"
   }
 }
