@@ -190,3 +190,48 @@ for (const file of readdirSync(path).filter((x) => x.endsWith('.jsonl'))) {
 assert.equal(stamp(610222), '10:10');
 assert.equal(keys.size, 6);
 console.log('PASS replay identity, bookmark storage and snapshot comparison', keys.size);
+
+// Exercise directory enumeration without opening or editing any actual replays.
+async function checkLibrary() {
+  const fs = require('node:fs/promises');
+  const { join } = require('node:path');
+  const { recentRecords, localKey } = require('../dist/hub/records');
+  const folder = await fs.mkdtemp(join(require('node:os').tmpdir(), 'hub-library-'));
+  const files = [];
+  async function create(name, contents) {
+    const target = join(folder, name);
+    await fs.writeFile(target, contents, { flag: 'wx' });
+    files.push(target);
+    return target;
+  }
+  try {
+    assert.deepEqual(await recentRecords(join(folder, 'missing')), []);
+    for (let i = 0; i < 25; i++) {
+      const file = await create('sample-' + i + '.jsonl', '{}');
+      await fs.utimes(file, 100000 + i, 100000 + i);
+    }
+    await create('空.jsonl', '');
+    await create('其他文件.txt', '{}');
+    await create('大写.JSONL', '{}');
+    const recent = await recentRecords(folder);
+    const full = await recentRecords(folder, Infinity);
+    assert.equal(recent.length, 8);
+    assert.equal(full.length, 26);
+    assert.equal(full[0].file, '大写.JSONL');
+    assert.deepEqual(recent, full.slice(0, 8));
+    assert.equal(full.at(-1).file, 'sample-0.jsonl');
+    assert.equal(new Set(full.map((r) => r.key)).size, 26);
+    for (const r of full) {
+      assert.equal(r.key, localKey(r.file));
+      assert.match(r.key, /^local\.[a-f0-9]{64}$/);
+    }
+    console.log('PASS library enumeration, chronological order, distinct keys and older replays');
+  } finally {
+    for (const file of files) await fs.unlink(file);
+    await fs.rmdir(folder);
+  }
+}
+checkLibrary().catch((err) => {
+  console.error(err);
+  process.exitCode = 1;
+});
