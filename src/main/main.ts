@@ -1196,7 +1196,7 @@ app.whenReady().then(() => {
   if (hubMode) {
     installHub(ROOT, () => win, () => hubCheck ? path.join(ROOT, 'scripts', 'fixtures', 'records') : appPaths.recordsDir, {
       chess, engine: () => liveStream.engine, hostScript: appPaths.simWorkerHostScript, spRoot: builtinRoot,
-      live: () => buildLiveView(!!live, liveStatus, liveStream.engine.current, hubLastReceived, Date.now(), chess),
+      live: () => buildLiveView(!!live, liveStatus, liveStream.engine.current, hubLastReceived, Date.now(), chess, liveStream.engine),
     });
     ipcMain.handle('hub:probe', async () => {
       const cap = findCapturer(appPaths.capturerExe);

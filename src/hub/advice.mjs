@@ -17,7 +17,8 @@ export function advise(v, { reserve = 0, locks = [], mode = '综合', target = '
   // Mid-match captures lack the opening map and rules. Only compare the
   // visible roster's base traits. Never invent a map, level or deploy limit.
   const partial = !v.modeId || !v.mapId;
-  if (v.phase !== 'prep' || v.choosing || v.prepReady) return skip('等待可调整阵容的休整阶段。');
+  if (v.phase !== 'prep' || v.choosing || v.selecting || v.prepReady)
+    return skip('等待可调整阵容的休整阶段。');
   if (v.layoutPending || !v.board.length || v.gold == null) return skip('等待完整阵容和资金信息。');
   const owned = [...v.board, ...v.bench];
   if (

@@ -20,7 +20,15 @@ export function unavailable(v: Position) {
   if (!v.mapId || !v.modeId) return '缺少开局地图或模式，无法推演';
   if (!['V3_1_1', 'V3_1'].includes(v.gameVersion ?? '')) return '暂不支持该版本';
   if (v.round >= 14) return '仅支持常规波次，Boss 实战数据见伤害页';
-  if (v.phase !== 'prep' || v.prepReady || v.choosing || v.layoutPending || !v.board.length || v.gold == null)
+  if (
+    v.phase !== 'prep' ||
+    v.prepReady ||
+    v.choosing ||
+    v.selecting ||
+    v.layoutPending ||
+    !v.board.length ||
+    v.gold == null
+  )
     return '等待休整期阵容同步';
   return '';
 }

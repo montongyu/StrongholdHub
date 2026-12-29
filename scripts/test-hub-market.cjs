@@ -1,0 +1,161 @@
+const assert = require('node:assert/strict');
+const { analyze } = require('../dist/hub/replay');
+const { blocked, inventory, plan, budget, chance } = require('../dist/hub/market');
+const { buildLiveView } = require('../dist/hub/live');
+const { LiveEngine, detectSeat } = require('../dist/engine/engine');
+const { loadChessData } = require('../dist/engine/chess');
+const { readRecord } = require('../dist/engine/record');
+const { advise } = require('../src/hub/advice.mjs');
+const { unavailable } = require('../dist/hub/simulation');
+
+const catalogSizes = {
+  'v3_1_1-single-full': 88,
+  'v3_1_1-single-early-stop': 83,
+  'v3_1_1-multi-full': 89,
+  'v3_1-multi-full': 85,
+  'v3_1-multi-early-stop': 83,
+  'v3_1-multi-no300': 0,
+};
+const root = process.cwd();
+const data = loadChessData(root);
+let moments = 0,
+  usable = 0,
+  partial = 0,
+  selecting = 0;
+for (const [name, size] of Object.entries(catalogSizes)) {
+  const file = 'scripts/fixtures/records/fixture-' + name + '.jsonl';
+  const { steps, market: m, analysis } = analyze(root, file);
+  const sample = steps.find((s) => s.state.round === 8 && !blocked(s.state, m)) ?? steps[0];
+  const v = sample.state;
+  const { frames } = readRecord(file),
+    seat = detectSeat(frames);
+  const engine = new LiveEngine(data, seat ?? undefined, seat !== null);
+  for (const f of frames.slice(0, sample.frame + 1)) engine.push(f);
+  const view = (now) => buildLiveView(true, { phase: 'playing' }, engine.current, 100, now, data, engine);
+  assert.deepEqual(view(101).market, m);
+  assert.deepEqual(view(101).state, v);
+  assert.equal(view(15100).market, null);
+  moments += steps.length;
+  for (const { state: s } of steps) {
+    if (s.selecting) {
+      selecting++;
+      assert.ok(blocked(s, m));
+      assert.ok(unavailable(s));
+      assert.deepEqual(advise(s).plans, []);
+    }
+    if (blocked(s, m)) continue;
+    usable++;
+    const stock = inventory(s, m);
+    assert.ok(stock.entries.every((c) => c.left >= 0 && c.left <= c.cap));
+    if (!stock.complete) {
+      partial++;
+      const target = stock.entries.find((c) => c.tier <= s.term);
+      const p = plan(s, m, 0, [], target.id);
+      assert.equal(p.current.one, null);
+      assert.equal(p.current.within, null);
+      assert.equal(p.upgrade?.five ?? null, null);
+    }
+  }
+  if (!size) {
+    assert.equal(m, null);
+    assert.ok(steps.every(({ state }) => blocked(state, m)));
+    continue;
+  }
+  assert.equal(m.cards.length, size);
+  assert.equal(new Set(m.cards.map((c) => c.id)).size, size);
+  for (const b of analysis.groups[0].bonds)
+    for (const op of b.banned)
+      assert.ok(!m.cards.some((c) => c.av === op.av && !c.personal), 'excluded: ' + op.name);
+  const snapshot = structuredClone({ v, m });
+  const lookup = (n, s = v) => inventory(s, m).entries.find((c) => c.name === n);
+  if (name === 'v3_1_1-single-full') {
+    const wind = lookup('风丸');
+    assert.deepEqual([v.gold, v.term, v.upgrade, wind.cap, wind.left], [12, 4, 11, 18, 18]);
+    assert.equal(lookup('烈夏').mine, 3);
+    assert.equal(lookup('陨星').mine, 2);
+    const result = plan(v, m, 0, [], wind.id);
+    const { current, upgrade } = result;
+    assert.deepEqual(
+      [current.pool, current.slots, current.rolls, upgrade.available, upgrade.within],
+      [865, 5, 9, 1, null],
+    );
+    assert.ok(Math.abs(current.within - (1 - (847 / 865) ** 45)) < 1e-12);
+    assert.equal(current.one, chance(18, 865, 5, 1));
+    assert.equal(current.five, chance(18, 865, 5, 5));
+    assert.equal(chance(0, 0, 5, 1), 0);
+    assert.equal(plan({ ...v, upgrade: null }, m, 0, [], wind.id).upgrade.within, null);
+    assert.equal(plan({ ...v, term: m.maxLevel }, m, 0, [], wind.id).upgrade, null);
+    const fifth = m.cards.find((c) => c.tier === 5);
+    const higher = plan({ ...v, gold: 30 }, m, 1, [], fifth.id);
+    assert.equal(higher.current.one, null);
+    assert.equal(higher.upgrade.rolls, 30 - 1 - 11 - fifth.price);
+    assert.match(higher.advice, /先升/);
+    const buy = plan(v, m, 2, [0], wind.id);
+    assert.deepEqual(
+      [buy.cart.balance, buy.cart.free, buy.left, buy.current.pool, buy.current.within],
+      [7, 6, 17, 864, null],
+    );
+    assert.equal(plan(v, m, 1, [2], wind.id).current.rolls, 5);
+    assert.equal(budget(v, m, 9, [0]).balance, 0);
+    assert.match(budget(v, m, 10, [0]).reason, /金币/);
+    assert.match(budget(v, m, 0, [0, 0]).reason, /重复/);
+    assert.match(budget(v, m, 0, [1]).reason, /合成/);
+    assert.equal(budget(v, m, 0, [5]).ok, false);
+    assert.equal(budget(v, m, 0, [99]).ok, false);
+    assert.equal(budget({ ...v, shop: [{ ...v.shop[0], standInFor: '替补' }] }, m, 0, [0]).ok, false);
+    assert.equal(budget({ ...v, shop: [{ ...v.shop[0], chess: -2 }] }, m, 0, [0]).ok, false);
+    const bench = Array.from({ length: m.benchSize }, (_, slot) => ({
+      ...v.bench[0],
+      id: 10000 + slot,
+      slot,
+    }));
+    assert.match(budget({ ...v, bench }, m, 0, [0]).reason, /已满/);
+    for (const overrides of [
+      { mySeat: null },
+      { viewingSeat: 2 },
+      { phase: 'battle' },
+      { prepReady: true },
+      { selecting: true },
+      { choosing: true },
+      { confirmedPool: false },
+      { layoutPending: true },
+      { gold: null },
+      { mapId: null },
+      { gameVersion: 'unknown' },
+      { shop: [v.shop[0], v.shop[0]] },
+      { bench: [bench[0], { ...bench[1], slot: 0 }] },
+    ]) {
+      const changed = { ...v, ...overrides };
+      assert.ok(blocked(changed, m));
+      assert.equal(plan(changed, m, 0, [], wind.id), null);
+    }
+  }
+  if (name === 'v3_1-multi-full') {
+    const piece = lookup('摆渡人');
+    assert.deepEqual([piece.others, piece.left], [8, 16]);
+    const out = { ...v, team: v.team.map((t, i) => (i === 0 ? { ...t, eliminated: true } : t)) };
+    assert.equal(lookup('摆渡人', out).left, 19);
+    assert.equal(inventory({ ...v, team: v.team.slice(1) }, m).complete, false);
+    assert.equal(inventory({ ...v, team: [v.team[0], v.team[0], v.team[2]] }, m).complete, false);
+  }
+  if (name === 'v3_1-multi-early-stop') {
+    const diy = lookup('赤刃明霄陈');
+    assert.ok(diy.personal);
+    const team = v.team.map((t) => ({ ...t, pieces: [diy.id, diy.elite] }));
+    assert.equal(lookup(diy.name, { ...v, team }).left, 16);
+    const special = lookup('星极');
+    assert.equal(special.merge, 2);
+    const twin = {
+      ...v,
+      board: [],
+      bench: [],
+      gold: 20,
+      shop: [0, 1].map((i) => ({ kind: 'char', i, chess: special.id, p: special.price })),
+    };
+    assert.ok(budget(twin, m, 0, [0]).ok);
+    assert.match(budget(twin, m, 0, [0, 1]).reason, /合成/);
+  }
+  assert.deepEqual({ v, m }, snapshot);
+}
+assert.ok(partial > 0 && selecting > 0);
+console.log('PASS market, shop guards and live/replay parity', { moments, usable, partial, selecting });

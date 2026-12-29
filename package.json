@@ -25,6 +25,7 @@
   "scripts": {
     "hub": "node scripts/start.js --hub",
     "test:hub": "node scripts/test-hub.mjs",
+    "test:hub-market": "node scripts/test-hub-market.cjs",
     "test:hub-sim": "node scripts/test-hub-sim.mjs",
     "test:hub-lab": "node --experimental-strip-types scripts/test-hub-lab.mjs",
     "test:hub-live": "node scripts/test-hub-live.cjs",

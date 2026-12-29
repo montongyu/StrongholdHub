@@ -8,6 +8,7 @@ import {
   ShieldCheck,
   ChartNoAxesColumn,
   Calculator,
+  Wallet,
   LayoutGrid,
   ArrowRight,
   Search,
@@ -32,6 +33,7 @@ export const pages = [
   ['协防记录', ShieldCheck],
   ['Boss 伤害', ChartNoAxesColumn],
   ['DPS 计算器', Calculator],
+  ['商店规划', Wallet],
 ] as const;
 type Group = Analysis['groups'][number];
 type Unit = { name: string; av: string; tier: number; keepBonds?: string[] };

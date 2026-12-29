@@ -1,0 +1,333 @@
+.market {
+  font-size: 1rem;
+  font-variant-numeric: tabular-nums;
+  --gap: clamp(13px, 2cqw, 22px);
+}
+.market-nav,
+.wallet,
+.fund,
+.fund span,
+.saving,
+.saving div,
+.target-op,
+.market-search,
+.market-tiers,
+.pool-row > span:first-child {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+}
+.market-nav {
+  flex-wrap: wrap;
+}
+.market .line {
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.market h2 {
+  margin: 0;
+  font-size: 1.13rem;
+}
+.market .market-card,
+.market .wallet {
+  background: var(--pane);
+  box-shadow: var(--depth);
+  border-radius: 20px;
+  padding: var(--gap);
+  min-width: 0;
+}
+.wallet {
+  margin: 20px 0 var(--gap);
+  flex-wrap: wrap;
+  justify-content: space-between;
+  row-gap: 14px;
+}
+.fund b,
+.saving input {
+  font-weight: 650;
+  font-size: 1.35rem;
+}
+.fund.balance,
+.market .text,
+.market .pool-row > b,
+.route-row b {
+  color: var(--blue);
+}
+.fund:first-child svg {
+  color: var(--gold);
+}
+.saving div {
+  background: var(--surface);
+  border-radius: 12px;
+  gap: 0;
+}
+.saving button {
+  color: var(--blue);
+}
+.saving input {
+  width: 44px;
+  text-align: center;
+  cursor: text;
+}
+.saving input::-webkit-inner-spin-button {
+  appearance: none;
+}
+.money-bar,
+.probability {
+  display: flex;
+  width: 100%;
+  height: 8px;
+  gap: 2px;
+  border-radius: 99px;
+  overflow: hidden;
+}
+.money-bar i,
+.probability i {
+  background: var(--blue);
+  transition: width 0.25s var(--ease-sheet);
+}
+.money-bar i:first-child {
+  background: var(--muted);
+}
+.money-bar i:nth-child(2) {
+  background: var(--gold);
+}
+.market-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1.15fr) minmax(325px, 1fr);
+  gap: var(--gap);
+  align-items: start;
+}
+.market-left {
+  display: grid;
+  gap: var(--gap);
+  min-width: 0;
+}
+.market-shop {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(62px, 1fr));
+  gap: 6px;
+  margin-top: 10px;
+}
+.market-shop button {
+  display: grid;
+  justify-items: center;
+  text-align: center;
+  gap: 6px;
+  min-width: 0;
+  padding: 9px 2px 6px;
+  font-size: 0.94rem;
+}
+.market-shop button > span:not(.face) {
+  max-width: 100%;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.market-shop button b {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  font-size: 1rem;
+}
+.market-shop .face {
+  width: 46px;
+}
+.market-shop .limited-slot .face {
+  filter: grayscale(0.8);
+  opacity: 0.72;
+}
+.market-shop button[aria-pressed='true'],
+.market-tiers button[aria-pressed='true'],
+.pool-row[aria-pressed='true'] {
+  background: var(--selection);
+  color: var(--blue);
+}
+.market p[role] {
+  margin-top: 12px;
+  color: var(--neg);
+  font-size: 1rem;
+}
+.target-op {
+  max-width: 100%;
+  text-align: left;
+  gap: 14px;
+}
+.target-op .face {
+  width: 56px;
+  flex-shrink: 0;
+}
+.target-op b {
+  display: block;
+  font-size: 1.25rem;
+}
+.target-op svg {
+  color: var(--blue);
+}
+.advice-banner {
+  padding: 13px 8px;
+  margin: 12px 0 16px;
+  text-align: center;
+  background: var(--selection);
+  color: var(--blue);
+  font-size: 1.09rem;
+  font-weight: 650;
+  border-radius: 14px;
+}
+.chances {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(188px, 100%), 1fr));
+  gap: 12px;
+}
+.route-row {
+  display: grid;
+  gap: 9px;
+  background: var(--surface);
+  padding: 14px;
+  border-radius: 15px;
+}
+.route-row b {
+  font-size: 1.23rem;
+}
+.market .route-row .line > span {
+  font-size: 1rem;
+  color: var(--ink);
+}
+.route-row strong {
+  font-size: 1rem;
+}
+.probability {
+  background: var(--fill);
+  height: 9px;
+}
+.probability i {
+  border-radius: inherit;
+}
+.hunt summary {
+  margin-top: 14px;
+  padding: 4px;
+  cursor: pointer;
+  color: var(--blue);
+}
+.hunt p {
+  font-size: 1rem;
+  margin-top: 10px;
+}
+.market-search {
+  background: var(--surface);
+  margin: 15px 0 9px;
+  border-radius: 12px;
+  padding: 4px 12px;
+}
+.market-search input {
+  flex: 1;
+  min-width: 0;
+  cursor: text;
+}
+.market-tiers {
+  gap: 3px;
+  justify-content: space-between;
+}
+.market-tiers button {
+  flex: 1;
+  padding: 4px 1px;
+  min-width: 0;
+  min-height: 40px;
+}
+.market-tiers button:first-child {
+  flex: 1.5;
+  white-space: nowrap;
+}
+.market-tiers .rank {
+  font-size: 1rem;
+}
+.pool-row {
+  width: 100%;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) repeat(3, 48px);
+  gap: 2px;
+  text-align: center;
+  padding: 8px;
+}
+.solo .pool-row {
+  grid-template-columns: minmax(0, 1fr) repeat(2, 54px);
+}
+.shop-heading {
+  flex-wrap: wrap;
+}
+.pool-row .face {
+  width: 36px;
+  flex-shrink: 0;
+}
+.pool-row > span:first-child {
+  text-align: left;
+}
+.columns {
+  font-weight: 600;
+  padding-block: 12px;
+  border-bottom: 1px solid var(--line);
+  margin-bottom: 4px;
+}
+.pool-list {
+  max-height: clamp(330px, 54vh, 660px);
+  overflow-y: auto;
+  scrollbar-width: thin;
+}
+.pool-list p {
+  padding: 20px 4px;
+  font-size: 1rem;
+}
+@container (max-width:870px) {
+  .chances {
+    grid-template-columns: 1fr;
+  }
+  .market-shop {
+    grid-template-columns: repeat(auto-fit, minmax(54px, 1fr));
+  }
+}
+@container (max-width:720px) {
+  .market-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .chances {
+    grid-template-columns: repeat(auto-fit, minmax(min(185px, 100%), 1fr));
+  }
+  .wallet {
+    display: grid;
+    grid-template-columns: 1fr auto;
+  }
+  .money-bar {
+    grid-column: 1/-1;
+  }
+  .pool-row {
+    grid-template-columns: minmax(0, 1fr) repeat(3, 42px);
+    padding-inline: 4px;
+  }
+  .market-shop {
+    grid-template-columns: repeat(auto-fit, minmax(60px, 1fr));
+  }
+  .pool-row .face {
+    width: 30px;
+  }
+}
+@container (max-width:370px) {
+  .market-shop {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  .market .saving,
+  .market .fund {
+    gap: 4px;
+  }
+  .market .saving input {
+    width: 35px;
+  }
+  .market .fund span svg {
+    display: none;
+  }
+  .pool-row {
+    font-size: 0.94rem;
+  }
+  .pool-row > span:first-child {
+    gap: 5px;
+  }
+}

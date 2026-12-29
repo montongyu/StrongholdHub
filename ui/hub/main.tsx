@@ -43,6 +43,7 @@ import './tier.css';
 import { Timeline } from './timeline';
 import './interaction.css';
 import { Forecast } from './forecast';
+import { MarketPage } from './market';
 import { unavailable, type Request, type Comparison } from '../../src/hub/simulation';
 import roster from '../../vendor/stronghold-lab/db.json';
 
@@ -307,12 +308,21 @@ function App() {
   }
   const name = realtime ? '实时对局' : id < 0 ? rec?.name : samples[id][0];
   const [page, setPage] = useState(0);
+  const [marketTarget, chooseTarget] = useState<number>();
   const data = realtime ? live?.analysis : rec?.analysis;
   const main = useRef<HTMLElement>(null);
   useEffect(() => {
     main.current?.scrollTo(0, 0);
   }, [page, rec, realtime]);
   const navigate = (i: number) => {
+    if (i === 9)
+      chooseTarget(
+        item?.kind === 'char'
+          ? item.chess
+          : chosen?.shop && 'chess' in chosen.unit
+            ? chosen.unit.chess
+            : undefined,
+      );
     compare();
     setPage(i);
     dismiss();
@@ -327,7 +337,13 @@ function App() {
   };
   function go(r: number) {
     const good = steps.findIndex(
-      (s) => s.state.round === r && !s.state.choosing && !s.state.layoutPending && s.state.shop.length,
+      (s) =>
+        s.state.round === r &&
+        !s.state.choosing &&
+        !s.state.selecting &&
+        !s.state.prepReady &&
+        !s.state.layoutPending &&
+        s.state.shop.length,
     );
     const i = good >= 0 ? good : steps.findIndex((s) => s.state.round === r);
     if (i >= 0) jump(i);
@@ -450,7 +466,6 @@ function App() {
     }
   }
   useEffect(() => {
-    if (panel === 'live') void checkConnection();
     if (panel) {
       play(false);
       modal.current?.showModal();
@@ -496,6 +511,11 @@ function App() {
         cmd.current('escape');
       }
       if (e.defaultPrevented || e.altKey || e.metaKey || e.repeat) return;
+      if (e.ctrlKey && e.code === 'KeyE') {
+        e.preventDefault();
+        cmd.current('tool:9');
+        return;
+      }
       if (e.ctrlKey && /^[1-9]$/.test(e.key)) {
         e.preventDefault();
         cmd.current('tool:' + (Number(e.key) - 1));
@@ -532,7 +552,11 @@ function App() {
             <button
               aria-pressed={realtime}
               disabled={busy}
-              onClick={() => (realtime ? dismiss() : show('live'))}
+              onClick={() => {
+                if (realtime) return dismiss();
+                void checkConnection();
+                show('live');
+              }}
             >
               <Radio />
               实时
@@ -546,7 +570,7 @@ function App() {
             {pages.map(([label, Icon], i) => (
               <button
                 key={label}
-                title={label + '　Ctrl+' + (i + 1)}
+                title={label + '　Ctrl+' + (i === 9 ? 'E' : i + 1)}
                 class={i === page ? 'active' : ''}
                 aria-current={i === page ? 'page' : undefined}
                 onClick={() => navigate(i)}
@@ -629,7 +653,19 @@ function App() {
             </button>
           </div>
         )}
-        {!busy && page !== 0 ? (
+        {!busy && page === 9 ? (
+          <MarketPage
+            key={realtime ? 'live' : rec?.revision}
+            v={v}
+            market={realtime ? live?.market : rec?.market}
+            target={marketTarget}
+            reserve={prefsState.reserve}
+            changeReserve={(reserve) => config({ ...prefsState, reserve })}
+            rounds={realtime ? [] : rounds}
+            go={go}
+            back={() => navigate(0)}
+          />
+        ) : !busy && page !== 0 ? (
           <ToolPage
             key={page + '-' + id + '-' + realtime}
             page={page}
@@ -760,7 +796,7 @@ function App() {
               )}
             </section>
             <section class="store">
-              <div class="line">
+              <div class="line shop-heading">
                 <h2>当前商店</h2>
                 {item && (
                   <button class="shop-focus" onClick={() => setFocus(undefined)}>
@@ -768,6 +804,10 @@ function App() {
                     <X />
                   </button>
                 )}
+                <button class="text" title="商店规划  Ctrl+E" onClick={() => navigate(9)}>
+                  商店规划
+                  <ChevronRight />
+                </button>
               </div>
               <div class="shop">
                 {v.shop.map((u) => (

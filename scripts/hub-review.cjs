@@ -113,6 +113,52 @@ module.exports = async (win) => {
   await waitFor(() => run('matchMedia("(prefers-color-scheme:dark)").matches'), 'dark theme applied');
   await click('.appearance');
   await waitFor(() => nativeTheme.themeSource === 'light', 'light theme');
+  for (const type of ['keyDown', 'keyUp']) wc.sendInputEvent({ type, keyCode: 'E', modifiers: ['control'] });
+  await shows('本局牌库');
+  assert.match(await run('document.querySelector(".target-op").innerText'), /风丸/);
+  assert.equal(await run('document.querySelectorAll(".pool-list .pool-row").length'), 88);
+  await shot('hub-market', 1280, 850, 'light');
+  await click('.market-shop button:nth-child(2)');
+  await shows('将触发合成');
+  await click('.market-shop button:first-child');
+  await shows('目标已加入预算');
+  await shows('预选后余 17');
+  assert.equal(await run('document.querySelector(".chances")'), null);
+  assert.equal(await run('document.querySelector(".balance b").innerText'), '9');
+  await click('[aria-label="增加保留金币"]');
+  assert.equal(await run('document.querySelector(".balance b").innerText'), '11');
+  await click('[aria-label="减少保留金币"]');
+  const checkReset = async () => {
+    assert.equal(await run('document.querySelector(".balance b").innerText'), '12');
+    assert.equal(await run('document.querySelectorAll(".market-shop [aria-pressed=true]").length'), 0);
+  };
+  await checkReset();
+  await click('.market-shop button:first-child');
+  for (const round of [7, 8]) {
+    await run(
+      `(()=>{const nav=document.querySelector('.market-nav select');nav.value='${round}';nav.dispatchEvent(new Event('change',{bubbles:true}))})()`,
+    );
+    assert.equal(await run('document.querySelector(".market-nav select").value'), String(round));
+  }
+  await checkReset();
+  await run(
+    'const hunt=document.querySelector(".market-search input");hunt.value="灵巧";hunt.dispatchEvent(new Event("input",{bubbles:true}))',
+  );
+  await click('.market-tiers button:nth-child(2)');
+  await click('.pool-list button:first-child');
+  await shows('留在 4 本找牌');
+  await shot('hub-market-dark', 1130, 800, 'dark');
+  await shot('hub-market-compact', 360, 720, 'light');
+  await run('document.querySelector(".pool-browser").scrollIntoView()');
+  await shot('hub-pool-compact', 360, 720, 'light');
+  win.setContentSize(1280, 850);
+  await pause(270);
+  await click('.market-nav button');
+  await shows('当前商店');
+  await click('.shop button:nth-child(3)');
+  await click('.shop-heading .text');
+  assert.match(await run('document.querySelector(".target-op").innerText'), /渡桥/);
+  await click('.market-nav button');
   await page(2);
   await shows('卡涅利安');
   assert.deepEqual(
@@ -308,7 +354,7 @@ module.exports = async (win) => {
   assert.ok(
     await run('(()=>{const s=document.querySelector("input[type=range]");return s.value===s.max})()'),
   );
-  const { steps, analysis } = require('../dist/hub/replay').analyze(
+  const { steps, analysis, market } = require('../dist/hub/replay').analyze(
     process.cwd(),
     'scripts/fixtures/records/fixture-v3_1_1-single-full.jsonl',
   );
@@ -331,7 +377,10 @@ module.exports = async (win) => {
   });
   await click('[aria-label="切换侧栏"]');
   await click('nav button:first-child');
-  await waitFor(() => run('!document.querySelector("dialog .primary").disabled'), 'simulated session');
+  await waitFor(
+    () => run('document.querySelector("dialog").open && !document.querySelector("dialog .primary").disabled'),
+    'simulated session',
+  );
   await click('dialog .primary');
   await shows('查看赛前 Ban 位');
   await click('main .empty button');
@@ -339,6 +388,7 @@ module.exports = async (win) => {
   current = {
     listening: true,
     state: eight,
+    market,
     revision: 101,
     frames: 10,
     age: 0,
@@ -351,6 +401,19 @@ module.exports = async (win) => {
   await waitFor(() => run('document.querySelector(".shell").dataset.source==="live"'), 'live view');
   onlyMain();
   await shot('hub-live', 360, 720, 'dark');
+  await click('.shop-heading .text');
+  await shows('本局牌库');
+  await click('.market-shop button:first-child');
+  await shows('目标已加入预算');
+  current = { ...current, state: { ...eight, gold: 8 } };
+  await waitFor(() => run('document.querySelector(".balance b")?.innerText==="8"'), 'new shop snapshot');
+  current = { ...current, state: eight };
+  await waitFor(
+    () => run('document.querySelector(".balance b")?.innerText==="12"'),
+    'original funds restored',
+  );
+  await click('.market-nav button');
+  await shows('当前商店');
   replace(
     'hub:simulate',
     () => new Promise((resolve) => setTimeout(() => resolve({ error: 'stale result' }), 1000)),

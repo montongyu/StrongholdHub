@@ -1,8 +1,9 @@
 import type { LiveStatus } from '../live/session';
-import type { ViewState } from '../engine/engine';
+import type { ViewState, LiveEngine } from '../engine/engine';
 import { project } from './state';
 import { analysis } from './analysis';
 import type { ChessData } from '../engine/chess';
+import { marketCatalog } from './market-catalog';
 
 export type Probe = {
   game: string | null;
@@ -18,6 +19,7 @@ export function buildLiveView(
   lastReceived: number,
   now: number,
   chess?: ChessData,
+  engine?: LiveEngine,
 ) {
   const phase = active ? (status?.phase ?? 'starting') : (status?.phase ?? 'idle');
   const age = lastReceived ? Math.max(0, Math.floor((now - lastReceived) / 1000)) : null;
@@ -59,6 +61,7 @@ export function buildLiveView(
     midJoin: !!status?.match?.midJoin,
     analysis: chess && (ready || prematch) ? analysis(raw, chess) : null,
     state: ready && raw.round ? project(raw) : null,
+    market: ready && raw.phase === 'prep' && chess && engine ? marketCatalog(engine, chess) : null,
   };
 }
 export type Live = ReturnType<typeof buildLiveView> & { revision?: number };

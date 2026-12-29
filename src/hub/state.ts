@@ -1,5 +1,6 @@
 import type { ViewState } from '../engine/engine';
 import type { Analysis } from './analysis';
+import type { Market } from './market-catalog';
 
 // Keep account profiles, raw packets and telemetry out of the decision engine.
 export function project(v: ViewState) {
@@ -23,6 +24,18 @@ export function project(v: ViewState) {
     decision,
   } = v;
   return {
+    upgrade: v.price,
+    selecting: !!v.options,
+    confirmedPool: v.banPool?.source === 'battle',
+    team: v.players
+      .filter((p) => p.seat !== mySeat)
+      .map((p) => ({
+        seat: p.seat,
+        eliminated: p.hp === 0,
+        complete: p.hp != null && (p.rosterSource === '302' || p.rosterSource === '306'),
+        pieces:
+          p.rosterSource === '379' ? p.lineup.map((u) => u.c) : [...p.board, ...p.bench].map((u) => u.c),
+      })),
     gameVersion,
     modeId,
     mapId,
@@ -63,4 +76,10 @@ export function project(v: ViewState) {
 }
 export type Position = ReturnType<typeof project>;
 export type Moment = { state: Position; time: number; frame: number };
-export type Recording = { steps: Moment[]; name: string; analysis: Analysis; revision?: number };
+export type Recording = {
+  steps: Moment[];
+  name: string;
+  analysis: Analysis;
+  revision?: number;
+  market: Market | null;
+};
