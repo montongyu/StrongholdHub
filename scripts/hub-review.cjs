@@ -1,5 +1,5 @@
 // Hidden-window smoke tests for the local Electron build. No live sessions.
-const { nativeTheme, BrowserWindow, ipcMain } = require('electron');
+const { nativeTheme, BrowserWindow, ipcMain, dialog } = require('electron');
 const fs = require('node:fs');
 const assert = require('node:assert/strict');
 const pause = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
@@ -158,7 +158,50 @@ module.exports = async (win) => {
   await click('.mark-label button');
   assert.equal(await run('document.querySelectorAll(".mark-row").length'), 2);
   await click('.mark-row[data-here=true] .mark-delete');
+  await click('.report-switch');
+  await waitFor(() => run('document.activeElement.matches(".trend-control")'), 'trend focused');
+  await press('Left');
+  assert.match(await run('document.querySelector(".trend-position").innerText'), /第 8 回合/);
+  await shot('hub-trend-compact', 360, 720, 'dark');
+  assert.ok(
+    await run('document.querySelector(".notes").scrollWidth<=document.querySelector(".notes").clientWidth'),
+  );
+  await shot('hub-trend', 1250, 810, 'light');
+  const choose = dialog.showSaveDialog;
+  const tmp = fs.mkdtempSync('shots/report-');
+  const file = tmp + '/check.txt';
+  try {
+    dialog.showSaveDialog = async () => ({ canceled: false, filePath: file });
+    const exportCheck = async (text) => {
+      await click('.trend-save button');
+      await waitFor(
+        () => run('document.querySelector(".trend-save").innerText.includes(' + JSON.stringify(text) + ')'),
+        text,
+      );
+    };
+    await exportCheck('已保存战报');
+    const output = fs.readFileSync(file, 'utf8');
+    assert.ok(output.includes('卫戍协议') && !output.includes('买风丸前') && !output.includes('.jsonl'));
+    assert.equal(output.trim().split('\n').length, 18);
+    await exportCheck('文件已存在');
+    assert.equal(fs.readFileSync(file, 'utf8'), output);
+    dialog.showSaveDialog = async () => ({ canceled: true });
+    await exportCheck('仅含回合统计');
+  } finally {
+    dialog.showSaveDialog = choose;
+    if (fs.existsSync(file)) fs.unlinkSync(file);
+    fs.rmdirSync(tmp);
+  }
+  await click('.trend-metrics button:nth-child(2)');
+  assert.ok(await run('!!document.querySelector(".trend-hp")'));
+  await click('.report-switch');
+  assert.equal(await run('document.querySelectorAll(".mark-row").length'), 1);
   await press('Escape');
+  await find('战报');
+  await accept();
+  await click('.trend-actions button:last-child');
+  await shows('第 9 回合');
+  assert.equal(await run('document.querySelector(".timeline input").value'), '277');
   await find('买风丸前');
   await accept();
   await shows('第 8 回合');

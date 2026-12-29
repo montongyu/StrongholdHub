@@ -44,6 +44,7 @@ import { Tier } from './tier';
 import './tier.css';
 import { Timeline } from './timeline';
 import { Bookmarks, loadMarks } from './bookmarks';
+import { Report, type ReportStatus } from './report';
 import { stamp, type Bookmark } from '../../src/hub/bookmarks';
 import './interaction.css';
 import { Forecast } from './forecast';
@@ -68,6 +69,7 @@ declare global {
       simulate: (request: Request) => Promise<Comparison>;
       cancel: () => void;
       record: (id: number | string) => Promise<Recording | null>;
+      report: (revision: number, frames: number[]) => Promise<ReportStatus>;
       recent: () => Promise<{ file: string; time: number }[]>;
       live: () => Promise<Live>;
       probe: () => Promise<Probe>;
@@ -385,6 +387,12 @@ function App() {
     seek(at);
     pick(0);
   };
+  const returnToBoard = (at: number) => {
+    show('');
+    navigate(0);
+    jump(at);
+    main.current?.scrollTo(0, 0);
+  };
   function go(r: number) {
     const good = steps.findIndex(
       (s) =>
@@ -522,7 +530,11 @@ function App() {
       if (!modal.current?.open) modal.current?.showModal();
       modal.current
         ?.querySelector<HTMLElement>(
-          panel === 'notes' ? '.mark-edit input' : '.finder-field input, .line button',
+          panel === 'notes'
+            ? '.mark-edit input'
+            : panel === 'report'
+              ? '.trend-control'
+              : '.finder-field input, .line button',
         )
         ?.focus();
     } else modal.current?.close();
@@ -642,6 +654,13 @@ function App() {
         run: () => show('library'),
       });
     if (!realtime && rec) {
+      entries.push({
+        id: 'report',
+        label: '本局战报',
+        keywords: '生命 金币 趋势 战报 导出',
+        icon: <History />,
+        run: () => show('report'),
+      });
       entries.push({
         id: 'notes',
         label: '复盘标记',
@@ -1221,7 +1240,13 @@ function App() {
       </main>
       <dialog
         class={
-          panel === 'forecast' ? 'forecast' : panel === 'find' ? 'commands' : panel === 'notes' ? 'notes' : ''
+          panel === 'forecast'
+            ? 'forecast'
+            : panel === 'find'
+              ? 'commands'
+              : panel === 'notes' || panel === 'report'
+                ? 'notes'
+                : ''
         }
         ref={modal}
         onScroll={dialogScroll}
@@ -1247,35 +1272,41 @@ function App() {
           <>
             <div class="line">
               <h2 id="heading">
-                {panel === 'notes'
-                  ? '复盘标记'
-                  : panel === 'forecast'
-                    ? (currentRequest?.optimize ? '站位优化' : '战前推演') + ' · 第 ' + round + ' 回合'
-                    : panel === 'library'
-                      ? '回放库'
-                      : panel === 'settings'
-                        ? '策略偏好'
-                        : panel === 'live'
-                          ? '连接实时对局'
-                          : '停止监听？'}
+                {panel === 'report'
+                  ? '本局战报'
+                  : panel === 'notes'
+                    ? '复盘标记'
+                    : panel === 'forecast'
+                      ? (currentRequest?.optimize ? '站位优化' : '战前推演') + ' · 第 ' + round + ' 回合'
+                      : panel === 'library'
+                        ? '回放库'
+                        : panel === 'settings'
+                          ? '策略偏好'
+                          : panel === 'live'
+                            ? '连接实时对局'
+                            : '停止监听？'}
               </h2>
+              {(panel === 'notes' || panel === 'report') && (
+                <button
+                  class="text report-switch"
+                  onClick={() => show(panel === 'notes' ? 'report' : 'notes')}
+                >
+                  {panel === 'notes' ? '本局战报' : '复盘标记'}
+                </button>
+              )}
               <button aria-label="关闭" onClick={() => show('')}>
                 <X />
               </button>
             </div>
-            {panel === 'notes' && rec && !realtime ? (
-              <Bookmarks
-                rec={rec}
-                index={index}
-                marks={marks}
-                change={setMarks}
-                jump={(at) => {
-                  show('');
-                  navigate(0);
-                  jump(at);
-                  main.current?.scrollTo(0, 0);
-                }}
-              />
+            {(panel === 'notes' || panel === 'report') && rec && !realtime ? (
+              <>
+                <div hidden={panel !== 'notes'}>
+                  <Bookmarks rec={rec} index={index} marks={marks} change={setMarks} jump={returnToBoard} />
+                </div>
+                {panel === 'report' && (
+                  <Report rec={rec} index={index} marks={marks ?? []} jump={returnToBoard} />
+                )}
+              </>
             ) : panel === 'forecast' ? (
               currentRequest && (
                 <>

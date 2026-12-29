@@ -5,6 +5,7 @@ contextBridge.exposeInMainWorld('hub', {
   cancel: () => ipcRenderer.send('hub:cancel'),
   theme: (value: string) => ipcRenderer.send('hub:theme', value),
   record: (id: number | string) => ipcRenderer.invoke('hub:replay', id),
+  report: (revision: number, frames: number[]) => ipcRenderer.invoke('hub:report', revision, frames),
   recent: () => ipcRenderer.invoke('hub:recent'),
   support: () => ipcRenderer.invoke('hub:support'),
   listen: () => ipcRenderer.invoke('live:start', { recordVideo: false, continuous: false }),

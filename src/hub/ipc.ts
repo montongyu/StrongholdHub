@@ -1,5 +1,7 @@
 import { BrowserWindow, dialog, ipcMain, Menu, app, nativeTheme } from 'electron';
-import { join } from 'node:path';
+import { extname, join } from 'node:path';
+import { writeFile } from 'node:fs/promises';
+import { formatReport, roundSummary, type RoundSummary } from './report';
 import { Worker } from 'node:worker_threads';
 import { statSync } from 'node:fs';
 import type { LiveEngine } from '../engine/engine';
@@ -44,7 +46,35 @@ export function installHub(
     idleTimeoutMs: 60000,
   });
   let version = 0,
-    record: { revision: number; frames: number[]; file: string; stamp: string } | undefined;
+    record:
+      | { revision: number; frames: number[]; file: string; stamp: string; summary: RoundSummary }
+      | undefined;
+  let saving = false;
+  ipcMain.handle('hub:report', async (event, revision: number, frames: unknown) => {
+    const owner = getWindow();
+    const source = record;
+    if (!owner || event.sender !== owner.webContents || !source || revision !== source.revision || saving)
+      return 'stale';
+    const report = formatReport(source.summary, frames);
+    if (!report) return 'invalid';
+    saving = true;
+    try {
+      const { canceled, filePath } = await dialog.showSaveDialog(owner, {
+        title: '导出本局战报',
+        defaultPath: '卫戍战报.txt',
+        filters: [{ name: '文本文件', extensions: ['txt'] }],
+      });
+      if (canceled || !filePath) return 'cancel';
+      if (source !== record || owner.isDestroyed()) return 'stale';
+      if (extname(filePath).toLowerCase() !== '.txt') return 'invalid';
+      await writeFile(filePath, '\uFEFF' + report, { encoding: 'utf8', flag: 'wx' });
+      return 'saved';
+    } catch (error) {
+      return (error as NodeJS.ErrnoException).code === 'EEXIST' ? 'exists' : 'failed';
+    } finally {
+      saving = false;
+    }
+  });
   let task: AbortController | undefined;
   let liveKey = '',
     liveRevision = 0;
@@ -169,7 +199,13 @@ export function installHub(
         try {
           if (active !== worker || stamp(file) !== fileStamp) throw Error('回放已更改');
           data.revision = ++version;
-          record = { revision: version, file, stamp: fileStamp, frames: data.steps.map((s) => s.frame) };
+          record = {
+            revision: version,
+            file,
+            stamp: fileStamp,
+            frames: data.steps.map((s) => s.frame),
+            summary: roundSummary(data.steps),
+          };
           resolve(data);
         } catch {
           reject(Error('回放已更改'));
