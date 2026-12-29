@@ -1,3 +1,7 @@
+# StrongholdHub · 卫戍终端
+
+本地开发版请阅读[使用说明](使用说明.md)。双击[启动卫戍终端.cmd](启动卫戍终端.cmd)进入新版对局界面。下文是 Arknights Live 上游文档，其中发布页的文件仅包含上游版本。
+
 <div align="center">
 
 # Arknights Live
