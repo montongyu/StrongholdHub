@@ -2,6 +2,7 @@ import { BrowserWindow, dialog, ipcMain, Menu, app } from 'electron';
 import { join } from 'node:path';
 import { Worker } from 'node:worker_threads';
 import type { Recording } from './state';
+import { recentRecords } from './records';
 
 const fixtures = [
   'v3_1_1-single-full',
@@ -12,17 +13,25 @@ const fixtures = [
   'v3_1-multi-early-stop',
 ];
 
-export function installHub(root: string, getWindow: () => BrowserWindow | null) {
+export function installHub(root: string, getWindow: () => BrowserWindow | null, recordsDir: () => string) {
+  ipcMain.handle('hub:recent', (e) => {
+    if (e.sender !== getWindow()?.webContents) return [];
+    return recentRecords(recordsDir());
+  });
   ipcMain.handle('hub:pin', (e, value) => {
     const win = getWindow();
     if (win && e.sender === win.webContents) win.setAlwaysOnTop(value === true);
   });
   let active: Worker | undefined;
-  ipcMain.handle('hub:replay', async (event, id: number) => {
+  ipcMain.handle('hub:replay', async (event, id: number | string) => {
     const owner = getWindow();
     if (!owner || event.sender !== owner.webContents) throw Error('窗口已关闭');
     let file: string;
-    if (id === -1) {
+    if (typeof id === 'string') {
+      const dir = recordsDir();
+      if (!(await recentRecords(dir)).some((r) => r.file === id)) throw Error('记录已移除');
+      file = join(dir, id);
+    } else if (id === -1) {
       const result = await dialog.showOpenDialog(owner, {
         title: '导入 Arknights Live 回放',
         properties: ['openFile'],

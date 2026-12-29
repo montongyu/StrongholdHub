@@ -27,19 +27,23 @@ import {
   ScanLine,
   Check,
   ChevronsUp,
+  RefreshCw,
+  Monitor,
 } from 'lucide-preact';
 import { advise, modes, targets, type Options } from '../../src/hub/advice.mjs';
 import type { Position, Recording } from '../../src/hub/state';
 import './tokens.css';
 import './hub.css';
 
-type Live = { listening: boolean; error?: string; phase?: string; state: Position | null };
+import type { Live, Probe } from '../../src/hub/live';
 type Unit = Position['board'][number] | Position['bench'][number] | Position['shop'][number];
 declare global {
   interface Window {
     hub: {
-      record: (id: number) => Promise<Recording | null>;
+      record: (id: number | string) => Promise<Recording | null>;
+      recent: () => Promise<{ file: string; time: number }[]>;
       live: () => Promise<Live>;
+      probe: () => Promise<Probe>;
       listen: () => Promise<void>;
       stop: () => Promise<void>;
       pin: (v: boolean) => Promise<void>;
@@ -102,6 +106,7 @@ function Field({
   swap?: number;
 }) {
   const map = v.mapId?.match(/^act3autochess_(m\d\d)$/)?.[1];
+  const spectator = !v.mySeat || (v.viewingSeat != null && v.viewingSeat !== v.mySeat);
   const image = map ? asset('maps/tunlab/maps', map + '-initial', 'webp') : '';
   return (
     <>
@@ -109,7 +114,7 @@ function Field({
         {image && v.round < 14 && <div class="land" style={{ backgroundImage: 'url("' + image + '")' }} />}
         <div class="grid">
           {v.board.map((u) => {
-            const locked = locks.includes(u.id),
+            const locked = !spectator && locks.includes(u.id),
               auto = !!u.star || !!u.eq.length || !!u.standInFor;
             const info = [
               u.n,
@@ -117,7 +122,7 @@ function Field({
               u.eqn.join('、'),
               u.d,
               '第' + (7 - u.x) + '行第' + (u.y - 1) + '列',
-              auto ? '自动保护' : locked ? '取消锁定' : '锁定在场',
+              spectator ? '观战中' : auto ? '自动保护' : locked ? '取消锁定' : '锁定在场',
             ]
               .filter(Boolean)
               .join(' · ');
@@ -129,7 +134,7 @@ function Field({
                 title={info}
                 aria-label={info}
                 aria-pressed={locked || auto}
-                disabled={auto}
+                disabled={auto || spectator}
                 onClick={() => toggle(u.id)}
               >
                 <Avatar u={u} />
@@ -166,8 +171,17 @@ function App() {
   const [pin, pinned] = useState(false),
     [panel, show] = useState(''),
     [prefsState, config] = useState<Omit<Options, 'locks'>>(prefs);
-  const [live, setLive] = useState<Live>({ listening: false, state: null }),
+  const [probe, setProbe] = useState<Probe | null | 'error'>(null);
+  const [recent, setRecent] = useState<{ file: string; time: number }[]>([]);
+  const [live, setLive] = useState<Live | null>(null),
     [realtime, watch] = useState(false);
+  useEffect(() => {
+    if (!realtime)
+      void api
+        .recent()
+        .then(setRecent)
+        .catch(() => setRecent([]));
+  }, [realtime, hidden]);
   const [locks, lock] = useState<number[]>([]),
     [variant, pick] = useState(0);
   const modal = useRef<HTMLDialogElement>(null),
@@ -175,7 +189,7 @@ function App() {
   const cmd = useRef<(c: string) => void>(() => {});
   const steps = rec?.steps ?? [],
     moment = steps[index],
-    v = realtime ? live.state : moment?.state;
+    v = realtime ? live?.state : moment?.state;
   const rounds = useMemo(() => [...new Set(steps.map((s) => s.state.round))], [rec]);
   const round = v?.round ?? 0;
   const result = useMemo(() => (v ? advise(v, { ...prefsState, locks }) : null), [v, prefsState, locks]);
@@ -196,7 +210,7 @@ function App() {
     const i = good >= 0 ? good : steps.findIndex((s) => s.state.round === r);
     if (i >= 0) jump(i);
   }
-  async function open(i: number) {
+  async function open(i: number | string) {
     if (realtime || modal.current?.open) return;
     const ticket = ++generation.current;
     load(true);
@@ -207,7 +221,7 @@ function App() {
       const data = await api.record(i);
       if (ticket !== generation.current || !data) return;
       setRec(data);
-      select(i);
+      select(typeof i === 'string' ? -2 : i);
       lock([]);
       jump(
         i === 0
@@ -215,7 +229,9 @@ function App() {
               0,
               data.steps.findIndex((s) => s.state.round === 8),
             )
-          : 0,
+          : typeof i === 'string'
+            ? data.steps.length - 1
+            : 0,
       );
     } catch {
       if (ticket === generation.current)
@@ -232,9 +248,10 @@ function App() {
     dismiss();
     try {
       await api.listen();
+      setLive(null);
       lock([]);
+      pick(0);
       watch(true);
-      setLive(await api.live());
     } catch {
       warn('无法启动监听，请检查游戏窗口和系统权限。');
     } finally {
@@ -245,7 +262,8 @@ function App() {
     if (!realtime) return;
     let done = false,
       waiting = false;
-    const poll = setInterval(async () => {
+    let previous = '';
+    async function update() {
       if (waiting) return;
       waiting = true;
       try {
@@ -253,16 +271,29 @@ function App() {
         if (done) return;
         if (!next.listening) {
           watch(false);
+          setLive(null);
           lock([]);
+          pick(0);
           warn(next.error ? '监听失败，已返回回放。请检查游戏窗口和系统权限。' : '监听结束，已返回回放。');
+          return;
         }
-        setLive((old) => (JSON.stringify(next) === JSON.stringify(old) ? old : next));
+        const key = JSON.stringify(next.state);
+        const changed = key !== previous;
+        if (changed) pick(0);
+        previous = key;
+        setLive((old) => (changed || !old ? next : { ...next, state: old.state }));
       } catch {
-        if (!done) setLive({ listening: true, state: null });
+        if (!done) {
+          previous = '';
+          setLive(null);
+          pick(0);
+        }
       } finally {
         waiting = false;
       }
-    }, 350);
+    }
+    void update();
+    const poll = setInterval(update, 350);
     return () => {
       done = true;
       clearInterval(poll);
@@ -284,7 +315,19 @@ function App() {
     localStorage.setItem('strategy', JSON.stringify(prefsState));
     pick(0);
   }, [prefsState]);
+  const checkId = useRef(0);
+  async function checkConnection() {
+    const id = ++checkId.current;
+    setProbe(null);
+    try {
+      const result = await api.probe();
+      if (id === checkId.current) setProbe(result);
+    } catch {
+      if (id === checkId.current) setProbe('error');
+    }
+  }
   useEffect(() => {
+    if (panel === 'live') void checkConnection();
     if (panel) {
       play(false);
       modal.current?.showModal();
@@ -365,6 +408,33 @@ function App() {
               策略偏好
             </button>
           </nav>
+          {recent.length > 0 && (
+            <>
+              <h3>本地回放</h3>
+              {recent.map((item) => (
+                <button
+                  class="sample"
+                  key={item.file}
+                  title={item.file}
+                  aria-current={!realtime && id === -2 && rec?.name === item.file ? 'true' : undefined}
+                  disabled={busy || realtime}
+                  onClick={() => open(item.file)}
+                >
+                  <History />
+                  <span>
+                    {new Date(item.time).toLocaleString('zh-CN', {
+                      month: '2-digit',
+                      day: '2-digit',
+                      hour: '2-digit',
+                      minute: '2-digit',
+                    })}
+                    <small>本机记录</small>
+                  </span>
+                  {id === -2 && rec?.name === item.file && !realtime && <Check />}
+                </button>
+              ))}
+            </>
+          )}
           <h3>示例回放</h3>
           {samples.map(([title, detail], i) => (
             <button
@@ -428,10 +498,28 @@ function App() {
             </button>
           </div>
         )}
+        {realtime && (
+          <div class="connection" role="status">
+            <Radio />
+            <strong>{live?.message ?? '同步暂时中断'}</strong>
+            {live && (
+              <small>
+                {live.midJoin ? '中途加入 · ' : ''}
+                {live.frames} 帧{live.age != null ? ' · ' + live.age + ' 秒前更新' : ''}
+              </small>
+            )}
+          </div>
+        )}
         {busy || !v || !v.round ? (
           <div class="empty" role="status">
             <ScanLine />
-            {busy ? '正在读取对局…' : realtime ? '正在等待游戏对局…' : '请导入回放或选择示例'}
+            {busy
+              ? '正在读取对局…'
+              : realtime
+                ? live?.stale || live?.warning
+                  ? '数据恢复后将自动更新'
+                  : '进入休整期后，这里会显示棋盘和换人建议'
+                : '请导入回放或选择示例'}
           </div>
         ) : (
           <div class="content">
@@ -545,11 +633,14 @@ function App() {
             </section>
             <section class="inspector">
               <div class="line">
-                <h2>换人建议</h2>
+                <h2>{!v.mapId || !v.modeId ? '基础盟约试算' : '换人建议'}</h2>
                 <button class="text" onClick={() => command('settings')}>
                   {prefsState.mode}优先 <Settings2 />
                 </button>
               </div>
+              {(!v.mapId || !v.modeId) && (
+                <p class="limited">缺少开局数据，仅对比基础特质。未核对地图、可部署位置和模式加成。</p>
+              )}
               {result && chosen ? (
                 <div class="plan">
                   {result.plans.length > 1 && (
@@ -697,6 +788,28 @@ function App() {
           </>
         ) : (
           <>
+            {panel === 'live' && (
+              <div class="probe" role="status">
+                <div>
+                  <Monitor />
+                  {probe === 'error'
+                    ? '窗口检测失败'
+                    : probe
+                      ? (probe.game ?? '未找到游戏，请先启动客户端')
+                      : '正在检查游戏窗口…'}
+                  <button title="重新检测" aria-label="重新检测" onClick={checkConnection} disabled={!probe}>
+                    <RefreshCw />
+                  </button>
+                </div>
+                {probe && probe !== 'error' && (
+                  <div>
+                    <Radio />
+                    {[probe.npcap ? 'Npcap' : '', probe.etw ? 'ETW' : ''].filter(Boolean).join(' / ') ||
+                      (probe.helper ? '未找到可用的监听方式' : '请重新构建原生工具')}
+                  </div>
+                )}
+              </div>
+            )}
             <p>
               {panel === 'live'
                 ? '通过 Arknights Live 在本机读取游戏网络流量，保存本局回放。可能需要管理员权限。不会录像或操作游戏。'
@@ -706,6 +819,10 @@ function App() {
               <button onClick={() => show('')}>取消</button>
               <button
                 class="primary"
+                disabled={
+                  panel === 'live' &&
+                  (!probe || probe === 'error' || !probe.game || !(probe.npcap || probe.etw))
+                }
                 onClick={
                   panel === 'live'
                     ? connect

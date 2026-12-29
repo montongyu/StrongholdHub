@@ -14,7 +14,9 @@ export function advise(v, { reserve = 0, locks = [], mode = '综合', target = '
   if (!v.mySeat || (v.viewingSeat != null && v.viewingSeat !== v.mySeat))
     return skip('当前视角不属于本机，已暂停建议。');
   if (!['V3_1_1', 'V3_1'].includes(v.gameVersion)) return skip('当前数据版本还未适配。');
-  if (!v.modeId || !v.mapId) return skip('缺少开局信息，暂时无法核对规则。');
+  // Mid-match captures lack the opening map and rules. Only compare the
+  // visible roster's base traits. Never invent a map, level or deploy limit.
+  const partial = !v.modeId || !v.mapId;
   if (v.phase !== 'prep' || v.choosing || v.prepReady) return skip('等待可调整阵容的休整阶段。');
   if (v.layoutPending || !v.board.length || v.gold == null) return skip('等待完整阵容和资金信息。');
   const owned = [...v.board, ...v.bench];
@@ -63,6 +65,13 @@ export function advise(v, { reserve = 0, locks = [], mode = '综合', target = '
       const result = evaluate(next, waiting, opts);
       const gain = score(result) - score(base) - cost * 0.22;
       if (gain <= 0) continue;
+      if (
+        partial &&
+        (result.active.length <= base.active.length ||
+          minus(base.active, result.active).length ||
+          minus(base.high, result.high).length)
+      )
+        continue;
       const key = next.slice().sort().join('|');
       if (seen.has(key)) continue;
       seen.add(key);
@@ -90,6 +99,10 @@ export function advise(v, { reserve = 0, locks = [], mode = '综合', target = '
   const plans = candidates.slice(0, 2);
   return {
     plans,
-    reason: plans.length ? '' : '保留原阵。当前预算和锁定条件下，未找到评分更高的单次换人方案。',
+    reason: plans.length
+      ? ''
+      : partial
+        ? '保留原阵。未发现能新增盟约且不降档的单次换人。'
+        : '保留原阵。当前预算和锁定条件下，未找到评分更高的单次换人方案。',
   };
 }

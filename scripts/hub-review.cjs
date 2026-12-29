@@ -40,7 +40,7 @@ module.exports = async (win) => {
   await click('[aria-label="下一回合"]');
   assert.equal(await state(), '第 9 回合');
   await click('[aria-label="上一回合"]');
-  await click('.sample');
+  await click('.sample[aria-current="true"]');
   await pause(1200);
   await shot('hub-dark', 1120, 750, 'dark');
   await click('[aria-label="策略偏好"]');

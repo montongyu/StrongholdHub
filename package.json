@@ -25,6 +25,7 @@
   "scripts": {
     "hub": "node scripts/start.js --hub",
     "test:hub": "node scripts/test-hub.mjs",
+    "test:hub-live": "node scripts/test-hub-live.cjs",
     "check:hub": "node scripts/start.js --hub --hub-check",
     "build:cap": "node scripts/build-capturer.js",
     "build:win": "node scripts/build-winhelper.js",

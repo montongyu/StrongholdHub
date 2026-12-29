@@ -4,7 +4,7 @@ import { app, BrowserWindow, clipboard, globalShortcut, ipcMain, Menu, nativeIma
 import * as fs from 'node:fs';
 import * as os from 'node:os';
 import {installHub, setupWindow} from '../hub/ipc';
-import {project} from '../hub/state';
+import {buildLiveView} from '../hub/live';
 import * as path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { loadChessData, ChessData } from '../engine/chess';
@@ -178,6 +178,7 @@ let liveStatus: LiveStatus | null = null;
 let liveStartedAt = 0;
 let liveStartTask: Promise<void> | null = null;
 let liveGeneration = 0;
+let hubLastReceived = 0;
 let closingConfirmed = false;
 let closingInProgress = false;
 
@@ -307,7 +308,7 @@ function createWindow(): void {
     ...(appIcon ? { icon: appIcon } : {}),
     backgroundColor: '#0b0f16',
     webPreferences: {
-      backgroundThrottling: !headless,
+      backgroundThrottling: !headless && !hubMode,
       preload: hubMode ? path.join(__dirname, '../hub/preload.js') : path.join(__dirname, 'preload.js'),
       contextIsolation: true,
       nodeIntegration: false,
@@ -1191,11 +1192,20 @@ app.whenReady().then(() => {
     app.quit();
   });
   if (hubMode) {
-    installHub(ROOT, () => win);
-    ipcMain.handle('hub:live', () => ({
-      listening: !!live, phase: liveStatus?.phase, error: liveStatus?.error,
-      state: live ? project(liveStream.engine.current) : null
-    }));
+    installHub(ROOT, () => win, () => appPaths.recordsDir);
+    ipcMain.handle('hub:live', () =>
+      buildLiveView(!!live, liveStatus, liveStream.engine.current, hubLastReceived, Date.now()));
+    ipcMain.handle('hub:probe', async () => {
+      const cap = findCapturer(appPaths.capturerExe);
+      const windows = await listWindows(appPaths.winHelperExe);
+      const hit = pickAutoGameWindow(windows);
+      return {
+        game: hit ? (hit.className === 'UnityWndClass' ? '明日方舟 · PC 客户端' : '明日方舟 · 候选窗口') : null,
+        npcap: !!cap && npcapPresent(),
+        etw: cap?.kind === 'builtin' && etwAvailable(),
+        helper: !!cap,
+      };
+    });
   }
   createWindow();
 
@@ -1762,6 +1772,7 @@ app.whenReady().then(() => {
     });
     const browsing = studioMode === 'replay' && studioSource === 'replay' && replay.hasRecord();
     liveStatus = null;
+    hubLastReceived = 0;
     liveStartedAt = Date.now();
     const session = new LiveSession(appPaths.liveCaptureScript, appPaths.capturerExe);
     const generation = ++liveGeneration;
@@ -1774,7 +1785,7 @@ app.whenReady().then(() => {
     // start 会重发悬浮窗缓存，先将离线预览的帧和推演一起换掉。
     resetLiveEngine();
     broadcastLive(true, true);
-    if (!isAutomatedShot) overlayController?.start(opts.hwnd, opts.title);
+    if (!hubMode && !isAutomatedShot) overlayController?.start(opts.hwnd, opts.title);
     syncSimHostLifecycle();
     liveTimer = setInterval(() => health.measure('live-broadcast', broadcastLive), 60);
     session.on('prematch', ({ frames: pmFrames }: { frames?: Frame[] }) => {
@@ -1792,6 +1803,7 @@ app.whenReady().then(() => {
     });
     session.on('match-start', (info?: { prematchFrames?: Frame[]; stamp?: string; dir?: string; matchIndex?: number; midJoin?: boolean }) => {
       if (live !== session) return;
+      hubLastReceived = 0;
       liveStartedAt = Date.now();
       resetLiveEngine();
       moduleReminders = new ModuleReminderTracker();
@@ -1838,6 +1850,7 @@ app.whenReady().then(() => {
     });
     session.on('frames', (batch: Frame[]) => {
       if (live !== session) return;
+      if (hubMode && batch.some(f => f.dir === 's2c')) hubLastReceived = Date.now();
       liveStatus = session.current;
       for (const f of batch) liveStream.pushFrame(f);
       moduleReminders.update(liveStream.engine, chess.charNames);

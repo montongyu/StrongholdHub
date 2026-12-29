@@ -33,8 +33,6 @@ for (const file of files) {
   const v = steps[0].state;
   for (const changed of [
     { mySeat: null },
-    { modeId: null },
-    { mapId: null },
     { phase: 'battle' },
     { prepReady: true },
     { viewingSeat: 99 },
@@ -52,6 +50,13 @@ const r8 = analyze(process.cwd(), dir + 'fixture-v3_1_1-single-full.jsonl').step
   (s) => s.state.round === 8,
 ).state;
 const first = advise(r8).plans[0];
+const joined = { ...r8, modeId: null, mapId: null };
+const partial = advise(joined).plans;
+assert.ok(partial.length > 0);
+assert.ok(partial.every((p) => p.activated.length && !p.down.length));
+assert.equal(advise({ ...joined, viewingSeat: 4 }).plans.length, 0);
+assert.equal(advise({ ...joined, layoutPending: true }).plans.length, 0);
+assert.equal(advise({ ...joined, gameVersion: null }).plans.length, 0);
 assert.equal(first.unit.n, '风丸');
 assert.equal(first.balance, 9);
 assert.deepEqual(first.activated, ['不屈']);

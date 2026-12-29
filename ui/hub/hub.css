@@ -12,6 +12,41 @@
 .hint {
   margin-top: 8px;
 }
+.connection,
+.probe div {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.probe {
+  background: var(--surface);
+  padding: 10px 14px;
+  border-radius: 14px;
+  margin-top: 14px;
+}
+.probe div {
+  min-height: 36px;
+  font-size: 0.875rem;
+}
+.probe svg,
+.connection svg {
+  color: var(--blue);
+}
+.probe button,
+.connection small {
+  margin-left: auto;
+}
+.connection {
+  padding: 9px var(--pad);
+  border-bottom: 1px solid var(--line);
+  font-size: 0.875rem;
+  background: var(--ground);
+}
+.limited {
+  margin-top: 7px;
+  line-height: 1.6;
+}
 :root {
   --paper: #fff;
   --ground: #f5f6f9;
