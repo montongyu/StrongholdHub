@@ -124,6 +124,55 @@ module.exports = async (win) => {
   assert.equal(await run('document.querySelector("#heading").innerText'), '策略偏好');
   await press('Escape');
   await waitFor(() => run('!document.querySelector("dialog").open'), 'close settings');
+  const initialAt = await run('document.querySelector(".timeline input").value');
+  const notes = async () => {
+    await press('M', ['control']);
+    await waitFor(() => run('document.activeElement.matches(".mark-edit input")'), 'bookmark editor');
+  };
+  const mark = async (text) => {
+    await run(
+      `(()=>{const input=document.querySelector('.mark-edit input');input.value=${JSON.stringify(text)};input.dispatchEvent(new Event('input',{bubbles:true}))})()`,
+    );
+    await click('.mark-edit .primary');
+    assert.equal(await run('document.querySelector(".mark-edit .primary").innerText'), '已标记');
+  };
+  await notes();
+  // A previous interrupted check may have left sample marks in the test profile.
+  while (await run('!!document.querySelector(".mark-delete")')) await click('.mark-delete');
+  await mark('买风丸前');
+  await press('Escape');
+  assert.ok(await run('!!document.querySelector(".bookmark-dot")'));
+  await click('[aria-label="下一回合"]');
+  await shows('第 9 回合');
+  await click('.marks-open');
+  await mark('换人之后');
+  await click('.mark-vs');
+  await shot('hub-marks', 1250, 810, 'light');
+  assert.match(await run('document.querySelector(".mark-diff").innerText'), /金币/);
+  assert.match(await run('document.querySelector(".mark-diff").innerText'), /精锐·陨星/);
+  await shot('hub-marks-compact', 360, 720, 'dark');
+  assert.ok(
+    await run('document.querySelector(".notes").scrollWidth<=document.querySelector(".notes").clientWidth'),
+  );
+  await click('.mark-row[data-here=true] .mark-delete');
+  await click('.mark-label button');
+  assert.equal(await run('document.querySelectorAll(".mark-row").length'), 2);
+  await click('.mark-row[data-here=true] .mark-delete');
+  await press('Escape');
+  await find('买风丸前');
+  await accept();
+  await shows('第 8 回合');
+  assert.equal(await run('document.querySelector(".timeline input").value'), initialAt);
+  win.setContentSize(1280, 850);
+  await pause(300);
+  await click('.open-library');
+  await click('.sample[aria-current=true]');
+  await waitFor(() => run('!!document.querySelector(".marks-open.marked")'), 'marks restored');
+  await notes();
+  assert.equal(await run('document.querySelector(".mark-edit input").value'), '买风丸前');
+  await click('.mark-delete');
+  await press('Escape');
+  assert.ok(await run('!document.querySelector(".bookmark-dot")'));
   onlyMain();
   await click('.simulate');
   for (let i = 0; i < 320; i++) {
@@ -348,8 +397,10 @@ module.exports = async (win) => {
   assert.equal(await basketBalance(), '7');
   await shot('hub-basket-compact', 360, 720, 'dark');
   await run('document.querySelector(".basket").scrollIntoView({block:"center"})');
-  await shot('hub-basket-items',360,720,'dark');
-  assert.ok(await run('Array.from(document.querySelectorAll(".basket li .face")).every(el=>el.offsetWidth<=36)'));
+  await shot('hub-basket-items', 360, 720, 'dark');
+  assert.ok(
+    await run('Array.from(document.querySelectorAll(".basket li .face")).every(el=>el.offsetWidth<=36)'),
+  );
   win.setContentSize(1250, 810);
   await pause(280);
   await click('.basket-switch button');
@@ -674,6 +725,8 @@ module.exports = async (win) => {
   await waitFor(() => run('document.querySelector(".shell").dataset.source==="live"'), 'live view');
   onlyMain();
   await shot('hub-live', 360, 720, 'dark');
+  await press('M', ['control']);
+  assert.ok(await run('!document.querySelector("dialog").open && !document.querySelector(".marks-open")'));
   await page(12);
   await shows('实时货架');
   assert.ok(await run('!document.querySelector(".cycle-controls select, .cycle-only")'));

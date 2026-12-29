@@ -80,6 +80,7 @@ export function project(v: ViewState) {
 export type Position = ReturnType<typeof project>;
 export type Moment = { state: Position; time: number; frame: number };
 export type Recording = {
+  fingerprint: string;
   steps: Moment[];
   name: string;
   analysis: Analysis;

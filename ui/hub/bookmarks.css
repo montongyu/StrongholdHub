@@ -1,0 +1,203 @@
+.transport .marks-open {
+  color: var(--blue);
+  border-radius: 10px;
+}
+.marks-open.marked svg {
+  fill: currentColor;
+}
+.bookmark-dot {
+  position: absolute;
+  top: -10px;
+  width: 7px;
+  height: 7px;
+  transform: translateX(-50%) rotate(45deg);
+  border-radius: 2px;
+  background: var(--gold);
+  box-shadow: 0 0 0 1.5px var(--pane);
+}
+.ticks output strong {
+  display: block;
+  max-width: 145px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: #ffde89;
+}
+dialog.notes {
+  width: min(570px, 94vw);
+  max-height: 88dvh;
+  padding: 20px;
+  overflow: auto;
+  background: var(--pane);
+}
+.mark-body {
+  margin-top: 12px;
+  display: grid;
+  gap: 12px;
+  grid-template-columns: minmax(0, 1fr);
+}
+.mark-edit,
+.mark-label,
+.mark-now,
+.mark-row,
+.mark-stats,
+.mark-stats span,
+.mark-dates,
+.mark-change {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.mark-now,
+.mark-stats,
+.mark-dates {
+  flex-wrap: wrap;
+}
+.mark-now span {
+  margin-left: auto;
+}
+.mark-edit input {
+  flex: 1;
+  min-width: 0;
+  cursor: text;
+  background: var(--surface);
+  padding: 10px 13px;
+  border-radius: 12px;
+}
+.mark-edit button {
+  padding: 9px 15px;
+  min-height: 42px;
+  border-radius: 12px;
+}
+.mark-label {
+  justify-content: space-between;
+  min-height: 34px;
+}
+.mark-body [role='alert'],
+.mark-delete:hover {
+  color: var(--neg);
+}
+.mark-blank {
+  padding: 25px 12px;
+  background: var(--surface);
+  text-align: center;
+  border-radius: 14px;
+}
+.mark-list {
+  max-height: 35dvh;
+  overflow: auto;
+  overscroll-behavior: contain;
+  padding: 4px;
+}
+.mark-row {
+  gap: 4px;
+  padding: 4px;
+  border-radius: 12px;
+}
+.mark-row[data-here='true'] {
+  background: var(--selection);
+}
+.mark-jump {
+  display: grid;
+  flex: 1;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  text-align: left;
+  min-width: 0;
+  padding: 8px;
+  gap: 8px;
+}
+.mark-jump b {
+  color: var(--blue);
+}
+.mark-jump span {
+  overflow-wrap: anywhere;
+}
+.mark-vs {
+  gap: 4px;
+}
+.mark-vs[aria-pressed='true'] {
+  color: var(--blue);
+  background: var(--selection);
+}
+.mark-delete {
+  color: var(--muted);
+}
+.mark-diff {
+  background: var(--surface);
+  padding: 14px;
+  border-radius: 16px;
+  display: grid;
+  gap: 10px;
+}
+.mark-stats {
+  justify-content: space-between;
+  gap: 6px;
+  border-block: 1px solid var(--line);
+  padding-block: 10px;
+}
+.mark-stats span {
+  gap: 4px;
+}
+.mark-stats svg,
+.mark-dates svg {
+  color: var(--blue);
+  width: 17px;
+}
+.mark-change {
+  align-items: start;
+}
+.mark-change b {
+  flex-shrink: 0;
+  color: var(--blue);
+}
+.mark-change span {
+  overflow-wrap: anywhere;
+}
+@media (width<530px) {
+  dialog.notes {
+    padding: 14px;
+  }
+  .mark-jump {
+    grid-template-columns: 1fr;
+    gap: 2px;
+  }
+  .mark-jump svg {
+    display: none;
+  }
+  .mark-edit button {
+    padding-inline: 9px;
+  }
+  .mark-edit button svg {
+    display: none;
+  }
+  .mark-stats {
+    font-size: 0.9rem;
+  }
+  .mark-now,
+  .mark-dates {
+    gap: 6px;
+  }
+}
+@media (width<460px) {
+  .transport:has(.marks-open) {
+    flex-wrap: wrap;
+    justify-content: space-between;
+  }
+  .transport:has(.marks-open) .timeline {
+    flex: 1 0 95%;
+    order: -1;
+  }
+  .transport:has(.marks-open) time {
+    display: block;
+  }
+}
+@media (width<365px) {
+  .transport:has(.marks-open) time {
+    display: none;
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .mark-diff,
+  .mark-row {
+    animation: reveal 0.18s ease-out;
+  }
+}

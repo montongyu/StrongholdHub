@@ -33,6 +33,7 @@ import {
   Swords,
   Shuffle,
   Search,
+  Bookmark as BookmarkIcon,
 } from 'lucide-preact';
 import { advise, modes, targets, type Options, type Plan } from '../../src/hub/advice.mjs';
 import type { Position, Recording } from '../../src/hub/state';
@@ -42,6 +43,8 @@ import { pages, ToolPage } from './pages';
 import { Tier } from './tier';
 import './tier.css';
 import { Timeline } from './timeline';
+import { Bookmarks, loadMarks } from './bookmarks';
+import { stamp, type Bookmark } from '../../src/hub/bookmarks';
 import './interaction.css';
 import { Forecast } from './forecast';
 import { MarketPage } from './market';
@@ -243,6 +246,7 @@ function App() {
   const [rec, setRec] = useState<Recording | null>(null),
     [index, seek] = useState(0),
     [id, select] = useState(0);
+  const [marks, setMarks] = useState<Bookmark[] | null>([]);
   const [busy, load] = useState(true),
     [error, warn] = useState(''),
     [playing, play] = useState(false);
@@ -354,6 +358,7 @@ function App() {
   const main = useRef<HTMLElement>(null);
   const sidebarScroll = useScrollHint();
   const mainScroll = useScrollHint();
+  const dialogScroll = useScrollHint();
   useEffect(() => {
     main.current?.scrollTo(0, 0);
   }, [page, rec, realtime]);
@@ -405,6 +410,7 @@ function App() {
       const data = await api.record(i);
       if (ticket !== generation.current || !data) return;
       setRec(data);
+      setMarks(loadMarks(data));
       select(typeof i === 'string' ? -2 : i);
       lock([]);
       jump(
@@ -514,7 +520,11 @@ function App() {
     if (panel) {
       play(false);
       if (!modal.current?.open) modal.current?.showModal();
-      modal.current?.querySelector<HTMLElement>('.finder-field input, .line button')?.focus();
+      modal.current
+        ?.querySelector<HTMLElement>(
+          panel === 'notes' ? '.mark-edit input' : '.finder-field input, .line button',
+        )
+        ?.focus();
     } else modal.current?.close();
   }, [panel]);
   useEffect(() => {
@@ -539,6 +549,7 @@ function App() {
     if (c === 'settings') show('settings');
     if (c === 'find') show('find');
     if (realtime) return;
+    if (c === 'notes' && rec) show('notes');
     if (c === 'import') void open(-1);
     if (c === 'prev' || c === 'next') go(rounds[pos + (c === 'prev' ? -1 : 1)]);
   }
@@ -554,10 +565,10 @@ function App() {
     mq.addEventListener('change', onSize);
     const esc = (e: KeyboardEvent) => {
       if (modal.current?.open || e.isComposing || e.defaultPrevented) return;
-      if (e.ctrlKey && e.code === 'KeyK' && !e.repeat) {
+      if (e.ctrlKey && (e.code === 'KeyK' || e.code === 'KeyM') && !e.repeat) {
         e.preventDefault();
         document.querySelector<HTMLElement>('.pick-pop:popover-open')?.hidePopover();
-        cmd.current('find');
+        cmd.current(e.code === 'KeyM' ? 'notes' : 'find');
         return;
       }
       if (e.key === 'Escape') {
@@ -630,6 +641,39 @@ function App() {
         icon: <History />,
         run: () => show('library'),
       });
+    if (!realtime && rec) {
+      entries.push({
+        id: 'notes',
+        label: '复盘标记',
+        keywords: '书签 备注 对比',
+        icon: <BookmarkIcon />,
+        hint: <kbd>Ctrl M</kbd>,
+        run: () => show('notes'),
+      });
+      const byFrame = new Map(rec.steps.map((s, i) => [s.frame, i]));
+      for (const mark of marks ?? []) {
+        const at = byFrame.get(mark.frame);
+        if (at == null) continue;
+        const s = rec.steps[at];
+        entries.push({
+          id: 'mark' + mark.frame,
+          label: mark.text || '快照 ' + (at + 1),
+          keywords: '书签 标记 备注',
+          icon: <BookmarkIcon />,
+          hint: (
+            <b>
+              R{s.state.round} · {stamp(s.time)}
+            </b>
+          ),
+          run: () => {
+            close();
+            navigate(0);
+            jump(at);
+            main.current?.scrollTo(0, 0);
+          },
+        });
+      }
+    }
     const market = realtime ? live?.market : rec?.market;
     if (v && market && !blocked(v, market)) {
       for (const u of v.shop) {
@@ -936,7 +980,7 @@ function App() {
                   >
                     <ChevronRight />
                   </button>
-                  <Timeline steps={steps} index={index} jump={jump} />
+                  <Timeline steps={steps} index={index} jump={jump} marks={marks ?? []} />
                   <button
                     class="rate"
                     aria-label={'播放速度 ' + speed + ' 倍'}
@@ -950,6 +994,15 @@ function App() {
                       <option value={r}>R{r}</option>
                     ))}
                   </select>
+                  <button
+                    class={'marks-open' + (marks?.some((x) => x.frame === moment.frame) ? ' marked' : '')}
+                    aria-label="复盘标记"
+                    aria-keyshortcuts="Control+M"
+                    title="复盘标记  Ctrl+M"
+                    onClick={() => command('notes')}
+                  >
+                    <BookmarkIcon />
+                  </button>
                 </div>
               )}
             </section>
@@ -1167,8 +1220,11 @@ function App() {
         )}
       </main>
       <dialog
-        class={panel === 'forecast' ? 'forecast' : panel === 'find' ? 'commands' : ''}
+        class={
+          panel === 'forecast' ? 'forecast' : panel === 'find' ? 'commands' : panel === 'notes' ? 'notes' : ''
+        }
         ref={modal}
+        onScroll={dialogScroll}
         aria-labelledby="heading"
         onCancel={() => show('')}
       >
@@ -1191,21 +1247,36 @@ function App() {
           <>
             <div class="line">
               <h2 id="heading">
-                {panel === 'forecast'
-                  ? (currentRequest?.optimize ? '站位优化' : '战前推演') + ' · 第 ' + round + ' 回合'
-                  : panel === 'library'
-                    ? '回放库'
-                    : panel === 'settings'
-                      ? '策略偏好'
-                      : panel === 'live'
-                        ? '连接实时对局'
-                        : '停止监听？'}
+                {panel === 'notes'
+                  ? '复盘标记'
+                  : panel === 'forecast'
+                    ? (currentRequest?.optimize ? '站位优化' : '战前推演') + ' · 第 ' + round + ' 回合'
+                    : panel === 'library'
+                      ? '回放库'
+                      : panel === 'settings'
+                        ? '策略偏好'
+                        : panel === 'live'
+                          ? '连接实时对局'
+                          : '停止监听？'}
               </h2>
               <button aria-label="关闭" onClick={() => show('')}>
                 <X />
               </button>
             </div>
-            {panel === 'forecast' ? (
+            {panel === 'notes' && rec && !realtime ? (
+              <Bookmarks
+                rec={rec}
+                index={index}
+                marks={marks}
+                change={setMarks}
+                jump={(at) => {
+                  show('');
+                  navigate(0);
+                  jump(at);
+                  main.current?.scrollTo(0, 0);
+                }}
+              />
+            ) : panel === 'forecast' ? (
               currentRequest && (
                 <>
                   {chosen && !currentRequest.optimize && (

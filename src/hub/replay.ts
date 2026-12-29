@@ -1,6 +1,7 @@
 import { parentPort, workerData } from 'node:worker_threads';
 import { basename } from 'node:path';
 import { statSync } from 'node:fs';
+import { createHash } from 'node:crypto';
 import { prepare, type Swap } from './simulation';
 import { readRecord } from '../engine/record';
 import { LiveEngine, detectSeat } from '../engine/engine';
@@ -32,7 +33,10 @@ export function analyze(root: string, file: string): Recording {
   const steps: Moment[] = [];
   let market: Recording['market'] = null;
   let last = '';
+  // Identify the replay independently of its filename or its temporary revision.
+  const digest = createHash('sha256');
   for (const [frame, f] of frames.entries()) {
+    digest.update(JSON.stringify([f.t, f.dir, f.msg, f.data.length])).update(f.data);
     engine.push(f);
     const v = engine.current;
     if (v.banPool?.source === 'prematch') prematch = v.banPool;
@@ -50,6 +54,7 @@ export function analyze(root: string, file: string): Recording {
   }
   if (!steps.length) throw Error('没有休整期记录');
   return {
+    fingerprint: digest.digest('hex'),
     name: basename(file),
     steps,
     market,

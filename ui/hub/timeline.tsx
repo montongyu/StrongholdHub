@@ -1,16 +1,17 @@
 import { useMemo, useState } from 'preact/hooks';
 import type { Moment } from '../../src/hub/state';
 import { Heart, Coins, Users } from 'lucide-preact';
-const clock = (t: number) =>
-  [Math.floor(t / 60000), Math.floor(t / 1000) % 60].map((x) => String(x).padStart(2, '0')).join(':');
+import { stamp as clock, type Bookmark } from '../../src/hub/bookmarks';
 export function Timeline({
   steps,
   index,
   jump,
+  marks,
 }: {
   steps: Moment[];
   index: number;
   jump: (at: number) => void;
+  marks: Bookmark[];
 }) {
   const [hover, setHover] = useState<number | null>(null);
   const max = Math.max(1, steps.length - 1);
@@ -19,6 +20,11 @@ export function Timeline({
     [steps],
   );
   const pointer = hover === null ? null : steps[hover];
+  const pins = useMemo(() => {
+    const offsets = new Map(steps.map((s, i) => [s.frame, i]));
+    return marks.map((mark) => ({ ...mark, at: offsets.get(mark.frame)! }));
+  }, [steps, marks]);
+  const note = pins.find((p) => p.at === hover);
   return (
     <>
       <div class="timeline">
@@ -42,11 +48,15 @@ export function Timeline({
           {cuts.map((at) => (
             <i key={at} style={{ left: (100 * at) / max + '%' }} />
           ))}
+          {pins.map(({ frame, at }) => (
+            <em class="bookmark-dot" key={frame} style={{ left: (100 * at) / max + '%' }} />
+          ))}
           {pointer && (
             <output style={{ left: 'clamp(36px, ' + (100 * hover!) / max + '%, 100% - 36px)' }}>
               <b>
                 R{pointer.state.round}　{clock(pointer.time)}
               </b>
+              {note && <strong>{note.text || '已标记'}</strong>}
               <span>
                 <Heart />
                 {pointer.state.hp ?? '—'} <Coins />

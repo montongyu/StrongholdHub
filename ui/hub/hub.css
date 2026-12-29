@@ -177,24 +177,24 @@ main {
   initial-value: transparent;
 }
 @media (forced-colors: none) {
-  :is(.shell > .sidebar, .shell > main, .cycle-list) {
+  :is(.shell > .sidebar, .shell > main, .cycle-list, dialog.notes, .mark-list) {
     --pane-thumb: transparent;
   }
-  :is(.shell > .sidebar, .shell > main, .cycle-list)::-webkit-scrollbar {
+  :is(.shell > .sidebar, .shell > main, .cycle-list, dialog.notes, .mark-list)::-webkit-scrollbar {
     width: 9px;
     height: 9px;
     background: transparent;
   }
-  :is(.shell > .sidebar, .shell > main, .cycle-list)::-webkit-scrollbar-thumb {
+  :is(.shell > .sidebar, .shell > main, .cycle-list, dialog.notes, .mark-list)::-webkit-scrollbar-thumb {
     border: 2px solid transparent;
     border-radius: 99px;
     background: var(--pane-thumb) padding-box;
   }
-  :is(.shell > .sidebar, .shell > main, .cycle-list)[data-scrolling] {
+  :is(.shell > .sidebar, .shell > main, .cycle-list, dialog.notes, .mark-list)[data-scrolling] {
     --pane-thumb: color-mix(in srgb, var(--ink) 40%, transparent);
   }
   @media (prefers-reduced-motion: no-preference) {
-    :is(.shell > .sidebar, .shell > main, .cycle-list):not([data-scrolling]) {
+    :is(.shell > .sidebar, .shell > main, .cycle-list, dialog.notes, .mark-list):not([data-scrolling]) {
       transition: background-color 0.2s, --pane-thumb 0.18s ease-out;
     }
   }
