@@ -2,6 +2,9 @@ const assert = require('node:assert/strict');
 const { readdirSync } = require('node:fs');
 const { analyze } = require('../dist/hub/replay');
 const { replayEvents } = require('../dist/hub/events');
+const { capture, decodeProgress, resumeAt, searchLibrary } = require('../dist/hub/reading');
+assert.ok(searchLibrary('2026/12/30 14:03:52 置顶 R8', '置顶 １２３０ r8'));
+assert.ok(!searchLibrary('单人 · 规程 17', '联合 17'));
 const {
   decodeLayouts,
   layoutOrder,
@@ -17,6 +20,21 @@ const path = 'scripts/fixtures/records/';
 const keys = new Set();
 for (const file of readdirSync(path).filter((x) => x.endsWith('.jsonl'))) {
   const rec = analyze('.', path + file);
+  const stop = Math.floor(rec.steps.length / 2);
+  const savedReading = capture(rec, stop);
+  const restored = decodeProgress(JSON.stringify(savedReading));
+  assert.equal(resumeAt(rec, restored), stop);
+  assert.equal(resumeAt({ ...rec, name: 'renamed' }, restored), stop);
+  assert.equal(resumeAt({ ...rec, fingerprint: 'f'.repeat(64) }, restored), -1);
+  assert.equal(resumeAt(rec, { ...restored, time: restored.time + 1 }), -1);
+  for (const invalid of [
+    null,
+    '{',
+    '{}',
+    JSON.stringify({ ...savedReading, frame: -1 }),
+    JSON.stringify({ ...savedReading, round: '1' }),
+  ])
+    assert.equal(decodeProgress(invalid), undefined);
   const events = replayEvents(rec.steps);
   assert.ok(
     events.every(

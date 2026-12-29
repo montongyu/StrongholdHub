@@ -1,0 +1,129 @@
+dialog:has(.library-shell) {
+  width: min(540px, 94vw);
+  padding: 18px;
+}
+.library-query,
+.library-row,
+.library-query .soft {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.library-query {
+  margin: 12px 0 4px;
+  gap: 10px;
+}
+.library-query .finder-field {
+  flex: 1;
+  min-width: 0;
+  height: 44px;
+  gap: 6px;
+  padding: 4px 6px 4px 12px;
+  background: var(--surface);
+  border-radius: 13px;
+  border: none;
+}
+.library-query .finder-field:focus-within {
+  box-shadow: 0 0 0 2px var(--blue);
+}
+.library-query .soft {
+  margin: 0;
+  padding: 0 12px;
+  min-height: 44px;
+}
+.library-query svg,
+.library-row svg {
+  width: 18px;
+  height: 18px;
+  flex: none;
+}
+.library {
+  grid-template-columns: minmax(0, 1fr);
+  max-height: min(60dvh, 550px);
+  padding: 2px 4px 8px;
+}
+.library-row {
+  border-radius: 13px;
+  gap: 2px;
+  margin-top: 2px;
+  padding-right: 3px;
+}
+.library-row:has([aria-current]) {
+  background: var(--tint);
+  color: var(--blue);
+}
+.library-row .sample[aria-current] {
+  background: transparent;
+}
+.library-row .sample {
+  flex: 1;
+  min-width: 0;
+  min-height: 46px;
+  gap: 9px;
+}
+.library-row .sample span {
+  overflow-wrap: anywhere;
+}
+.library-row .pin,
+.library-row .continue {
+  width: 40px;
+  height: 40px;
+  color: var(--muted);
+  padding: 0;
+}
+.library-row .continue {
+  color: var(--blue);
+  gap: 4px;
+  width: auto;
+  min-width: 60px;
+  padding-inline: 8px;
+  font-weight: 600;
+}
+.library-row .continue svg {
+  width: 14px;
+  fill: currentColor;
+}
+.library-row .pin[aria-pressed='true'] {
+  color: var(--blue);
+}
+.library-row .pin[aria-pressed='true'] svg {
+  fill: currentColor;
+}
+.library-more {
+  margin: 6px auto;
+}
+.library-shell [role='alert'] {
+  color: var(--neg);
+  margin: 10px;
+}
+@media (width<460px) {
+  dialog:has(.library-shell) {
+    padding: 14px 10px;
+  }
+  .library-query {
+    gap: 8px;
+    margin-inline: 4px;
+  }
+  .library-row .sample {
+    padding: 7px 6px;
+  }
+  .library-row .sample svg,
+  .library-query .soft svg {
+    display: none;
+  }
+  .library-query .soft {
+    padding: 0 10px;
+  }
+  .library-row .continue {
+    padding-inline: 3px;
+    min-width: 54px;
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .library-row .pin svg {
+    transition: transform 0.22s var(--ease-sheet);
+  }
+  .library-row .pin[aria-pressed='true'] svg {
+    transform: rotate(36deg);
+  }
+}

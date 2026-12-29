@@ -10,7 +10,7 @@ import { SimWorkerHostClient } from '../main/sim-service';
 import type { Live } from './live';
 import { compare, prepare, unavailable, type Request, type Inputs, type Comparison } from './simulation';
 import type { Recording } from './state';
-import { recentRecords } from './records';
+import { recentRecords, localKey } from './records';
 import { optimize } from './placement';
 import { supportCatalog } from './market-catalog';
 import { benchmark } from './benchmark';
@@ -177,7 +177,7 @@ export function installHub(
   });
   ipcMain.handle('hub:recent', (e) => {
     if (e.sender !== getWindow()?.webContents) return [];
-    return recentRecords(recordsDir());
+    return recentRecords(recordsDir(), Infinity);
   });
   let active: Worker | undefined;
   ipcMain.handle('hub:replay', async (event, id: number | string) => {
@@ -186,7 +186,7 @@ export function installHub(
     let file: string;
     if (typeof id === 'string') {
       const dir = recordsDir();
-      if (!(await recentRecords(dir)).some((r) => r.file === id)) throw Error('记录已移除');
+      if (!(await recentRecords(dir, Infinity)).some((r) => r.file === id)) throw Error('记录已移除');
       file = join(dir, id);
     } else if (id === -1) {
       const result = await dialog.showOpenDialog(owner, {
@@ -213,6 +213,8 @@ export function installHub(
         try {
           if (active !== worker || stamp(file) !== fileStamp) throw Error('回放已更改');
           data.revision = ++version;
+          data.libraryKey =
+            typeof id === 'string' ? localKey(id) : id === -1 ? 'import.' + data.fingerprint : 'sample.' + id;
           record = {
             revision: version,
             file,

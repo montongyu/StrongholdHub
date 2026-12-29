@@ -137,6 +137,37 @@ module.exports = async (win) => {
   await press('Escape');
   await waitFor(() => run('!document.querySelector("dialog").open'), 'close settings');
   const initialAt = await run('document.querySelector(".timeline input").value');
+  await click('[aria-label="上一回合"]');
+  await shows('第 7 回合');
+  const resumeAt = await run('document.querySelector(".timeline input").value');
+  await run("localStorage.removeItem('hub.pin.v1.sample.0')");
+  await click('.open-library');
+  await searchFor('单人 规程');
+  assert.equal(await run('document.querySelectorAll(".library .sample").length'), 1);
+  await click('.library .pin');
+  await click('[aria-label="清空搜索"]');
+  await shot('hub-library', 1250, 805, 'light');
+  await click('.library .sample[aria-current="true"]');
+  await shows('第 8 回合');
+  await click('.open-library');
+  await searchFor('置顶 r7');
+  await shot('hub-library-compact', 360, 740, 'dark');
+  assert.ok(
+    await run(
+      'document.querySelector(".library").scrollWidth<=document.querySelector(".library").clientWidth',
+    ),
+  );
+  assert.equal(await run('document.querySelector(".library .continue").innerText'), 'R7');
+  await searchFor('规程');
+  await click('.library .pin');
+  await click('.library .continue');
+  await shows('第 7 回合');
+  assert.equal(await run('document.querySelector(".timeline input").value'), resumeAt);
+  win.setContentSize(1280, 850);
+  await pause(220);
+  await click('[aria-label="下一回合"]');
+  await shows('第 8 回合');
+  assert.equal(await run('document.querySelector(".timeline input").value'), initialAt);
   await click('.event-open');
   await waitFor(
     () => run('document.querySelector(".event-dialog .current .finder-name")?.textContent==="第 8 回合"'),
@@ -840,6 +871,10 @@ module.exports = async (win) => {
   await shot('hub-aura', 1150, 790, 'dark');
   await page(7);
   await click('.open-library');
+  await waitFor(
+    () => run('!!document.querySelector(\'.library .sample[title$="v3_1_1-multi-full.jsonl"]\')'),
+    'load local cooperative records',
+  );
   await click('.library .sample[title$="v3_1_1-multi-full.jsonl"]');
   await shows('协防顺序');
   await shot('hub-assist', 1150, 790, 'dark');
@@ -873,6 +908,12 @@ module.exports = async (win) => {
   console.log('multi review', await run('document.querySelector(".audit-progress").innerText'));
   await shot('hub-audit-multi', 1150, 790, 'dark');
   await shot('hub-audit-multi-compact', 360, 740, 'light');
+  assert.ok(
+    await run(
+      'document.querySelector(".trend-actions").getBoundingClientRect().bottom <= document.querySelector(".notes").getBoundingClientRect().bottom',
+    ),
+    'round navigation visible',
+  );
   await press('Escape');
   win.setContentSize(1150, 790);
   await pause(240);
@@ -1139,6 +1180,10 @@ module.exports = async (win) => {
   await click('dialog [aria-label="关闭"]');
   await waitFor(() => run('!document.querySelector("dialog").open'), 'close dialog');
   await click('.open-library');
+  await waitFor(
+    () => run('!!document.querySelector(\'.library .sample[title$="single-full.jsonl"]\')'),
+    'load local single records',
+  );
   await click('.sample[title$="single-full.jsonl"]');
   await waitFor(
     () => run('document.querySelector("input[type=range]")?.valueAsNumber > 500'),

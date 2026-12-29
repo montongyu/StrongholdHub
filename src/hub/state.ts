@@ -82,6 +82,7 @@ export type Moment = { state: Position; time: number; frame: number };
 export type Recording = {
   outcomes: import('./settlements').Settlement[];
   fingerprint: string;
+  libraryKey?: string;
   steps: Moment[];
   name: string;
   analysis: Analysis;

@@ -273,6 +273,26 @@
     justify-content: center;
   }
 }
+@media (max-height: 830px) {
+  .round-report:has(.battle-review) {
+    gap: 8px;
+    margin-top: 8px;
+  }
+  .trend-leaks .trend-plot {
+    height: clamp(92px, 14dvh, 116px);
+  }
+  .trend-leaks .trend-position {
+    margin-bottom: 4px;
+  }
+  .battle-review .battle-check,
+  .battle-review .audit-progress {
+    margin-top: 4px;
+  }
+  .battle-review .audit-progress {
+    padding-top: 4px;
+    row-gap: 0;
+  }
+}
 @media (forced-colors: active) {
   .trend-dot,
   .trend-cursor {

@@ -7,7 +7,6 @@ import {
   History,
   Settings2,
   PanelLeft,
-  FolderOpen,
   ChevronLeft,
   ChevronRight,
   Coins,
@@ -19,12 +18,9 @@ import {
   ArrowDownRight,
   SlidersHorizontal,
   X,
-  Users,
-  User,
   Play,
   Pause,
   ScanLine,
-  Check,
   ChevronsUp,
   RefreshCw,
   Monitor,
@@ -42,6 +38,8 @@ import './hub.css';
 import { pages, ToolPage } from './pages';
 import { Tier } from './tier';
 import './tier.css';
+import { Library, samples, useReading } from './library';
+import { resumeAt, type LocalEntry, type Progress } from '../../src/hub/reading';
 import { Timeline } from './timeline';
 import { Events } from './events';
 import { Bookmarks, loadMarks } from './bookmarks';
@@ -82,7 +80,7 @@ declare global {
       cancel: () => void;
       record: (id: number | string) => Promise<Recording | null>;
       report: (revision: number, frames: number[]) => Promise<ReportStatus>;
-      recent: () => Promise<{ file: string; time: number }[]>;
+      recent: () => Promise<LocalEntry[]>;
       live: () => Promise<Live>;
       probe: () => Promise<Probe>;
       listen: () => Promise<void>;
@@ -93,14 +91,6 @@ declare global {
   }
 }
 const api = window.hub;
-const samples = [
-  ['单人 · 规程 17', '完整对局'],
-  ['联合 · 终极模拟', '完整对局'],
-  ['单人 · 提前结束', '短局'],
-  ['联合 · 历史版本', '完整对局'],
-  ['联合 · 中途加入', '缺少开局'],
-  ['联合 · 提前结束', '短局'],
-];
 const asset = (dir: string, name: string, ext = 'png') =>
   '../../../assets/' + dir + '/' + encodeURIComponent(name) + '.' + ext;
 const defaults = { mode: '综合', target: '', reserve: 0 };
@@ -270,16 +260,9 @@ function App() {
   const [panel, show] = useState(''),
     [prefsState, config] = useState<Omit<Options, 'locks'>>(prefs);
   const [probe, setProbe] = useState<Probe | null | 'error'>(null);
-  const [recent, setRecent] = useState<{ file: string; time: number }[]>([]);
+  useReading(rec, index);
   const [live, setLive] = useState<Live | null>(null),
     [realtime, watch] = useState(false);
-  useEffect(() => {
-    if (!realtime)
-      void api
-        .recent()
-        .then(setRecent)
-        .catch(() => setRecent([]));
-  }, [realtime, hidden]);
   const [locks, lock] = useState<number[]>([]),
     [variant, pick] = useState(0);
   const modal = useRef<HTMLDialogElement>(null),
@@ -443,7 +426,7 @@ function App() {
     const i = good >= 0 ? good : steps.findIndex((s) => s.state.round === r);
     if (i >= 0) jump(i);
   }
-  async function open(i: number | string) {
+  async function open(i: number | string, resume?: Progress) {
     if (realtime || (panel && panel !== 'library')) return;
     show('');
     const ticket = ++generation.current;
@@ -461,15 +444,20 @@ function App() {
       setMarks(loadMarks(data));
       select(typeof i === 'string' ? -2 : i);
       lock([]);
+      const at = resume ? resumeAt(data, resume) : -1;
+      if (resume && at < 0) warn('回放已变化，已打开默认位置。');
+      if (at >= 0) navigate(0);
       jump(
-        i === 0
-          ? Math.max(
-              0,
-              data.steps.findIndex((s) => s.state.round === 8),
-            )
-          : typeof i === 'string'
-            ? data.steps.length - 1
-            : 0,
+        at >= 0
+          ? at
+          : i === 0
+            ? Math.max(
+                0,
+                data.steps.findIndex((s) => s.state.round === 8),
+              )
+            : typeof i === 'string'
+              ? data.steps.length - 1
+              : 0,
       );
     } catch {
       if (ticket === generation.current)
@@ -577,7 +565,9 @@ function App() {
             ? '.mark-edit input'
             : panel === 'report'
               ? '.trend-control'
-              : '.finder-field input, .line button',
+              : panel === 'library'
+                ? '.library-query input'
+                : '.finder-field input, .line button',
         )
         ?.focus();
     } else modal.current?.close();
@@ -1546,54 +1536,17 @@ function App() {
                 </>
               )
             ) : panel === 'library' ? (
-              <div class="library" data-scroll-pane>
-                <button class="soft" disabled={busy} onClick={() => open(-1)} aria-label="导入回放">
-                  <FolderOpen />
-                  导入回放
-                </button>
-                {recent.length > 0 && (
-                  <>
-                    <h3>本地回放</h3>
-                    {recent.map((item) => (
-                      <button
-                        class="sample"
-                        key={item.file}
-                        title={item.file}
-                        aria-current={!realtime && id === -2 && rec?.name === item.file ? 'true' : undefined}
-                        disabled={busy || realtime}
-                        onClick={() => open(item.file)}
-                      >
-                        <History />
-                        <span>
-                          {new Date(item.time).toLocaleString('zh-CN', {
-                            month: '2-digit',
-                            day: '2-digit',
-                            hour: '2-digit',
-                            minute: '2-digit',
-                            second: '2-digit',
-                          })}
-                        </span>
-                        {id === -2 && rec?.name === item.file && !realtime && <Check />}
-                      </button>
-                    ))}
-                  </>
-                )}
-                <h3>示例回放</h3>
-                {samples.map(([title, detail], i) => (
-                  <button
-                    key={i}
-                    title={detail}
-                    class="sample"
-                    disabled={busy || realtime}
-                    aria-current={!realtime && i === id ? 'true' : undefined}
-                    onClick={() => open(i)}
-                  >
-                    {i === 0 || i === 2 ? <User /> : <Users />}
-                    <span>{title}</span>
-                    {i === id && !realtime && <Check />}
-                  </button>
-                ))}
-              </div>
+              <Library
+                rec={rec}
+                busy={busy || realtime}
+                open={open}
+                restore={(saved) => {
+                  if (!rec) return;
+                  const at = saved ? resumeAt(rec, saved) : index;
+                  if (at < 0) warn('上次位置已失效。');
+                  returnToBoard(at < 0 ? index : at);
+                }}
+              />
             ) : panel === 'settings' ? (
               <>
                 <label>
