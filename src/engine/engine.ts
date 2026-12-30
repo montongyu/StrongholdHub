@@ -811,6 +811,7 @@ export class LiveEngine {
   confirmedShop?: {
     frame: Frame; gold: number;
     gear: string[] | null; blocked: number[];
+    items: { id: number; name: string; elite: boolean; slot: number; holder: number }[] | null;
     offers: { index: number; price: number; name: string; item: boolean }[];
     units: { id: number; name: string; elite: boolean; slot: number }[];
   };
@@ -837,20 +838,28 @@ export class LiveEngine {
       units.push({ id: c.entityId, name: this.resolveUnit(this.seatUsed, c.chess).name,
         elite: isGolden(this.data, c.chess), slot });
     }
-    // Only report explicitly positioned, unequipped items. A device on the
-    // bench occupies a physical slot even if there is no operator in it.
+    // The bar contains only explicitly positioned items. Keep equipped IDs
+    // separately in the inventory so storage and merges can be verified.
     const blocked = positions.filter(u => u.f === 3 && u.x < 1 && u.y <= 0 && u.y > -10).map(u => 10 + u.y);
-    const equipped = new Set(chars.flatMap(c => c.equips));
+    const equipped = new Map(chars.flatMap(c => c.equips.map(e => [e, c.entityId] as const)));
     const gear = Array<string>(5).fill('');
+    const inventory = [];
+    const itemIds = new Set<number>();
     let complete = true;
     for (const it of items) {
-      if (equipped.has(it.entityId)) continue;
+      if (!it.entityId || itemIds.has(it.entityId) || !this.data.itemIds.has(it.chess)) { complete = false; break; }
+      itemIds.add(it.entityId);
+      const holder = equipped.get(it.entityId) ?? 0;
       const ps = positions.filter(p => p.f === 1 && p.e === it.entityId);
-      const i = ps.length === 1 ? 4 + ps[0].y : -1;
-      if (i < 0 || i > 4 || gear[i] || !this.data.itemIds.has(it.chess)) { complete = false; break; }
-      gear[i] = this.resolveUnit(this.seatUsed, it.chess).name;
+      const slot = holder ? 0 : ps.length === 1 ? 5 + ps[0].y : 0;
+      if (!holder && (slot < 1 || slot > 5 || gear[slot - 1])) { complete = false; break; }
+      const name = this.resolveUnit(this.seatUsed, it.chess).name;
+      if (slot) gear[slot - 1] = name;
+      inventory.push({ id: it.entityId, name, elite: isGolden(this.data, it.chess), slot, holder });
     }
-    this.confirmedShop = { frame, gold, offers: shelf, units, blocked, gear: complete ? gear : null };
+    inventory.sort((a, b) => a.id - b.id);
+    this.confirmedShop = { frame, gold, offers: shelf, units, blocked,
+      gear: complete ? gear : null, items: complete ? inventory : null };
   }
 
   private damageTracker: DamageTracker;

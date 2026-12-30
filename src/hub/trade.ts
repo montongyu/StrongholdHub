@@ -4,7 +4,7 @@ import type { LiveStatus } from '../live/session';
 
 export type TradeMode = 'auto' | 'fast' | 'ocr';
 export const isTradeMode = (x: unknown): x is TradeMode => x === 'auto' || x === 'fast' || x === 'ocr';
-type Action = { op: 'buy' | 'refresh' | 'sell' | 'gear'; target?: number; choice?: boolean; seq?: number };
+type Action = { op: 'buy' | 'refresh' | 'sell' | 'gear'; target?: number; item?: number; choice?: boolean; seq?: number };
 type Receipt = Omit<NonNullable<LiveEngine['confirmedShop']>, 'frame'> & {
   match: number;
   seat: number;
@@ -16,7 +16,8 @@ type Receipt = Omit<NonNullable<LiveEngine['confirmedShop']>, 'frame'> & {
 
 function request(f: Frame): Action | undefined {
   const p = f.data;
-  if (f.msg === 323) return { op: 'gear' };
+  if (f.msg === 323 && p.length >= 8)
+    return { op: 'gear', target: p.readUInt32BE(0), item: p.readUInt32BE(4) };
   if (f.msg === 315) return { op: 'refresh' };
   if (f.msg === 325 && p.length >= 4) return { op: 'sell', target: p.readUInt32BE(0) };
   if (f.msg === 317 && p.length >= 6 && p[4] <= 5 && p[5] <= 1)
@@ -64,7 +65,7 @@ export class TradeMonitor {
     if (f.msg === 306 && f.data.length && f.data[0] !== v.mySeat) return;
     const snapshot = engine.confirmedShop;
     if (!snapshot || snapshot.frame !== f) return this.invalidate();
-    const { gold, units, offers, gear, blocked } = snapshot;
+    const { gold, units, offers, gear, items, blocked } = snapshot;
     const action = this.pending;
     if (
       action &&
@@ -82,6 +83,7 @@ export class TradeMonitor {
       seat: v.mySeat,
       gold,
       gear,
+      items,
       blocked,
       units,
       offers,

@@ -1,4 +1,5 @@
 """In-memory foreground, shop and read-only receipts. No game window or global key hooks."""
+import json
 import runpy
 import sys
 import time
@@ -11,7 +12,26 @@ from app.controller import Controller
 from app.rules import Pause, STACK, SELL
 from app.service import catalog
 from app.simulator import ToyShop, VirtualClock, frame
-from hub_trade import TradeFeed, linked_controller, confirmed, inventory
+from hub_trade import TradeFeed, linked_controller, confirmed, inventory, gear_confirmed, acquired
+
+
+if "--receipts" in sys.argv:
+    receipts = json.load(sys.stdin)
+    seen = set()
+    for before, after in receipts:
+        action = after["action"]
+        op, target = action["op"], action["target"]
+        if op == "gear":
+            item = next(it for it in before["items"] if it["id"] == action["item"])
+            kind = {"盟约之币": "coin_wait", "拟态物质": "mimic_wait",
+                    "信标": "beacon_wait"}.get(item["name"], "store_wait")
+            target = (kind, item, target)
+            seen.add(kind)
+        else:
+            seen.add(op)
+        assert confirmed(before, after, op, target), (action, before["gear"], after["gear"])
+    assert {"coin_wait", "mimic_wait", "store_wait", "buy"} <= seen
+    print("PASS recorded equipment receipts", len(receipts))
 
 
 def unit(uid, slot, elite=False):
@@ -157,6 +177,102 @@ for fault in ("conflict", "moved", "grade", "unknown", "closed", "alias", "valid
 print("PASS linked refresh, purchase, triple, same-name reward, elite sale and safety stops")
 
 
+def with_items(packet, *items):
+    gear = [""] * 5
+    for item in items:
+        if item["slot"]:
+            gear[item["slot"] - 1] = item["name"]
+    return dict(packet, items=list(items), gear=gear)
+
+
+# Two identical icons, different entities and denominations. The screen keeps
+# showing the original balance and cannot identify either equipment slot.
+coin = dict(id=982, name="盟约之币", elite=True, slot=5, holder=0)
+small = dict(coin, id=983, elite=False, slot=4)
+held = unit(77, 6)
+blurred = replace(frame(occupied=(6,), money=10), gear=(-1,) * 5)
+start_coin = with_items(snapshot(blurred, 8, [held]), small, coin)
+paid = with_items(dict(start_coin, version=9, gold=12, action=dict(op="gear", target=77, item=982)), small)
+empty = with_items(dict(paid, version=10, gold=13, action=dict(op="gear", target=77, item=983)))
+assert inventory(start_coin, True)["equipment"][4] == "精锐·盟约之币"
+for fault in ("valid", "auto", "wrong-target", "wrong-item", "lost", "round", "retained", "unchanged",
+              "changed", "overlay", "missing"):
+    ctl, sim, feed = setup(blurred, start_coin, "auto" if fault == "auto" else "fast")
+    ctl.cfg["use_coin_gear"] = True
+    ctl.book.held[6] = "锏"
+    s = ctl.settle()
+    assert s.gear == (0, 0, 0, 1, 1) and s.equipment[4] == "盟约之币"
+
+    def drag(window, src, i, dst, slot):
+        assert (src, dst, slot) == ("gear", "bench_drag", 6)
+        reply = paid if i == 5 else empty
+        if fault == "lost":
+            return send(feed, {"waiting": True})
+        if fault == "wrong-target":
+            reply = dict(paid, action=dict(paid["action"], target=88))
+        if fault == "wrong-item":
+            reply = dict(paid, action=dict(paid["action"], item=983))
+        if fault == "round":
+            reply = dict(paid, round=15)
+        if fault == "unchanged":
+            reply = dict(paid, gold=10)
+        if fault == "retained":
+            reply = with_items(paid, coin)
+        if fault == "missing":
+            reply = dict(paid, items=None, gear=None)
+        if fault == "overlay":
+            window.s = replace(blurred, aligned=False)
+        send(feed, reply)
+
+    sim.on_drag = drag
+    if fault == "changed":
+        send(feed, with_items(dict(start_coin, version=9), small, dict(coin, id=984)))
+    if fault in ("valid", "auto"):
+        s = ctl.equipment(s)
+        assert s.money == 12 and s.gear == (0, 0, 0, 1, 0)
+        s = ctl.equipment(s)
+        assert s.money == 13 and not any(s.gear) and ctl.equipment(s) is s
+        assert [event[3] for event in sim.trace] == [5, 4]
+    else:
+        try:
+            ctl.equipment(s)
+            raise AssertionError(fault)
+        except Pause as exc:
+            assert "换卡" not in str(exc) and "补按 D" not in str(exc)
+            if fault == "overlay":
+                assert "已确认" in str(exc) and "12 金" in str(exc)
+        assert len(sim.trace) == int(fault != "changed"), sim.trace
+
+plain = dict(coin, name="维式重锤", elite=False)
+stored = dict(plain, slot=0, holder=77)
+store = with_items(start_coin, plain)
+stored_reply = with_items(dict(paid, gold=10), stored)
+assert gear_confirmed(store, stored_reply, ("store_wait", plain, 77))
+assert not gear_confirmed(store, with_items(stored_reply), ("store_wait", plain, 77))
+merged = with_items(paid, dict(plain, elite=True))
+assert acquired(store, merged, plain["name"]) and acquired(stored_reply, merged, plain["name"])
+assert not acquired(store, store, plain["name"])
+for fault in ("valid", "wrong"):
+    listing = frame(cards=("维式重锤", *shop.cards[1:]))
+    listed = with_items(snapshot(listing, 1))
+    listed["offers"][0]["item"] = True
+    ctl, sim, feed = setup(listing, listed)
+    def buy_item(window, slot):
+        assert slot == 1
+        # The purchased card disappears, while the equipment strip stays blank.
+        window.s = replace(listing, cards=("", *listing.cards[1:]), money=44)
+        reply = snapshot(window.s, 2, op="buy", target=0, choice=False)
+        send(feed, with_items(reply, plain if fault == "valid" else small))
+    sim.on_click = buy_item
+    if fault == "valid":
+        result = ctl._buy_gear(ctl.settle(), 0)
+        assert result.equipment[4] == plain["name"] and ctl.gear_names[4] == plain["name"]
+    else:
+        expect_stop(lambda: ctl._buy_gear(ctl.settle(), 0))
+    assert [event[1] for event in sim.trace] == ["click"]
+print("PASS server inventory, same-slot merge, storage, coin receipts, stale pixels and no repeat on failure")
+
+
 def burst(*, mode="fast", limit=0, keep=None, fault="", click=False, one=False, entry=None):
     # The server and the visible row run on independent clocks. The first
     # response is early, the second stalls past the old fixed cooldown.
@@ -166,7 +282,7 @@ def burst(*, mode="fast", limit=0, keep=None, fault="", click=False, one=False, 
     rows = [replace(row, signature=i) for i, row in enumerate(rows)]
     def packet(i):
         result = snapshot(rows[i], i+1, **({"op": "refresh"} if i else {}))
-        return dict(result, gear=[""] * 5, blocked=[])
+        return dict(result, gear=[""] * 5, items=[], blocked=[])
 
     ctl, sim, feed = setup(rows[0], packet(0), mode)
     ctl.continuous = not one and keep is None

@@ -29,8 +29,63 @@ def roster(r):
     return {u["id"]: u for u in r["units"]}
 
 
+def bar(r):
+    """Zero-based bar positions. Equipped items belong to their holder, not the bar."""
+    return {item["slot"] - 1: item for item in r.get("items") or () if item["slot"]}
+
+
+def project_gear(scene, r):
+    if not r or r.get("gear") is None:
+        return scene
+    names = tuple(r["gear"])
+    projected = replace(scene, gear=tuple(int(bool(n)) for n in names), equipment=names)
+    projected.hub_bar = bar(r)
+    return projected
+
+
+def acquired(before, after, name):
+    # Two copies can fuse in the same slot, or consume one copy on a holder.
+    def quantity(r):
+        return sum(2 if item["elite"] else 1 for item in r["items"] if item["name"] == name)
+    return (before.get("items") is not None and after.get("items") is not None
+            and quantity(after) > quantity(before)
+            and any(it["name"] == name and bar(before).get(i) != it for i, it in bar(after).items()))
+
+
+def gear_confirmed(before, after, plan):
+    kind, item, target = plan
+    action = after.get("action") or {}
+    if (identity(before) != identity(after) or after["version"] != before["version"] + 1
+            or action.get("op") != "gear" or action.get("item") != item["id"]
+            or action.get("target") != target or after.get("items") is None
+            or bar(before).get(item["slot"] - 1) != item or target not in roster(before)):
+        return False
+    old, new = roster(before), roster(after)
+    remaining = {it["id"]: it for it in after["items"]}
+    if kind == "store_wait":
+        return (old == new and shelf(before) == shelf(after)
+                and remaining.get(item["id"]) == dict(item, holder=target, slot=0))
+    if item["id"] in remaining:
+        return False
+    if kind == "coin_wait":
+        return (old == new and shelf(before) == shelf(after)
+                and after["gold"] == before["gold"] + (2 if item["elite"] else 1)
+                and remaining == {it["id"]: it for it in before["items"] if it != item})
+    if kind == "beacon_wait":
+        return target not in new and all(new.get(k) == v for k, v in old.items() if k != target)
+    if kind == "mimic_wait":
+        name = old[target]["name"]
+        return (is_choice(shelf(after)) and not old[target]["elite"]
+                and any(u["elite"] and u["name"] == name and u != old.get(k) for k, u in new.items())
+                and sum(u["name"] == name and not u["elite"] for u in old.values())
+                == 2 + sum(u["name"] == name and not u["elite"] for u in new.values()))
+    return False
+
+
 def confirmed(before, after, op, target):
     """Match one client action to its own new server state, including a possible triple."""
+    if op == "gear":
+        return gear_confirmed(before, after, target)
     action = after.get("action") or {}
     if (identity(before) != identity(after) or after["version"] != before["version"] + 1
             or action.get("op") != op or action.get("target") != target):
@@ -53,7 +108,7 @@ def confirmed(before, after, op, target):
     if not is_choice(a) and not is_choice(b) and target in b:
         return False
     if offer["item"]:
-        return old == new and target not in b
+        return old == new and (is_choice(a) or target not in b) and acquired(before, after, offer["name"])
     if len(added) != 1:
         return False
     unit = new[next(iter(added))]
@@ -96,7 +151,9 @@ def inventory(r, audit):
                           state="unknown" if blocked else "occupied" if u else "empty",
                           tier="unsure" if blocked else "elite" if u and u["elite"] else "normal"))
     cards = shelf(r)
-    gear = r.get("gear") or ["待核对"] * 5
+    items = bar(r)
+    gear = [("精锐·" if items.get(i, {}).get("elite") else "") + name
+            for i, name in enumerate(r.get("gear") or ["待核对"] * 5)]
     empty = [str(e["slot"]) for e in bench if e["state"] == "empty"]
     label = "备战席已同步" if audit else "商店已同步"
     message = dict(mode="audit" if audit else "preview", status="监听 · " + label,
@@ -139,11 +196,19 @@ class CheckedWindow(Proxy):
         return self.wrapped.key(key, *args, **kwargs)
 
     def drag(self, *args, **kwargs):
-        self.ctl.current()
+        if self.ctl.plan and self.ctl.plan[0] == "gear":
+            self.ctl.arm()
+        else:
+            self.ctl.current()
         return self.wrapped.drag(*args, **kwargs)
 
 
 class CheckedVision(Proxy):
+    def gear_changed(self, a, b, slot):
+        if hasattr(a, "hub_bar") and hasattr(b, "hub_bar"):
+            return a.hub_bar.get(slot) != b.hub_bar.get(slot)
+        return self.wrapped.gear_changed(a, b, slot)
+
     def scan(self, *args, **kwargs):
         if kwargs.get("fast") and self.ctl.baseline:
             kwargs["targets"] = ()  # do not queue a speculative row of OCR during a refresh
@@ -212,7 +277,7 @@ def linked_controller(base, feed, mode, report=None):
             self.w = CheckedWindow(self.w, self)
             self.v = CheckedVision(self.v, self)
             self.cfg["skip_free_check"] = False
-            (report or self.log)("监听已同步 · 买卖与刷新将核对服务器回执")
+            (report or self.log)("监听已同步 · 买卖、刷新与装备使用将核对服务器回执")
 
         def current(self, previous=None):
             end = self.clock() + 1.5
@@ -229,15 +294,19 @@ def linked_controller(base, feed, mode, report=None):
                     stop("未收到本次交易回执，已暂停，不会重复输入。")
                 self.wait(.012)
 
-        def bind(self, scene, r, *, initial=False):
+        def _matches_layout(self, scene, r):
             cards = shelf(r)
             active = tuple(i in cards for i in range(6))
             bench = {u["slot"] for u in r["units"] if u["slot"]}
-            if (not scene.aligned or "确认购买" in scene.cards or self.occupied(scene) != active
-                    or scene.kind != ("choice" if is_choice(cards) else "shop")
-                    or any(b != int(i in bench) for i, b in enumerate(scene.bench, 1)
-                           if b != -1 or i in self.book.allowed)):
+            return (scene.aligned and "确认购买" not in scene.cards and self.occupied(scene) == active
+                    and scene.kind == ("choice" if is_choice(cards) else "shop")
+                    and all(b == int(i in bench) for i, b in enumerate(scene.bench, 1)
+                            if b != -1 or i in self.book.allowed))
+
+        def bind(self, scene, r, *, initial=False):
+            if not self._matches_layout(scene, r):
                 stop("监听与画面的卡位或备战席不一致，已暂停。")
+            cards = shelf(r)
             for i, offer in cards.items():
                 known = self.equip_names if offer["item"] else self.names
                 if offer["name"] not in known:
@@ -247,31 +316,59 @@ def linked_controller(base, feed, mode, report=None):
                     stop("启动时商店名称与监听不一致，请等画面稳定后重试。")
             if initial and scene.money is not None and scene.money != r["gold"]:
                 stop("启动时金币与监听不一致，请等待同步。")
-            return replace(scene, money=r["gold"],
-                           cards=tuple(cards.get(i, {}).get("name", "") for i in range(6)),
-                           prices=tuple(cards.get(i, {}).get("price") for i in range(6)))
+            scene = replace(scene, money=r["gold"],
+                            cards=tuple(cards.get(i, {}).get("name", "") for i in range(6)),
+                            prices=tuple(cards.get(i, {}).get("price") for i in range(6)))
+            return project_gear(scene, r)
 
         def scan(self, image, fast=False, full=False):
             # Keep the upstream geometry, FREE, animation and confirmation overlay probes.
-            if fast or not self.linked or not self.baseline:
+            if not self.linked:
                 return super().scan(image, fast, full)
-            scene = super().scan(image, True, full)
-            if not scene.aligned:
-                return super().scan(image, False, full)
-            if self.in_flight or "确认购买" in scene.cards:
-                return scene
-            r = self.current()
-            self.last_scene = self.bind(scene, r)
+            scene = super().scan(image, fast or bool(self.baseline), full)
+            if not fast and self.baseline and not scene.aligned:
+                scene = super().scan(image, False, full)
+            if (not fast and self.baseline and scene.aligned and not self.in_flight
+                    and "确认购买" not in scene.cards):
+                self.last_scene = self.bind(scene, self.current())
+            else:
+                packet = feed.read()
+                if packet and not packet.get("waiting") and identity(packet) == self.session:
+                    scene = project_gear(scene, packet)
+                self.last_scene = scene
             return self.last_scene
+
+        def _equipment_receipt(self, op, target, before, label):
+            try:
+                r = self.current(before["version"])
+            except Pause as exc:
+                stop(f"{label}未确认，不会重复操作。{exc}")
+            if not confirmed(before, r, op, target):
+                stop(f"{label}回执与预期不符，请核对装备栏。不会重复操作。")
+            self.stats.event("装备回执", action=label, gold=r["gold"])
+            return r
 
         def settle(self, *args, **kwargs):
             if not self.linked:
                 return super().settle(*args, **kwargs)
+            receipt = None
+            if self.in_flight:
+                op, target, before = self.plan
+                offer = shelf(before).get(target) if op == "buy" else None
+                if op == "gear" or (offer and offer["item"]):
+                    label = (f"使用{target[1]['slot']}号格「{target[1]['name']}」" if op == "gear"
+                             else f"购买「{offer['name']}」")
+                    receipt = self._equipment_receipt(op, target, before, label)
+                    # Receipt proves the inventory change. Before any new input, wait
+                    # for a usable shop/choice and matching bench, not pixel deltas.
+                    kwargs["expect"] = lambda a: self._matches_layout(a, receipt)
             try:
                 scene = super().settle(*args, **kwargs)
                 if self.in_flight:
                     op, target, before = self.plan
                     r = self.current(before["version"])
+                    if receipt and r != receipt:
+                        stop("等待画面期间装备或商店又发生了变化。")
                     if not confirmed(before, r, op, target):
                         stop("交易回执与预期不符，已暂停，请核对商店和备战席。")
                 else:
@@ -280,8 +377,13 @@ def linked_controller(base, feed, mode, report=None):
             except Pause as exc:
                 if self.in_flight:
                     self._saw_motion = True  # suppress the original no-motion retry
+                    if receipt:
+                        detail = "商店或备战席画面尚未稳定" if "换卡并停稳" in str(exc) else str(exc)
+                        stop(f"{label}已确认，余额 {receipt['gold']} 金。{detail}，不会重复操作。")
                     stop(str(exc))
                 raise
+            if receipt:
+                self.log(f"监听 · {label}已确认，余额 {r['gold']} 金。")
             self.baseline = r
             self.in_flight = False
             self.last_settled = self.last_scene = scene
@@ -291,8 +393,9 @@ def linked_controller(base, feed, mode, report=None):
             if self.in_flight:
                 stop("上次操作尚未确认。")
             r = self.current()
-            if not self.baseline or roster(r) != roster(self.baseline) or shelf(r) != shelf(self.baseline):
-                stop("商店或持牌已变化，请核对后再启动。")
+            if (not self.baseline or roster(r) != roster(self.baseline) or shelf(r) != shelf(self.baseline)
+                    or r.get("items") != self.baseline.get("items")):
+                stop("商店、装备或持牌已变化，请核对后再启动。")
             check = self.bind(scene, r)
             if scene.cards != check.cards or scene.money != check.money:
                 stop("商店名称或余额发生变化，已暂停。")
@@ -352,6 +455,49 @@ def linked_controller(base, feed, mode, report=None):
                 self.arm()
             return super()._trigger_refresh(hold_ms)
 
+        def _sync_bar(self, s):
+            if not hasattr(s, "hub_bar"):
+                return
+            for i in range(5):
+                item = s.hub_bar.get(i)
+                self.gear_names[i] = item["name"] if item else ""
+                self.gear_elites[i] = bool(item and item["elite"])
+
+        def show(self, scene):
+            self._sync_bar(scene)
+            return super().show(scene)
+
+        def equipment(self, s):
+            if self.linked:
+                r = self.current()
+                if not self.baseline or r["version"] != self.baseline["version"]:
+                    stop("装备整理前商店已变化，请重新盘点。")
+                if "items" not in r:
+                    stop("当前监听版本不支持装备同步，请退出并重新打开卫戍终端。")
+                if r["items"] is None:
+                    stop("装备栏未完整同步，请等待本局商店更新。")
+                self._sync_bar(s)
+            return super().equipment(s)
+
+        def _drag_gear_to_bench(self, s, gear_idx, target_slot, **kwargs):
+            if not self.linked:
+                return super()._drag_gear_to_bench(s, gear_idx, target_slot, **kwargs)
+            from app.rules import BEACON_GEAR, COIN_GEAR, MIMIC_GEAR
+            kind = kwargs["wait_key"]
+            name = {"coin_wait": COIN_GEAR, "mimic_wait": MIMIC_GEAR,
+                    "beacon_wait": BEACON_GEAR, "store_wait": self.gear_names[gear_idx]}[kind]
+            r = self.current()
+            item = bar(r).get(gear_idx)
+            unit = next((u for u in r["units"] if u["slot"] == target_slot), None)
+            if (not item or item["name"] != name or not unit or not self.baseline
+                    or r["version"] != self.baseline["version"]):
+                stop(f"未确认装备 {gear_idx+1} 号格的「{name}」或目标干员，未拖动。")
+            if kind == "store_wait" and sum(x["holder"] == unit["id"] for x in r["items"]) >= 2:
+                self.book.mark_holder_full(target_slot)
+                stop(f"{target_slot} 号装备仓已满，未拖动。请重新盘点。")
+            plan = (kind, item, unit["id"])
+            return self.perform(super()._drag_gear_to_bench, s, "gear", plan, gear_idx, target_slot, **kwargs)
+
         def perform(self, fn, scene, op, target, *args, **kwargs):
             if not self.linked:
                 return fn(scene, *args, **kwargs)
@@ -388,7 +534,7 @@ def linked_controller(base, feed, mode, report=None):
                 return False
             if self.cfg["limit"] and self.stats.attempts >= self.cfg["limit"]:
                 return False
-            if any(before.get(k) != after.get(k) for k in ("gold", "gear", "blocked")):
+            if any(before.get(k) != after.get(k) for k in ("gold", "gear", "items", "blocked")):
                 return False
             if after.get("gear") is None or after.get("blocked"):
                 return False
@@ -502,6 +648,8 @@ def linked_controller(base, feed, mode, report=None):
             return self.perform(super().buy, s, "buy", i, i)
 
         def _purchase_gear_card(self, s, slot, *args, **kwargs):
+            if self.linked and (not self.baseline or self.baseline.get("items") is None):
+                stop("装备栏未完整同步，未购买装备。")
             return self.perform(super()._purchase_gear_card, s, "buy", slot, slot, *args, **kwargs)
 
         def sale(self, s, slot):
