@@ -34,7 +34,9 @@ def game(user):
 class Guard:
     def __init__(self):
         from hub_bans import BanFeed
+        from hub_trade import TradeFeed
         self.bans = BanFeed()
+        self.trade = TradeFeed()
         self.cancel = threading.Event()
         self.hwnd = None
         self.tasker = None
@@ -112,7 +114,11 @@ class Guard:
                 for line in sys.stdin.buffer:
                     if line.strip() == b"STOP":
                         break
-                    self.bans.receive(json.loads(line)["bans"])
+                    message = json.loads(line)
+                    if "trade" in message:
+                        self.trade.receive(message)
+                    else:
+                        self.bans.receive(message["bans"])
             finally:
                 self.stop("已停止")
 
@@ -287,8 +293,10 @@ def cycle(options, guard):
                                  refresh_key=cfg["refresh_key"], sell_key=cfg["sell_key"])
     try:
         w.check()
-        ctl = ScopedController(w, eye, vision, cfg, operators=ops, items=items,
-                               operator_meta=catalog_meta(), item_meta=catalog_item_meta())
+        from hub_trade import linked_controller
+        factory = linked_controller(ScopedController, guard.trade, options.get("tradeMode", "auto"), report)
+        ctl = factory(w, eye, vision, cfg, operators=ops, items=items,
+                      operator_meta=catalog_meta(), item_meta=catalog_item_meta())
         return trade(ctl, options, guard)
     except (Pause, platform_win.WindowStopped) as exc:
         raise Halt(str(exc)) from exc

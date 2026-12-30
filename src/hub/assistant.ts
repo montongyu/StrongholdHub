@@ -5,6 +5,7 @@ import { existsSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 import { createInterface } from 'node:readline';
+import { streamTrade, isTradeMode, type TradeMode, type TradeSource } from './trade';
 import type { controls } from './control';
 import type { SupportCatalog } from './market-catalog';
 
@@ -12,7 +13,14 @@ const failure = (error: string) => Response.json({ ok: false, error }, { status:
 const csp =
   "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self'; base-uri 'none'; form-action 'none'";
 
-function launch(root: string, catalog: SupportCatalog, offline: boolean, release: () => void) {
+function launch(
+  root: string,
+  catalog: SupportCatalog,
+  offline: boolean,
+  mode: TradeMode,
+  source: TradeSource,
+  release: () => void,
+) {
   const cwd = resolve(root, '../Stronghold/Core/stronghold-protocol-assistant');
   const embedded = join(root, 'runtime/python.exe');
   const python = existsSync(embedded) ? embedded : join(cwd, '.venv/Scripts/python.exe');
@@ -23,7 +31,7 @@ function launch(root: string, catalog: SupportCatalog, offline: boolean, release
   const folder = join(app.getPath('userData'), 'assistant');
   const child = spawn(
     python,
-    ['-B', '-s', '-u', '-X', 'utf8', script, folder, offline ? 'offline' : 'live'],
+    ['-B', '-s', '-u', '-X', 'utf8', script, folder, offline ? 'offline' : 'live', mode],
     {
       cwd,
       windowsHide: true,
@@ -31,6 +39,7 @@ function launch(root: string, catalog: SupportCatalog, offline: boolean, release
       env: { ...process.env, PYTHONPATH: '', PYTHONHOME: '' },
     },
   );
+  const unsubscribe = streamTrade(child.stdin, offline || mode === 'ocr' ? undefined : source);
   const portraits = new Map(catalog.portraits);
   const equipment = new Set(catalog.gear.map((g) => g.name));
   const pending = new Map<number, (value: Response) => void>();
@@ -43,12 +52,14 @@ function launch(root: string, catalog: SupportCatalog, offline: boolean, release
   function stop() {
     if (closing) return;
     closing = true;
+    unsubscribe();
     child.stdin.end('null\n');
     timer = setTimeout(() => child.kill(), 3500);
   }
   child.stdin.on('error', stop);
   child.once('error', stop);
   child.once('close', () => {
+    if (!closing) unsubscribe();
     closing = true;
     clearTimeout(timer);
     clearTimeout(heartbeat);
@@ -133,6 +144,7 @@ export function installAssistant(
   catalog: SupportCatalog,
   jobs: ReturnType<typeof controls>,
   offline: boolean,
+  source: TradeSource,
 ) {
   let session: ReturnType<typeof launch>;
   protocol.handle('hub-cycle', async (request) => {
@@ -148,7 +160,7 @@ export function installAssistant(
     if (command === 'open' && !session && jobs.available()) {
       const wc = win.webContents;
       const close = () => session?.stop();
-      session = launch(root, catalog, offline, () => {
+      session = launch(root, catalog, offline, isTradeMode(origin) ? origin : 'auto', source, () => {
         session = undefined;
         jobs.release(close);
         win.off('closed', close);

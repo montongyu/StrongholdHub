@@ -4,6 +4,7 @@ import { app, BrowserWindow, clipboard, globalShortcut, ipcMain, Menu, nativeIma
 import * as fs from 'node:fs';
 import * as os from 'node:os';
 import {installHub, setupWindow, caption} from '../hub/ipc';
+import {TradeMonitor} from '../hub/trade';
 import {liveBans} from '../hub/bans';
 import {buildLiveView} from '../hub/live';
 import {startupListener} from '../hub/startup';
@@ -188,6 +189,8 @@ let liveStartedAt = 0;
 let liveStartTask: Promise<void> | null = null;
 let liveGeneration = 0;
 let hubLastReceived = 0;
+const hubTrade = new TradeMonitor();
+let tradePolling = false;
 let closingConfirmed = false;
 let closingInProgress = false;
 
@@ -1205,6 +1208,10 @@ app.whenReady().then(() => {
   if (hubMode) {
     installHub(ROOT, () => win, () => hubCheck ? path.join(ROOT, 'scripts', 'fixtures', 'records') : appPaths.recordsDir, {
       chess, engine: () => liveStream.engine, hostScript: appPaths.simWorkerHostScript, spRoot: builtinRoot,
+      trade: {
+        read: () => hubTrade.read(live ? liveStatus : null, hubLastReceived, liveStartedAt),
+        polling: active => { tradePolling = active; live?.setTradePolling(active); },
+      },
       bans: () => liveBans(!!live, liveStatus, liveStream.engine.current, hubLastReceived, Date.now(), liveStartedAt),
       live: () => buildLiveView(!!live, liveStatus, liveStream.engine.current, hubLastReceived, Date.now(), chess, liveStream.engine),
     });
@@ -1862,11 +1869,15 @@ app.whenReady().then(() => {
       broadcastLive(true);
       syncSimHostLifecycle();
     });
+    session.setTradePolling(tradePolling);
     session.on('frames', (batch: Frame[]) => {
       if (live !== session) return;
       if (hubMode && batch.some(f => f.dir === 's2c')) hubLastReceived = Date.now();
       liveStatus = session.current;
-      for (const f of batch) liveStream.pushFrame(f);
+      for (const f of batch) {
+        liveStream.pushFrame(f);
+        if (hubMode) hubTrade.push(f, liveStream.engine, liveStartedAt);
+      }
       moduleReminders.update(liveStream.engine, chess.charNames);
       broadcastLive();
     });

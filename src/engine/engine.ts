@@ -806,6 +806,39 @@ const emptyState = (): ViewState => ({
 });
 
 export class LiveEngine {
+  // Only populated for a fully parsed local server frame. Never derive a
+  // transaction confirmation from optimistic ViewState or inferred hand slots.
+  confirmedShop?: {
+    frame: Frame; gold: number;
+    offers: { index: number; price: number; name: string; item: boolean }[];
+    units: { id: number; name: string; elite: boolean; slot: number }[];
+  };
+
+  private confirmShop(frame: Frame, offset: number, gold: number, offers: Offer[] | null,
+                      chars: RosterChar[], positions: UnitPos[]): void {
+    if (!offers && frame.data[offset] !== 0) return;
+    const shelf = (offers ?? []).map(o => ({
+      index: o.index, price: o.price, name: this.resolveUnit(this.seatUsed, o.chess).name,
+      item: this.data.itemIds.has(o.chess),
+    }));
+    if (shelf.some(o => o.index > 5 || !o.name) || new Set(shelf.map(o => o.index)).size !== shelf.length) return;
+    const units = [];
+    const slots = new Set<number>();
+    const ids = new Set<number>();
+    for (const c of chars) {
+      const ps = positions.filter(u => u.f === 0 && u.e === c.entityId);
+      if (!c.entityId || ids.has(c.entityId) || ps.length !== 1) return;
+      ids.add(c.entityId);
+      const { x, y } = ps[0];
+      const slot = x >= 1 && y >= 1 ? 0 : x <= 0 && y <= 0 && y > -10 ? 10 + y : -1;
+      if (slot < 0 || (slot && slots.has(slot))) return;
+      slots.add(slot);
+      units.push({ id: c.entityId, name: this.resolveUnit(this.seatUsed, c.chess).name,
+        elite: isGolden(this.data, c.chess), slot });
+    }
+    this.confirmedShop = { frame, gold, offers: shelf, units };
+  }
+
   private damageTracker: DamageTracker;
   private assistTracker: AssistTracker;
   private attributor: CovenantAttributor;
@@ -1236,6 +1269,7 @@ export class LiveEngine {
 
   /** 喂一帧，返回这一帧产生的步骤（可能 0 个）。 */
   push(frame: Frame): Step[] {
+    this.confirmedShop = undefined;
     const out: Step[] = [];
     this.maybeSelectVersion(frame);
     if (this.optimisticUntil && frame.t > this.optimisticUntil) {
@@ -2294,6 +2328,8 @@ export class LiveEngine {
       this.state.syncedAt = frame.t;
       const offers = parseShop(frame.data, h.shelf);
       if (offers) this.applyShop(offers, out, frame.t, '302');
+      if (mineExact && mine && signal?.phase === 'prep' && h.seat === this.mySeat && h.round === signal.round)
+        this.confirmShop(frame, h.shelf, h.gold, offers, mine.chars, mine.units);
     }
     this.syncPlayers();
     if (isNewRound) {
@@ -2410,6 +2446,8 @@ export class LiveEngine {
     if (contents) { this.layoutKnown = true; this.applyLayout(contents.units); }
     const offers = parseShop(p, 12);
     if (offers) this.applyShop(offers, out, frame.t, '306');
+    if (contents && p[0] === this.mySeat && p[3] === this.state.round)
+      this.confirmShop(frame, 12, p[5], offers, contents.roster.chars, contents.units);
     this.syncPlayers();
     if (!isNewRound && !out.length && structSig(this.state) !== structBefore && frame.t - this.lastStepAt > 2000) {
       this.emit(out, frame.t, 'sync', '状态同步', '服务器快照修正了画面');
@@ -2478,6 +2516,8 @@ export class LiveEngine {
     if (contents) { this.layoutKnown = true; this.applyLayout(contents.units); }
     const offers = parseShop(p, 19);
     if (offers) this.applyShop(offers, out, frame.t, '354');
+    if (contents && p[7] === this.mySeat && p[10] === this.state.round)
+      this.confirmShop(frame, 19, p[12], offers, contents.roster.chars, contents.units);
     this.syncPlayers();
     if (!out.length && structSig(this.state) !== structBefore && frame.t - this.lastStepAt > 2000) {
       this.emit(out, frame.t, 'sync', '状态同步', '回执修正了画面');

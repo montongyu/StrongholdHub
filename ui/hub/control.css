@@ -5,6 +5,50 @@
   grid-template-columns: repeat(2, 1fr);
   margin-right: auto;
 }
+.cycle-admin-note {
+  margin: 0;
+  color: var(--gold);
+  font-size: 0.9375rem;
+  font-weight: 600;
+  line-height: 1.5;
+}
+.cycle-title {
+  flex-wrap: wrap;
+}
+.trade-mode,
+.trade-signal {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.trade-signal {
+  font-size: 14px;
+  font-weight: 500;
+}
+.trade-mode button[aria-pressed='true']:disabled {
+  opacity: 1;
+}
+.trade-signal.synced::before {
+  content: '';
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #24ac62;
+}
+.cycle-title .trade-mode .segments {
+  grid-template-columns: repeat(3, 1fr);
+  margin: 0;
+}
+@container (width < 830px) {
+  .cycle-title .trade-mode {
+    order: 4;
+    width: 100%;
+    justify-content: space-between;
+  }
+  .cycle-title .trade-mode .segments {
+    width: auto;
+  }
+}
 .tool-page.cycle-full {
   max-width: 1520px;
   display: flex;

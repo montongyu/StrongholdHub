@@ -558,7 +558,19 @@ module.exports = async (win) => {
   await pause(300);
   if (await run('window.hub.cycle("read").then(s=>s.ready)')) await reviewAssistant();
   async function reviewAssistant() {
+    const adminNote = () => run('document.querySelector(".cycle-admin-note")?.textContent');
+    assert.equal(await adminNote(), '请用管理员方式启动');
+    const modes = '.trade-mode button';
+    assert.equal(await run('document.querySelectorAll(".trade-mode button").length'), 3);
+    await click(modes + ':nth-child(2)');
+    await shows('等待商店同步');
+    await click(modes + ':last-child');
+    await shows('画面识别');
+    await click(modes + ':first-child');
+    await shows('画面备用');
     await click('.open-workspace');
+    assert.equal(await run('document.querySelectorAll(".trade-mode button:disabled").length'), 3);
+    assert.equal(await adminNote(), '请用管理员方式启动');
     const workspace = () => wc.mainFrame.frames.find((f) => f.url.startsWith('hub-cycle://'));
     const inside = (code) => workspace()?.executeJavaScript(code);
     await waitFor(() => !!workspace(), 'assistant frame');

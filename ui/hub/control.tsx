@@ -261,7 +261,14 @@ function savedTargets(): string[] {
   } catch {}
   return [];
 }
-function CycleWorkspace() {
+const tradeModes = {
+  auto: '自动',
+  fast: '高速',
+  ocr: '兼容',
+} as const;
+type TradeMode = keyof typeof tradeModes;
+
+function CycleWorkspace({ mode }: { mode: TradeMode }) {
   const frame = useRef<HTMLIFrameElement>(null);
   const [origin, setOrigin] = useState('');
   const [error, setError] = useState('');
@@ -291,7 +298,7 @@ function CycleWorkspace() {
     }
     window.addEventListener('message', onMessage);
     void window.hub
-      .assistant('open')
+      .assistant('open', mode)
       .then((url) => {
         session = url;
         if (disposed || !url) return fail();
@@ -312,7 +319,7 @@ function CycleWorkspace() {
       window.removeEventListener('message', onMessage);
       fail();
     };
-  }, [retry]);
+  }, [retry, mode]);
   if (error)
     return (
       <div class="task-action" role="alert">
@@ -354,6 +361,10 @@ function CycleWorkspace() {
 export function AutoCyclePage({ reserve, preview }: { reserve: number; preview: () => void }) {
   const { state, busy, locked, send } = useTask(window.hub.cycle);
   const [full, setFull] = useState(false);
+  const [mode, setMode] = useState<TradeMode>(() => {
+    const saved = localStorage.getItem('hub.tradeMode');
+    return saved === 'fast' || saved === 'ocr' ? saved : 'auto';
+  });
   const [db, setDB] = useState<SupportCatalog>();
   const [query, search] = useState('');
   const [selected, pick] = useState(savedTargets);
@@ -394,6 +405,43 @@ export function AutoCyclePage({ reserve, preview }: { reserve: number; preview: 
             完整功能
           </button>
         </div>
+        <div
+          class="trade-mode"
+          title={full ? '退出工作台后可调整识别方式' : '自动优先使用监听，高速要求监听，兼容仅用画面识别'}
+        >
+          <span class={'trade-signal' + (mode !== 'ocr' && state?.tradeReady ? ' synced' : '')} role="status">
+            {mode === 'ocr'
+              ? '画面识别'
+              : state?.tradeReady
+                ? '商店已同步'
+                : mode === 'fast'
+                  ? '等待商店同步'
+                  : '画面备用'}
+          </span>
+          <div class="segments" role="group" aria-label="商店识别方式">
+            {(Object.keys(tradeModes) as TradeMode[]).map((key) => (
+              <button
+                aria-pressed={mode === key}
+                disabled={full || busy}
+                title={
+                  full
+                    ? '退出工作台后可切换'
+                    : key === 'auto'
+                      ? '启动时优先监听，未同步则使用画面识别'
+                      : key === 'fast'
+                        ? '仅在商店已同步时启动'
+                        : '仅使用原版画面识别'
+                }
+                onClick={() => {
+                  setMode(key);
+                  localStorage.setItem('hub.tradeMode', key);
+                }}
+              >
+                {tradeModes[key]}
+              </button>
+            ))}
+          </div>
+        </div>
         {full ? (
           <button class="task-stop" title="停止当前任务并返回快捷倒转" onClick={() => setFull(false)}>
             退出工作台
@@ -404,8 +452,9 @@ export function AutoCyclePage({ reserve, preview }: { reserve: number; preview: 
           </button>
         )}
       </div>
+      <p class="cycle-admin-note">请用管理员方式启动</p>
       {full ? (
-        <CycleWorkspace />
+        <CycleWorkspace mode={mode} />
       ) : (
         <>
           <div class="task-sheet">
@@ -445,7 +494,7 @@ export function AutoCyclePage({ reserve, preview }: { reserve: number; preview: 
                 <button
                   class="primary start-cycle"
                   disabled={locked || !sell.length || invalid}
-                  onClick={() => send('start', { sell, keep, reserve, limit })}
+                  onClick={() => send('start', { sell, keep, reserve, limit, tradeMode: mode })}
                 >
                   <Play />
                   启动倒转

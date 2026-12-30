@@ -2,6 +2,7 @@ import { spawn } from 'node:child_process';
 import { existsSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { createInterface } from 'node:readline';
+import { streamTrade, isTradeMode, type TradeMode, type TradeSource } from './trade';
 import type { Bans } from './bans';
 import type { SupportCatalog } from './market-catalog';
 
@@ -20,7 +21,13 @@ export type AiOptions = {
   strategy: 'model' | 'assisted';
   scale: 1 | 0.9;
 };
-export type CycleOptions = { sell: string[]; keep: string[]; limit: number; reserve: number };
+export type CycleOptions = {
+  tradeMode?: TradeMode;
+  sell: string[];
+  keep: string[];
+  limit: number;
+  reserve: number;
+};
 export type ControlStatus = {
   ready: boolean;
   busy: boolean;
@@ -29,6 +36,7 @@ export type ControlStatus = {
   models?: AiModel[];
   activeAI?: AiOptions;
   bans?: Bans;
+  tradeReady?: boolean;
 };
 export type Endpoint<T> = (command: 'read' | 'start' | 'stop', options?: T) => Promise<ControlStatus>;
 
@@ -52,8 +60,9 @@ export function validate(
       return { model, playMode, mode, strategy, scale };
     return;
   }
-  const { sell, keep, limit, reserve } = value as CycleOptions;
+  const { sell, keep, limit, reserve, tradeMode } = value as CycleOptions;
   if (
+    (tradeMode !== undefined && !isTradeMode(tradeMode)) ||
     ![0, 1, 5, 10].includes(limit) ||
     !Number.isInteger(reserve) ||
     reserve < 0 ||
@@ -72,7 +81,13 @@ export function validate(
     !sell.every((n) => roster.has(n) && !held.includes(n) && !keep.includes(n))
   )
     return;
-  return { sell: [...new Set(sell)], keep: [...new Set(keep)], limit, reserve };
+  return {
+    sell: [...new Set(sell)],
+    keep: [...new Set(keep)],
+    limit,
+    reserve,
+    ...(tradeMode ? { tradeMode } : {}),
+  };
 }
 
 export function controls(
@@ -81,6 +96,7 @@ export function controls(
   held: () => string[],
   check: boolean,
   readBans?: () => Bans | undefined,
+  trade?: TradeSource,
 ) {
   const script = join(root, 'scripts', 'hub-control.py');
   const dirs = {
@@ -170,9 +186,11 @@ export function controls(
                 child.stdin.write(JSON.stringify({ bans: bans ?? null }) + '\n');
               }, 500)
             : undefined;
+        let unsubscribe: (() => void) | undefined;
         const stop = () => {
           if (stopping) return;
           stopping = true;
+          unsubscribe?.();
           clearInterval(feed);
           messages[tool] = '正在停止';
           child.stdin.end('STOP\n');
@@ -208,6 +226,7 @@ export function controls(
           messages[tool] = '启动失败，请检查本地 Python 环境';
         });
         child.once('close', (code) => {
+          if (!stopping) unsubscribe?.();
           clearInterval(feed);
           detected = undefined;
           clearTimeout(timeout);
@@ -217,11 +236,13 @@ export function controls(
           running = undefined;
         });
         child.stdin.write(JSON.stringify(initial ? { ...options, bans: initial } : options) + '\n');
+        if ('sell' in options && options.tradeMode !== 'ocr') unsubscribe = streamTrade(child.stdin, trade);
       }
     }
     return {
       ready,
       busy: running?.tool === tool,
+      ...(tool === 'cycle' ? { tradeReady: !!trade?.read() } : {}),
       blocked: !!running && running.tool !== tool,
       message: messages[tool],
       ...(models ? { models, bans: readBans?.() ?? detected } : {}),

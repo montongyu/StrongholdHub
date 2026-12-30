@@ -518,7 +518,7 @@ export class LiveSession extends EventEmitter {
 
     // 3) 增量读 pcapng，纯战斗服 TCP 协议驱动实时状态与开局/结束
     this.tail = new PcapngTail(this.capture.pcapFile);
-    this.timer = setInterval(() => this.pump(), 250);
+    this.timer = setInterval(() => this.pump(), this.tradePolling ? 35 : 250);
     this.timer.unref?.();
 
     // 3b) 增量消费提权抓包器写入的热键事件，在 emitStatus('waiting') 前就绪，确保热键交接零盲区
@@ -875,7 +875,17 @@ export class LiveSession extends EventEmitter {
     return hadBattleTraffic;
   }
 
-  /** 每 250ms：读新包 → 分轨处理赛前 Ban 位与战斗帧 → 推进对局生命周期 → 定期核查抓包进程健康态。 */
+  /** 倒转读取现有监听时提高轮询频率，仍只使用同一个采集器。 */
+  private tradePolling = false;
+  setTradePolling(enabled: boolean): void {
+    if (this.tradePolling === enabled) return;
+    this.tradePolling = enabled;
+    if (!this.timer) return;
+    clearInterval(this.timer);
+    this.timer = setInterval(() => this.pump(), enabled ? 35 : 250);
+    this.timer.unref?.();
+  }
+
   private pump(): void {
     if (!this.tail || !this.opts || this.matchFinalizing || this.stopping) return;
     const flowEvents: FlowEvent[] = [];

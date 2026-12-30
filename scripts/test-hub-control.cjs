@@ -10,6 +10,8 @@ const ai = { model: 'v8', playMode: 'solo', mode: 'single', strategy: 'assisted'
 const cycle = { sell: ['远牙'], keep: ['阿米娅'], limit: 1, reserve: 5 };
 const validateCycle = (v, held = []) => validate('cycle', { ...cycle, ...v }, catalog, held);
 assert.deepEqual(validateCycle({}), cycle);
+assert.deepEqual(validateCycle({ tradeMode: 'fast' }), { ...cycle, tradeMode: 'fast' });
+assert.equal(validateCycle({ tradeMode: 'invalid' }), undefined);
 for (const opt of [
   { limit: -1 },
   { limit: 99 },

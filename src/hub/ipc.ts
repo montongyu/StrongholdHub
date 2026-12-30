@@ -34,6 +34,7 @@ type Context = {
   chess: ChessData;
   engine: () => LiveEngine;
   live: () => Live;
+  trade: import('./trade').TradeSource;
   bans: () => import('./bans').Bans | undefined;
   hostScript: string;
   spRoot: string;
@@ -59,8 +60,9 @@ export function installHub(
     },
     process.argv.includes('--hub-check'),
     ctx.bans,
+    ctx.trade,
   );
-  installAssistant(root, getWindow, catalog, control, process.argv.includes('--hub-check'));
+  installAssistant(root, getWindow, catalog, control, process.argv.includes('--hub-check'), ctx.trade);
   for (const tool of ['cycle', 'ai'] as const) {
     ipcMain.handle('hub:' + tool, (event, command, options) => {
       const owner = getWindow();

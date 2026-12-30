@@ -1,0 +1,299 @@
+"""Read-only live shop bridge for the pinned assistant. No game transport or input driver."""
+from dataclasses import replace
+import time
+
+
+class TradeFeed:
+    def __init__(self):
+        self.latest = (0, None)
+
+    def receive(self, message):
+        # Include time queued in the pipe, e.g. when Windows suspends a child.
+        age = time.time() - message["sent"] / 1000
+        self.latest = (time.monotonic() - age, message["trade"]) if age >= -0.2 else (0, None)
+
+    def read(self):
+        stamp, value = self.latest
+        return value if time.monotonic() - stamp < 1.25 else None
+
+
+def identity(r):
+    return tuple(r[k] for k in ("match", "round", "seat", "epoch"))
+
+
+def shelf(r):
+    return {5 - o["index"]: o for o in r["offers"]}
+
+
+def roster(r):
+    return {u["id"]: u for u in r["units"]}
+
+
+def confirmed(before, after, op, target):
+    """Match one client action to its own new server state, including a possible triple."""
+    action = after.get("action") or {}
+    if (identity(before) != identity(after) or after["version"] != before["version"] + 1
+            or action.get("op") != op or action.get("target") != target):
+        return False
+    old, new = roster(before), roster(after)
+    if any(old[k] != new[k] for k in old.keys() & new.keys()):
+        return False
+    gone = old.keys() - new.keys()
+    added = new.keys() - old.keys()
+    a, b = shelf(before), shelf(after)
+    if op == "refresh":
+        return old == new and a != b and after["gold"] >= before["gold"]
+    if op == "sell":
+        return gone == {target} and not added and a == b
+    offer = a.get(target)
+    if not offer or action.get("choice") != is_choice(a):
+        return False
+    if after["gold"] < before["gold"] - offer["price"]:
+        return False
+    if not is_choice(a) and not is_choice(b) and target in b:
+        return False
+    if offer["item"]:
+        return old == new and target not in b
+    if len(added) != 1:
+        return False
+    unit = new[next(iter(added))]
+    if unit["name"] != offer["name"]:
+        return False
+    if unit["elite"]:
+        return len(gone) == 2 and all(not old[k]["elite"] and old[k]["name"] == unit["name"] for k in gone)
+    return not gone
+
+
+def is_choice(cards):
+    return set(cards) in ({3, 4, 5}, {4, 5}) and all(o["price"] == 0 for o in cards.values())
+
+
+def narrow_detail(image, known):
+    """Independently re-read a short name. No substitution based on the expected operator."""
+    from vision.recognition import reader, native_left, _clean_known
+    size = image.shape[1::-1]
+    x, y = native_left(size, 12, 273)
+    right, bottom = native_left(size, 300, 317)
+    crop = image[max(0, y):bottom, max(0, x):right, :3]
+    if not crop.size:
+        return ""
+    import cv2 as cv
+    parts = [crop[:, :max(1, round(crop.shape[1] * ratio))] for ratio in (.17, .19, .21, .24)]
+    parts += [cv.resize(p, None, fx=1.5, fy=1.5, interpolation=cv.INTER_CUBIC) for p in parts]
+    names = [_clean_known(name, known) for name, score in reader().batch(parts) if score >= .97]
+    hits = [name for name in names if name in known]
+    return hits[0] if len(hits) >= 2 and len(set(hits)) == 1 else ""
+
+
+class Proxy:
+    def __init__(self, wrapped, controller):
+        self.wrapped, self.ctl = wrapped, controller
+
+    def __getattr__(self, key):
+        return getattr(self.wrapped, key)
+
+
+class CheckedWindow(Proxy):
+    def click(self, *args, **kwargs):
+        if kwargs.get("count") == 2 and self.ctl.plan and self.ctl.plan[0] == "buy":
+            self.ctl.arm()
+        else:
+            self.ctl.current()
+        return self.wrapped.click(*args, **kwargs)
+
+    def key(self, key, *args, **kwargs):
+        if self.ctl.plan and self.ctl.plan[0] == "sell" and key == self.ctl._sell_key():
+            self.ctl.arm()
+        elif not self.ctl.in_flight:
+            self.ctl.current()
+        return self.wrapped.key(key, *args, **kwargs)
+
+    def drag(self, *args, **kwargs):
+        self.ctl.current()
+        return self.wrapped.drag(*args, **kwargs)
+
+
+class CheckedVision(Proxy):
+    def scan(self, *args, **kwargs):
+        if kwargs.get("fast") and self.ctl.baseline:
+            kwargs["targets"] = ()  # do not queue a speculative row of OCR during a refresh
+        return self.wrapped.scan(*args, **kwargs)
+
+    def detail(self, image):
+        seen = self.wrapped.detail(image)
+        ctl = self.ctl
+        if (seen and seen not in ctl.names and seen not in ctl.equip_names and ctl.plan
+                and ctl.plan[0] == "sell" and not ctl.in_flight):
+            return narrow_detail(image, ctl.names) or seen
+        return seen
+
+
+def linked_controller(base, feed, mode, report=None):
+    if mode == "ocr":
+        return base
+    from app.rules import Pause
+
+    def stop(reason):
+        raise Pause(reason, fatal=True)
+
+    class LinkedController(base):
+        linked = False
+        baseline = None
+        plan = None
+        in_flight = False
+
+        def __init__(self, *args, **kwargs):
+            super().__init__(*args, **kwargs)
+            if self.mode != "实机":
+                return
+            initial = feed.read()
+            if not initial or initial.get("waiting"):
+                if mode == "fast":
+                    stop("高速模式需要本局商店同步。请切回自己的休整商店，等待监听更新后再启动。")
+                (report or self.log)("本次使用兼容识别 · 未收到完整商店数据")
+                return
+            self.linked = True
+            self.session = identity(initial)
+            self.pending_ids = {}
+            self.w = CheckedWindow(self.w, self)
+            self.v = CheckedVision(self.v, self)
+            self.cfg["skip_free_check"] = False
+            (report or self.log)("监听已同步 · 买卖与刷新将核对服务器回执")
+
+        def current(self, previous=None):
+            end = self.clock() + 1.5
+            while True:
+                value = feed.read()
+                if value is None:
+                    stop("商店监听中断，已暂停。请核对最近一次操作。")
+                if not value.get("waiting"):
+                    if identity(value) != self.session:
+                        stop("对局、回合或视角已变化，请重新启动倒转。")
+                    if previous is None or value["version"] > previous:
+                        return value
+                if self.clock() >= end:
+                    stop("未收到本次交易回执，已暂停，不会重复输入。")
+                self.wait(.012)
+
+        def bind(self, scene, r, *, initial=False):
+            cards = shelf(r)
+            active = tuple(i in cards for i in range(6))
+            bench = {u["slot"] for u in r["units"] if u["slot"]}
+            if (not scene.aligned or "确认购买" in scene.cards or self.occupied(scene) != active
+                    or scene.kind != ("choice" if is_choice(cards) else "shop")
+                    or any(b != int(i in bench) for i, b in enumerate(scene.bench, 1)
+                           if b != -1 or i in self.book.allowed)):
+                stop("监听与画面的卡位或备战席不一致，已暂停。")
+            for i, offer in cards.items():
+                known = self.equip_names if offer["item"] else self.names
+                if offer["name"] not in known:
+                    stop("监听商品名称未收录，请核对版本或使用兼容模式。")
+                if (initial and scene.cards[i] in self.names | self.equip_names
+                        and scene.cards[i] != offer["name"]):
+                    stop("启动时商店名称与监听不一致，请等画面稳定后重试。")
+            if initial and scene.money is not None and scene.money != r["gold"]:
+                stop("启动时金币与监听不一致，请等待同步。")
+            return replace(scene, money=r["gold"],
+                           cards=tuple(cards.get(i, {}).get("name", "") for i in range(6)),
+                           prices=tuple(cards.get(i, {}).get("price") for i in range(6)))
+
+        def scan(self, image, fast=False, full=False):
+            # Keep the upstream geometry, FREE, animation and confirmation overlay probes.
+            if fast or not self.linked or not self.baseline:
+                return super().scan(image, fast, full)
+            scene = super().scan(image, True, full)
+            if not scene.aligned:
+                return super().scan(image, False, full)
+            if self.in_flight or "确认购买" in scene.cards:
+                return scene
+            r = self.current()
+            self.last_scene = self.bind(scene, r)
+            return self.last_scene
+
+        def settle(self, *args, **kwargs):
+            if not self.linked:
+                return super().settle(*args, **kwargs)
+            try:
+                scene = super().settle(*args, **kwargs)
+                if self.in_flight:
+                    op, target, before = self.plan
+                    r = self.current(before["version"])
+                    if not confirmed(before, r, op, target):
+                        stop("交易回执与预期不符，已暂停，请核对商店和备战席。")
+                else:
+                    r = self.current()
+                scene = self.bind(scene, r, initial=not self.baseline)
+            except Pause as exc:
+                if self.in_flight:
+                    self._saw_motion = True  # suppress the original no-motion retry
+                    stop(str(exc))
+                raise
+            self.baseline = r
+            self.in_flight = False
+            self.last_settled = self.last_scene = scene
+            return scene
+
+        def prepare(self, scene, op, target=None):
+            if self.in_flight:
+                stop("上次操作尚未确认。")
+            r = self.current()
+            if not self.baseline or roster(r) != roster(self.baseline) or shelf(r) != shelf(self.baseline):
+                stop("商店或持牌已变化，请核对后再启动。")
+            check = self.bind(scene, r)
+            if scene.cards != check.cards or scene.money != check.money:
+                stop("商店名称或余额发生变化，已暂停。")
+            if op == "sell":
+                name, source = self.book.pending[target]
+                u = next((u for u in r["units"] if u["slot"] == target), None)
+                if not u or u["name"] != name or u["elite"] != (source == "待卖精锐"):
+                    stop(f"{target} 号格与待卖「{name}」的姓名或星级不符，未卖出。")
+                if self.pending_ids.get(target, u["id"]) != u["id"]:
+                    stop(f"{target} 号格的待卖干员已换位，请重新盘点。")
+                target = u["id"]
+                self.last_selection = None
+            self.plan = (op, target, r)
+
+        def arm(self):
+            if self.in_flight or not self.plan or self.current()["version"] != self.plan[2]["version"]:
+                stop("输入前商店状态已变化，已取消操作。")
+            self.w.check()
+            self.in_flight = True
+
+        def _trigger_refresh(self, hold_ms=None):
+            if self.linked:
+                self.arm()
+            return super()._trigger_refresh(hold_ms)
+
+        def perform(self, fn, scene, op, target, *args, **kwargs):
+            if not self.linked:
+                return fn(scene, *args, **kwargs)
+            self.prepare(scene, op, target)
+            try:
+                result = fn(scene, *args, **kwargs)
+                if self.in_flight:
+                    stop("未完成回执核对，已暂停。")
+                self.pending_ids = {k: uid for k, uid in self.pending_ids.items() if k in self.book.pending}
+                for u in self.baseline["units"]:
+                    if u["slot"] in self.book.pending:
+                        self.pending_ids.setdefault(u["slot"], u["id"])
+                return result
+            except Pause as exc:
+                if self.in_flight:
+                    stop(str(exc))
+                raise
+            finally:
+                self.plan = None
+
+        def refresh(self, s):
+            return self.perform(super().refresh, s, "refresh", None)
+
+        def buy(self, s, i):
+            return self.perform(super().buy, s, "buy", i, i)
+
+        def _purchase_gear_card(self, s, slot, *args, **kwargs):
+            return self.perform(super()._purchase_gear_card, s, "buy", slot, slot, *args, **kwargs)
+
+        def sale(self, s, slot):
+            return self.perform(super().sale, s, "sell", slot, slot)
+
+    return LinkedController

@@ -32,6 +32,7 @@
     "test:hub-cycle": "node scripts/test-hub-cycle.cjs",
     "test:hub-bookmarks": "node scripts/test-hub-bookmarks.cjs",
     "test:hub-report": "node scripts/test-hub-report.cjs",
+    "test:hub-trade": "node scripts/test-hub-trade.cjs",
     "test:hub-control": "node scripts/test-hub-control.cjs",
     "test:hub-ai": "node scripts/test-hub-ai.cjs",
     "test:hub-shelf": "node scripts/test-hub-shelf.cjs",

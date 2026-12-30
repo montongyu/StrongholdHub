@@ -10,6 +10,7 @@ import threading
 from urllib.parse import urlsplit
 
 sys.path.insert(0, os.getcwd())
+sys.path.insert(1, str(Path(__file__).resolve().parent))
 
 READ = {"/api/bootstrap", "/api/state", "/api/preview", "/api/calibrate_image",
         "/api/avatar", "/api/gear_icon"}
@@ -21,8 +22,13 @@ GAME = {"start", "refresh", "preview", "choice", "learn_floor", "benchmark", "au
 
 
 class Workspace:
-    def __init__(self, folder, offline):
+    def __init__(self, folder, offline, trade_mode="auto"):
         from app import service
+        from hub_trade import TradeFeed, linked_controller
+        self.trade = TradeFeed()
+        if not offline:
+            from app.controller import Controller
+            service.Controller = linked_controller(Controller, self.trade, trade_mode)
         service.LOCAL = folder
         service.DIAG = folder / "diagnostics"
         from web_ui import server
@@ -147,7 +153,7 @@ def main():
     if not offline:
         import platform_win
         platform_win.enable_dpi()
-    workspace = Workspace(Path(sys.argv[1]), offline)
+    workspace = Workspace(Path(sys.argv[1]), offline, sys.argv[3] if len(sys.argv) > 3 else "auto")
     if not offline:
         threading.Thread(target=platform_win.hotkeys,
                          args=(workspace.closed, workspace.toggle, workspace.engine.stop), daemon=True).start()
@@ -159,6 +165,9 @@ def main():
                 job = json.loads(line)
                 if job is None:
                     break
+                if "trade" in job:
+                    workspace.trade.receive(job)
+                    continue
                 jobs.put(job)
         finally:
             # Stop even if the renderer died during OCR or calibration.
