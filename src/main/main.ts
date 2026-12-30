@@ -73,7 +73,14 @@ import {
   type AppEvent,
 } from './plugins';
 
-registerPluginProtocolScheme(protocol);
+if (process.argv.includes('--hub')) {
+  protocol.registerSchemesAsPrivileged([{
+    scheme: 'hub-cycle',
+    privileges: { standard: true, secure: true, supportFetchAPI: true, corsEnabled: true },
+  }]);
+} else {
+  registerPluginProtocolScheme(protocol);
+}
 
 const careerIndex = new CareerIndex();
 let pluginManager: PluginManager | null = null;

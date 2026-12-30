@@ -50,6 +50,14 @@ module.exports = async (win) => {
       name + ' sidebar width',
     );
   }
+  if (process.argv.includes('--assistant-only')) {
+    await run("window.dispatchEvent(new KeyboardEvent('keydown',{ctrlKey:true,code:'KeyU'}))");
+    await shows('自动倒转');
+    await reviewAssistant();
+    assert.deepEqual(errors, []);
+    console.log('PASS embedded cycle workspace');
+    return;
+  }
   await shot('hub-light', 1280, 850, 'light');
   // Make both panes overflow. Only the pane being scrolled should expose its thumb.
   await shot('hub-scroll-idle', 1120, 560, 'light');
@@ -476,6 +484,61 @@ module.exports = async (win) => {
   await shows('倒转名单 · 0');
   win.setContentSize(1280, 850);
   await pause(300);
+  if (await run('window.hub.cycle("read").then(s=>s.ready)')) await reviewAssistant();
+  async function reviewAssistant() {
+    await click('.open-workspace');
+    const workspace = () => wc.mainFrame.frames.find((f) => f.url.startsWith('hub-cycle://'));
+    const inside = (code) => workspace()?.executeJavaScript(code);
+    await waitFor(() => !!workspace(), 'assistant frame');
+    const checkWidth = async () => {
+      const overflow = await inside('document.documentElement.scrollWidth-innerWidth');
+      assert.ok(overflow <= 1, 'workspace exceeds width by ' + overflow);
+    };
+    await waitFor(() => run('!!document.querySelector(".cycle-workspace:not([hidden])")'), 'assistant ready');
+    onlyMain();
+    assert.equal(await inside('typeof window.hub'), 'undefined');
+    assert.equal(await inside('document.getElementById("start-btn").disabled'), true);
+    assert.equal(await inside('document.querySelectorAll(".strategy-card").length'), 3);
+    assert.equal(await inside('document.querySelectorAll("#bench-grid > *").length'), 10);
+    assert.equal(await run('window.hub.ai("read").then(r=>r.blocked)'), true);
+    const action = (sel) => inside('document.querySelector(' + JSON.stringify(sel) + ').click()');
+    await inside('document.getAnimations().forEach(a=>a.finish())');
+    await shot('hub-full-cycle', 1280, 850, 'light');
+    await action('[data-strategy="stack_999"]');
+    await shot('hub-full-strategy', 1280, 850, 'dark');
+    await action('#strat-close');
+    await action('#pick-main-btn');
+    await waitFor(
+      () =>
+        inside('Array.from(document.querySelectorAll("#picker-hot-grid img")).every(i=>i.naturalWidth>0)'),
+      'local portraits',
+    );
+    await shot('hub-full-picker', 1280, 850, 'dark');
+    await action('#picker-close');
+    await action('[data-tab="gear"]');
+    await shot('hub-full-gear', 1280, 850, 'dark');
+    await action('[data-tab="tools"]');
+    await action('.extra-options summary');
+    assert.equal(await inside('document.querySelector("#learn-floor").disabled'), true);
+    await action('#tool-simulate');
+    await waitFor(() => inside('document.body.innerText.includes("模拟报告已保存")'), 'offline simulation');
+    await shot('hub-full-tools', 1280, 850, 'light');
+    await action('[data-tab="cockpit"]');
+    await shot('hub-full-small', 360, 740, 'light');
+    await checkWidth();
+    await action('#pick-main-btn');
+    await shot('hub-full-small-picker', 360, 740, 'dark');
+    await checkWidth();
+    await action('#picker-close');
+    await action('[data-tab="gear"]');
+    await checkWidth();
+    await action('[data-tab="tools"]');
+    await checkWidth();
+    await click('.cycle-title .task-stop');
+    await waitFor(() => run('window.hub.ai("read").then(r=>!r.blocked)'), 'assistant release');
+    win.setContentSize(1280, 850);
+    await pause(300);
+  }
   await page(1);
   // Screenshot capture sets the native theme directly. Wait for the renderer
   // to adopt the starting theme before testing the two user-driven changes.

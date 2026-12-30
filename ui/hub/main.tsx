@@ -76,6 +76,7 @@ declare global {
     hub: {
       ai: Endpoint<AiOptions>;
       cycle: Endpoint<CycleOptions>;
+      assistant: (command: 'open' | 'close' | 'read', origin?: string) => Promise<string>;
       support: () => Promise<SupportCatalog>;
       simulate: (request: Request) => Promise<Comparison>;
       cancel: () => void;

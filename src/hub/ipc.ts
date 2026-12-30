@@ -14,6 +14,7 @@ import { recentRecords, localKey } from './records';
 import { optimize } from './placement';
 import { supportCatalog } from './market-catalog';
 import { controls } from './control';
+import { installAssistant } from './assistant';
 import { arrange } from './manual';
 
 const fixtures = [
@@ -47,15 +48,17 @@ export function installHub(
     spRoot: ctx.spRoot,
     idleTimeoutMs: 60000,
   });
+  const catalog = supportCatalog(ctx.chess);
   const control = controls(
     root,
-    supportCatalog(ctx.chess),
+    catalog,
     () => {
       const v = ctx.live().state;
       return v ? [...v.board, ...v.bench].map((u) => u.n) : [];
     },
     process.argv.includes('--hub-check'),
   );
+  installAssistant(root, getWindow, catalog, control, process.argv.includes('--hub-check'));
   for (const tool of ['cycle', 'ai'] as const) {
     ipcMain.handle('hub:' + tool, (event, command, options) => {
       const owner = getWindow();
@@ -65,7 +68,9 @@ export function installHub(
       if (command === 'start' && status.busy && !owner.listeners('closed').includes(control.stop)) {
         owner.on('closed', control.stop);
         owner.webContents.on('render-process-gone', control.stop);
-        owner.webContents.on('did-start-loading', control.stop);
+        owner.webContents.on('did-start-navigation', (e) => {
+          if (e.isMainFrame && !e.isSameDocument) control.stop();
+        });
       }
       return status;
     });

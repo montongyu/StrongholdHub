@@ -1,6 +1,36 @@
 .task-page {
   max-width: 980px;
 }
+.cycle-title .segments {
+  grid-template-columns: repeat(2, 1fr);
+  margin-right: auto;
+}
+.tool-page.cycle-full {
+  max-width: 1520px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  height: 100%;
+  padding-bottom: 8px;
+}
+.cycle-workspace {
+  border: none;
+  width: 100%;
+  flex: 1;
+  min-height: 240px;
+  border-radius: 14px;
+}
+.cycle-title .task-stop {
+  font-weight: 600;
+  padding: 9px 14px;
+  border-radius: 12px;
+}
+@container (width < 520px) {
+  .cycle-title .segments {
+    order: 3;
+    width: 100%;
+  }
+}
 .task-sheet {
   background: var(--pane);
   border: 1px solid var(--line);

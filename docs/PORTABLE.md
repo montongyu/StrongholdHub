@@ -8,7 +8,7 @@
 
 ## ZIP 便携版
 
-下载 [StrongholdHub-Windows-x64.zip](https://github.com/montongyu/StrongholdHub/releases/download/hub-preview-1/StrongholdHub-Windows-x64.zip)，在本地完整解压。顶层的「启动卫戍终端.cmd」打开独立窗口。「离线自检.cmd」只做模拟商店测试和模型加载检查。两个脚本都不会主动提权。
+下载 [StrongholdHub-Windows-x64.zip](https://github.com/montongyu/StrongholdHub/releases/download/hub-preview-1/StrongholdHub-Windows-x64.zip)，在本地完整解压。顶层的「启动卫戍终端.cmd」打开独立窗口。「离线自检.cmd」使用模拟商店和合成图片检查倒转、识别、校位与模型加载。两个脚本都不会主动提权。
 
 建议使用较短的解压目录，避免 Windows 长路径限制。请保留相邻的两个文件夹。升级时解压到新目录，旧目录中的个人回放请自行备份。若缺少系统运行库，可从 [Microsoft](https://learn.microsoft.com/zh-cn/cpp/windows/latest-supported-vc-redist) 安装 x64 Visual C++ 运行库。
 
@@ -36,7 +36,7 @@ Stronghold/
 本包供非商业交流。软件许可、权重条款与游戏素材权利分别适用。请保留原作者署名、许可和相关声明。模型按上游发布原件提供，终端的 GPL 许可不授予第三方权重和美术素材的商用权。
 
 - [Arknights Live](https://github.com/c-x-b/arknights-live/tree/94b00b05748eb5ae4c2e958c161e96dd3194e90b) 和本终端按 [GPL-3.0-or-later](../LICENSE) 分发。见 [ASSETS.md](../ASSETS.md)、[StrongholdLab](../vendor/stronghold-lab/NOTICE.md)、[Stronghold-Protocol](../vendor/stronghold-sim/UPSTREAM.json)、[ArkWei](../vendor/arkwei/UPSTREAM.md) 和 [DPS 计算器](../vendor/stronghold-dps/UPSTREAM.md)。
-- [Hidden-Player / 卫戍协议小助手](https://github.com/Hidden-Player/stronghold-protocol-assistant/tree/703ec5fce8dd01a9885afff951f337241cad9e9c)，MIT。通过独立进程使用识别、窗口控制和交易校验模块。
+- [Hidden-Player / 卫戍协议小助手](https://github.com/Hidden-Player/stronghold-protocol-assistant/tree/703ec5fce8dd01a9885afff951f337241cad9e9c)，MIT。通过独立进程使用原版工作台、识别、窗口控制和交易校验模块。终端从本地文件加载界面，不开启 HTTP 监听，不运行原版独立更新程序。
 - [bluenight258 / Arknights Stronghold AI](https://github.com/bluenight258/arknights-stronghold-ai/tree/373e2ecff550a8b768260d30edeab9b58bd12bb9)，原创程序 AGPL-3.0-only，所含其他组件沿用[各自许可](https://github.com/bluenight258/arknights-stronghold-ai/blob/373e2ecff550a8b768260d30edeab9b58bd12bb9/NOTICE.md)。随包提供这两套外部工具对应的 Git 源码及许可。终端适配代码在 [hub-control.py](../scripts/hub-control.py)。打包时略去外部 AI 项目的预编译抓包程序，代打采用本地 OCR。
 - V8 通才、备用模型及 PP-OCRv4 来自 [bluenight258 发布的 v8.0-2.8.01](https://github.com/bluenight258/arknights-stronghold-ai/releases/tag/v8.0-2.8.01)。按原始 SHA256SUMS.txt 校验，通才文件 generalist_v7_2801.onnx 在本包中命名为 local_solo2801.onnx，内容未经修改。备用 best.onnx 保留原名。模型再利用请核对[上游声明](https://github.com/bluenight258/arknights-stronghold-ai/blob/373e2ecff550a8b768260d30edeab9b58bd12bb9/NOTICE.md)和[模型库声明](https://github.com/bluenight258/arknights-stronghold-models/blob/main/NOTICE.md)。对适用 [CC BY-NC 4.0](https://creativecommons.org/licenses/by-nc/4.0/) 的权重须署名、注明改动且仅限非商业用途。
 - [Python 3.12.10](https://www.python.org/downloads/release/python-31210/) 使用 Windows 嵌入版。[Electron 45.3.2](https://github.com/electron/electron/releases/tag/v45.3.2) 运行库附带 LICENSE 及 Chromium 许可。界面依赖的许可在便携版 StrongholdHub/notices 目录。

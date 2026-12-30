@@ -52,7 +52,7 @@ export function controls(root: string, catalog: SupportCatalog, held: () => stri
     cycle: resolve(root, '../Stronghold/Core/stronghold-protocol-assistant'),
   };
   const messages = { ai: '', cycle: '' };
-  let running: { tool: Tool; stop: () => void } | undefined;
+  let running: { tool: Tool | 'assistant'; stop: () => void } | undefined;
   function handle(tool: Tool, command: unknown, opts?: unknown): ControlStatus {
     const cwd = dirs[tool];
     const embedded = join(root, 'runtime/python.exe');
@@ -125,5 +125,16 @@ export function controls(root: string, catalog: SupportCatalog, held: () => stri
       message: messages[tool],
     };
   }
-  return { handle, stop: () => running?.stop() };
+  return {
+    handle,
+    stop: () => running?.stop(),
+    available: () => !running,
+    claim(stop: () => void) {
+      if (running) throw Error('已有任务运行中');
+      running = { tool: 'assistant', stop };
+    },
+    release(stop: () => void) {
+      if (running?.stop === stop) running = undefined;
+    },
+  };
 }

@@ -87,4 +87,14 @@ for (const [tool, folder, options] of [
   });
   assert.equal(run.status, 0, run.stderr + ' ' + run.stdout);
   console.log(run.stdout.trim());
+  if (tool === 'cycle') {
+    const full = spawnSync(python, ['-B', '-s', '-X', 'utf8', resolve('scripts/test-hub-assistant.py')], {
+      cwd,
+      encoding: 'utf8',
+      timeout: 45000,
+      env: { ...process.env, STRONGHOLD_TEST_NO_DEVICES: '1', PYTHONPATH: '', PYTHONHOME: '' },
+    });
+    assert.equal(full.status, 0, full.stderr + ' ' + full.stdout);
+    console.log(full.stdout.trim());
+  }
 }
