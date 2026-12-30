@@ -2,6 +2,7 @@ import { useState, useEffect, useRef } from 'preact/hooks';
 import { Check, Play, Square, LockKeyhole, X } from 'lucide-preact';
 import type { AiModel, AiOptions, ControlStatus, Endpoint } from '../../src/hub/control';
 import type { SupportCatalog } from '../../src/hub/market-catalog';
+import { suggestModel } from '../../src/hub/bans';
 import { currentPreset } from './keep';
 import { Tier } from './tier';
 import './control.css';
@@ -73,6 +74,9 @@ export function AiPage() {
   const opts = state?.activeAI ?? saved;
   const coop = opts.playMode === 'coop';
   const repeat = opts.mode === 'repeat';
+  const bans = state?.bans;
+  const pick = bans && suggestModel(bans, state?.models ?? []);
+  const sameMode = bans?.playMode === opts.playMode;
   const available = (id: AiModel) => !state?.models || state.models.includes(id);
   function update(next: Partial<AiOptions>) {
     for (const [k, v] of Object.entries(next))
@@ -101,6 +105,51 @@ export function AiPage() {
         </div>
       </div>
       <div class="task-sheet">
+        <div class="ai-bans">
+          <div class="ban-heading" role="status">
+            <b>本局禁用</b>
+            <span>
+              {bans
+                ? (bans.source === 'ocr'
+                    ? bans.core.length === 5 && bans.extra.length === 5
+                      ? '画面识别'
+                      : '画面识别 · 部分'
+                    : bans.source === 'room'
+                      ? '赛前监听'
+                      : '对局监听') + (sameMode ? '' : bans.playMode === 'coop' ? ' · 联机局' : ' · 单人局')
+                : busy
+                  ? '等待监听或开局画面'
+                  : '等待本局数据'}
+            </span>
+          </div>
+          {bans && (
+            <>
+              <div class="ban-core" aria-label="禁用阵营">
+                {bans.core.map((n) => (
+                  <span key={n}>{n}</span>
+                ))}
+              </div>
+              {bans.extra.length > 0 && (
+                <details>
+                  <summary>附加盟约</summary>
+                  <p>{bans.extra.join('　')}</p>
+                </details>
+              )}
+              {pick && (
+                <div class="ban-suggestion">
+                  <span>
+                    推荐 <strong>{aiModels.find(([id]) => id === pick.model)?.[1]}</strong> · {pick.reason}
+                  </span>
+                  {!busy && sameMode && pick.model !== opts.model && (
+                    <button class="text" onClick={() => update({ model: pick.model })}>
+                      选用
+                    </button>
+                  )}
+                </div>
+              )}
+            </>
+          )}
+        </div>
         <fieldset disabled={busy}>
           <div class="ai-models" role="group" aria-label="策略模型">
             {aiModels.map(([key, name, detail]) => (

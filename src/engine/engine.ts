@@ -210,6 +210,8 @@ export interface PlayerBoardView {
   beq: BeqView[];
   /** 最近一次阵容/盟约同步来源：'302' | '306' | '379' | 'self' | null */
   rosterSource: '302' | '306' | '379' | 'self' | null;
+  /** 本轮休整期最后一次完整持牌，独立于 379 上阵更新和 328 布局回执。 */
+  holdings?: { round: number; pieces: number[] };
   /** 本回合服务器针对该座位下发的特殊/追加敌人（含鸭爵替换怪与生效悬赏怪） */
   extraEnemies?: ExtraEnemyView[];
   syncedAt: number;
@@ -2071,6 +2073,7 @@ export class LiveEngine {
           gold: seg.head.gold,
           command: cmdBySeat.get(seg.head.seat),
           source: '302',
+          holdingsRound: signal?.phase === 'prep' ? signal.round : undefined,
         },
         frame.t,
       );
@@ -2343,6 +2346,7 @@ export class LiveEngine {
             gold: p[5],
             command,
             source: '306',
+            holdingsRound: this.state.phase === 'prep' && p[3] === this.state.round ? p[3] : undefined,
           },
           frame.t,
         );
@@ -3400,6 +3404,7 @@ export class LiveEngine {
       bench: prev?.bench ?? [],
       beq: prev?.beq ?? [],
       rosterSource: '379',
+      holdings: prev?.holdings,
       syncedAt: at,
     });
   }
@@ -3415,6 +3420,7 @@ export class LiveEngine {
       gold?: number | null;
       command?: CommandView | null;
       source?: '302' | '306' | '379' | 'self' | null;
+      holdingsRound?: number;
     },
     at: number,
   ): void {
@@ -3450,6 +3456,9 @@ export class LiveEngine {
       lineup,
       ...layout,
       rosterSource: meta.source !== undefined ? meta.source : (prev?.rosterSource ?? null),
+      holdings: meta.holdingsRound
+        ? { round: meta.holdingsRound, pieces: chars.map((c) => c.chess) }
+        : prev?.holdings,
       syncedAt: at,
     });
   }

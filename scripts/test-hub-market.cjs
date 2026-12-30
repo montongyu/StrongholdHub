@@ -1,4 +1,5 @@
 const assert = require('node:assert/strict');
+const { project } = require('../dist/hub/state');
 const { analyze } = require('../dist/hub/replay');
 const { blocked, inventory, plan, budget, chance } = require('../dist/hub/market');
 const { buildLiveView } = require('../dist/hub/live');
@@ -150,6 +151,37 @@ for (const [name, size] of Object.entries(catalogSizes)) {
     }
   }
   if (name === 'v3_1-multi-full') {
+    // Run the rest of the stream including partial lineups and inspected seats.
+    let lineups = 0,
+      snapshots = 0;
+    for (const f of frames.slice(sample.frame + 1)) {
+      const before = project(engine.current);
+      engine.push(f);
+      if (f.dir !== 's2c' || before.phase !== 'prep') continue;
+      const after = project(engine.current);
+      if (f.msg === 379) {
+        lineups++;
+        assert.deepEqual(after.team, before.team);
+      }
+      if (f.msg === 306 && f.data[0] !== seat && f.data[3] === before.round) {
+        const other = (p) => p.seat !== f.data[0];
+        assert.deepEqual(after.team.filter(other), before.team.filter(other));
+        const mate = engine.current.players.find((p) => !other(p));
+        const row = after.team.find((p) => !other(p));
+        assert.deepEqual(row.pieces.slice().sort(), [...mate.board, ...mate.bench].map((u) => u.c).sort());
+        if (JSON.stringify(before.team) !== JSON.stringify(after.team)) snapshots++;
+      }
+    }
+    assert.ok(lineups && snapshots);
+    // A missed 302 must not carry a previous round's full roster into the odds.
+    const missing = project({ ...engine.current, round: engine.current.round + 1 }).team;
+    assert.ok(missing.every((t) => !t.complete && !t.pieces.length));
+    const gap = { ...v, team: v.team.map((t, i) => (i ? t : { ...t, complete: false, pieces: [] })) };
+    const target = m.cards.find((c) => c.tier <= v.term);
+    const pending = plan(gap, m, 0, [], target.id);
+    assert.equal(pending.current.one, null);
+    assert.equal(pending.current.within, null);
+    assert.equal(pending.upgrade?.five ?? null, null);
     const piece = lookup('摆渡人');
     assert.deepEqual([piece.others, piece.left], [8, 16]);
     const out = { ...v, team: v.team.map((t, i) => (i === 0 ? { ...t, eliminated: true } : t)) };
@@ -176,5 +208,6 @@ for (const [name, size] of Object.entries(catalogSizes)) {
   }
   assert.deepEqual({ v, m }, snapshot);
 }
-assert.ok(partial > 0 && selecting > 0);
+assert.equal(partial, 0);
+assert.ok(selecting > 0);
 console.log('PASS market, shop guards and live/replay parity', { moments, usable, partial, selecting });

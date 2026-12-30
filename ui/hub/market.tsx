@@ -32,7 +32,7 @@ type Props = {
 };
 const odds = (n: number | null) => (n == null ? '—' : (n * 100).toFixed(1) + '%');
 const stock = (c: Stock, complete: boolean, left = c.left) =>
-  !complete && !c.personal && left ? '0–' + left : left;
+  !complete && !c.personal ? '—' : left;
 const suffix = (c: Card) => (c.personal ? ' · 自选' : c.substitute ? ' · 替补' : '');
 function Portrait({ card, index }: { card: Card; index: number }) {
   const last = useRef({ card, index });
@@ -403,7 +403,7 @@ function Planner({
             <details>
               <summary>估算条件</summary>
               <p>
-                按上次同步的阵容计算，精锐按 {m.eliteCopies}{' '}
+                按本回合各席最近一次完整持牌计算，精锐按 {m.eliteCopies}{' '}
                 张占库，淘汰席回流。货架不占库，自选仅计自己。已预选的卡先扣除。
               </p>
               <p>
@@ -427,7 +427,7 @@ function Planner({
             <h2>本局牌库</h2>
             <b>{visible.length} 名</b>
           </div>
-          {!complete && <p role="status">队友持牌不完整，仅显示余量范围</p>}
+          {!complete && <p role="status">等待本回合队友持牌同步</p>}
           <label class="market-search">
             <Search />
             <input
@@ -453,7 +453,7 @@ function Planner({
             <span>干员</span>
             <span>我方</span>
             {m.multi && <span>队友</span>}
-            <span>估余</span>
+            <span>剩余</span>
           </div>
           <div class="pool-list" key={tier + search} data-scroll-pane>
             {visible.map((c) => (
@@ -474,7 +474,7 @@ function Planner({
                   </span>
                 </span>
                 <span>{c.mine}</span>
-                {m.multi && <span>{c.personal ? '—' : complete ? c.others : '≥' + c.others}</span>}
+                {m.multi && <span>{c.personal || !complete ? '—' : c.others}</span>}
                 <b>{stock(c, complete)}</b>
               </button>
             ))}

@@ -33,6 +33,8 @@ def game(user):
 
 class Guard:
     def __init__(self):
+        from hub_bans import BanFeed
+        self.bans = BanFeed()
         self.cancel = threading.Event()
         self.hwnd = None
         self.tasker = None
@@ -106,8 +108,13 @@ class Guard:
                     self.stop("联机 7 分钟无进展，已停止，请检查游戏画面")
 
         def listen():
-            sys.stdin.buffer.readline()  # STOP or parent pipe closed
-            self.stop("已停止")
+            try:
+                for line in sys.stdin.buffer:
+                    if line.strip() == b"STOP":
+                        break
+                    self.bans.receive(json.loads(line)["bans"])
+            finally:
+                self.stop("已停止")
 
         for fn in (monitor, listen):
             threading.Thread(target=fn, daemon=True).start()
@@ -163,6 +170,8 @@ def ai(options, guard):
             stack.callback(setattr, module, name, getattr(module, name))
             setattr(module, name, value)
         stack.enter_context(adapter)
+        from hub_bans import ban_sync
+        stack.enter_context(ban_sync(run_live, guard.bans, play))
         try:
             profile = stack.enter_context(selection(options["model"]))
         except (OSError, KeyError, ValueError, RuntimeError) as exc:
@@ -292,6 +301,7 @@ def main():
     guard = Guard()
     try:
         options = json.loads(sys.stdin.buffer.readline())
+        guard.bans.receive(options.pop("bans", None))
         action = {"ai": ai, "cycle": cycle}[sys.argv[1]]
         guard.connect()
         report("正在加载本地模型" if action is ai else "正在识别商店")

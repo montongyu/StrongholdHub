@@ -2,6 +2,7 @@ import { spawn } from 'node:child_process';
 import { existsSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { createInterface } from 'node:readline';
+import type { Bans } from './bans';
 import type { SupportCatalog } from './market-catalog';
 
 export type Tool = 'ai' | 'cycle';
@@ -27,6 +28,7 @@ export type ControlStatus = {
   message: string;
   models?: AiModel[];
   activeAI?: AiOptions;
+  bans?: Bans;
 };
 export type Endpoint<T> = (command: 'read' | 'start' | 'stop', options?: T) => Promise<ControlStatus>;
 
@@ -73,13 +75,20 @@ export function validate(
   return { sell: [...new Set(sell)], keep: [...new Set(keep)], limit, reserve };
 }
 
-export function controls(root: string, catalog: SupportCatalog, held: () => string[], check: boolean) {
+export function controls(
+  root: string,
+  catalog: SupportCatalog,
+  held: () => string[],
+  check: boolean,
+  readBans?: () => Bans | undefined,
+) {
   const script = join(root, 'scripts', 'hub-control.py');
   const dirs = {
     ai: resolve(root, '../Stronghold/AI/arknights-stronghold-ai/stronghold_maa'),
     cycle: resolve(root, '../Stronghold/Core/stronghold-protocol-assistant'),
   };
   const messages = { ai: '', cycle: '' };
+  let detected: Bans | undefined;
   let running: { tool: Tool | 'assistant'; stop: () => void; activeAI?: AiOptions } | undefined;
   function handle(tool: Tool, command: unknown, opts?: unknown): ControlStatus {
     const cwd = dirs[tool];
@@ -112,6 +121,7 @@ export function controls(root: string, catalog: SupportCatalog, held: () => stri
     const ready =
       (tool !== 'ai' ||
         (!!models?.length &&
+          existsSync(join(root, 'scripts', 'hub_bans.py')) &&
           existsSync(join(root, 'scripts', 'hub_coop.py')) &&
           existsSync(join(root, 'scripts', 'hub_models.py')))) &&
       existsSync(script) &&
@@ -140,9 +150,30 @@ export function controls(root: string, catalog: SupportCatalog, held: () => stri
         });
         let stopping = false,
           kill: NodeJS.Timeout | undefined;
+        const packet = () => {
+          const data = readBans?.();
+          return 'playMode' in options && data?.playMode === options.playMode ? data : undefined;
+        };
+        const initial = tool === 'ai' ? packet() : undefined;
+        let last = JSON.stringify(initial);
+        detected = undefined;
+        // Keep feeding the child even when the UI is showing a replay.
+        const feed =
+          tool === 'ai' && readBans
+            ? setInterval(() => {
+                if (stopping || !child.stdin.writable) return;
+                const bans = packet();
+                const key = JSON.stringify(bans);
+                if (key === last) return;
+                last = key;
+                if (bans) detected = undefined;
+                child.stdin.write(JSON.stringify({ bans: bans ?? null }) + '\n');
+              }, 500)
+            : undefined;
         const stop = () => {
           if (stopping) return;
           stopping = true;
+          clearInterval(feed);
           messages[tool] = '正在停止';
           child.stdin.end('STOP\n');
           kill = setTimeout(() => child.kill(), 1000);
@@ -156,7 +187,17 @@ export function controls(root: string, catalog: SupportCatalog, held: () => stri
           if (stopping || !line.startsWith('@hub ') || line.length > 600) return;
           try {
             const message = JSON.parse(line.slice(5));
-            if (typeof message === 'string') {
+            if (tool === 'ai' && 'playMode' in options && message?.event === 'ocr') {
+              const valid = (names: unknown): names is string[] =>
+                Array.isArray(names) &&
+                names.length <= 5 &&
+                names.every((n) => typeof n === 'string' && n.length <= 16);
+              const { core, extra } = message;
+              detected =
+                valid(core) && valid(extra) && (core.length || extra.length)
+                  ? { source: 'ocr', match: 0, playMode: options.playMode, core, extra }
+                  : undefined;
+            } else if (typeof message === 'string') {
               messages[tool] = message.slice(0, 120);
               reported = true;
             }
@@ -167,13 +208,15 @@ export function controls(root: string, catalog: SupportCatalog, held: () => stri
           messages[tool] = '启动失败，请检查本地 Python 环境';
         });
         child.once('close', (code) => {
+          clearInterval(feed);
+          detected = undefined;
           clearTimeout(timeout);
           clearTimeout(kill);
           if (stopping) messages[tool] = '已停止';
           else if (!reported || (code !== 0 && code !== 2)) messages[tool] = '进程异常退出，请检查本地环境';
           running = undefined;
         });
-        child.stdin.write(JSON.stringify(options) + '\n');
+        child.stdin.write(JSON.stringify(initial ? { ...options, bans: initial } : options) + '\n');
       }
     }
     return {
@@ -181,7 +224,7 @@ export function controls(root: string, catalog: SupportCatalog, held: () => stri
       busy: running?.tool === tool,
       blocked: !!running && running.tool !== tool,
       message: messages[tool],
-      ...(models ? { models } : {}),
+      ...(models ? { models, bans: readBans?.() ?? detected } : {}),
       ...(tool === 'ai' && running?.activeAI ? { activeAI: running.activeAI } : {}),
     };
   }

@@ -72,6 +72,49 @@ try {
     assert.equal(jobs.handle(other, 'read').blocked, false);
   }
   assert.equal(children.length, 3);
+  let tick, packet;
+  mock.method(global, 'setInterval', (fn) => {
+    tick = fn;
+  });
+  const streaming = controls(
+    resolve('shots/no-real-hub/root'),
+    catalog,
+    () => [],
+    false,
+    () => packet,
+  );
+  const live = {
+    source: 'battle',
+    playMode: 'coop',
+    match: 123,
+    core: ['萨尔贡', '维多利亚', '谢拉格', '叙拉古', '卡西米尔'],
+    extra: ['灵巧', '坚守', '助力', '远见', '聚合'],
+  };
+  packet = live;
+  streaming.handle('ai', 'start', { ...ai, bans: live });
+  const solo = children.at(-1);
+  assert.deepEqual(JSON.parse(solo.stdin.read().toString()), ai);
+  packet = undefined;
+  solo.stdout.write('@hub {"event":"ocr","core":["炎"],"extra":[]}\n');
+  assert.equal(streaming.handle('ai', 'read').bans.source, 'ocr');
+  packet = { ...live, playMode: 'solo' };
+  tick();
+  assert.deepEqual(JSON.parse(solo.stdin.read().toString()), { bans: packet });
+  assert.deepEqual(streaming.handle('ai', 'read').bans, packet);
+  tick();
+  assert.equal(solo.stdin.read(), null);
+  packet = undefined;
+  tick();
+  assert.deepEqual(JSON.parse(solo.stdin.read().toString()), { bans: null });
+  assert.equal(streaming.handle('ai', 'read').bans, undefined);
+  solo.emit('close', 0);
+  packet = live;
+  streaming.handle('ai', 'start', repeat);
+  const coop = children.at(-1);
+  assert.deepEqual(JSON.parse(coop.stdin.read().toString()), { ...repeat, bans: live });
+  streaming.stop();
+  assert.equal(coop.stdin.read().toString(), 'STOP\n');
+  coop.emit('close', 0);
   console.log('PASS separate starts, exclusive ownership and cancellation');
 } finally {
   mock.restoreAll();

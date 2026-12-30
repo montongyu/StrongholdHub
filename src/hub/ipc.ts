@@ -34,6 +34,7 @@ type Context = {
   chess: ChessData;
   engine: () => LiveEngine;
   live: () => Live;
+  bans: () => import('./bans').Bans | undefined;
   hostScript: string;
   spRoot: string;
 };
@@ -57,6 +58,7 @@ export function installHub(
       return v ? [...v.board, ...v.bench].map((u) => u.n) : [];
     },
     process.argv.includes('--hub-check'),
+    ctx.bans,
   );
   installAssistant(root, getWindow, catalog, control, process.argv.includes('--hub-check'));
   for (const tool of ['cycle', 'ai'] as const) {

@@ -57,6 +57,30 @@ module.exports = async (win) => {
   }
   if (process.argv.includes('--startup-only')) {
     await reviewStartup();
+    ipcMain.removeHandler('hub:ai');
+    ipcMain.handle('hub:ai', () => ({
+      ready: true,
+      busy: false,
+      blocked: false,
+      models: ['p2', 'v8', 'pojun', 'damaztic'],
+      bans: {
+        source: 'battle',
+        playMode: 'solo',
+        match: 1,
+        core: ['萨尔贡', '维多利亚', '谢拉格', '叙拉古', '卡西米尔'],
+        extra: ['灵巧', '坚守', '助力', '奇迹', '聚合'],
+      },
+    }));
+    await run(
+      "sessionStorage.setItem('ai.model','v8');sessionStorage.setItem('ai.playMode','solo');window.dispatchEvent(new KeyboardEvent('keydown',{ctrlKey:true,code:'KeyI'}))",
+    );
+    await shows('远见可用');
+    assert.equal(await run("document.querySelectorAll('.ban-core span').length"), 5);
+    assert.equal(await run("sessionStorage.getItem('ai.model')"), 'v8');
+    await click('.ban-suggestion button');
+    assert.equal(await run("sessionStorage.getItem('ai.model')"), 'p2');
+    await shot('hub-bans', 1280, 850, 'light');
+    await shot('hub-bans-small', 360, 740, 'dark');
     assert.deepEqual(errors, []);
     return;
   }
@@ -1657,6 +1681,13 @@ module.exports = async (win) => {
     assert.equal(await run('!!document.querySelector(".board")'), false);
     assert.equal(await run("document.querySelector('.sidebar').innerText.includes('同步详情')"), false);
     await shot('hub-autostart', 1280, 850, 'light');
+    await click('.source-nav button:last-child');
+    await shows('第 8 回合');
+    assert.ok(active);
+    await click('.source-nav button:first-child');
+    await shows(message);
+    assert.ok(active);
+    assert.equal(attempts, 1);
     await reload();
     await shows(message);
     assert.equal(attempts, 1);

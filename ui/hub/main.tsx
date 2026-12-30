@@ -271,7 +271,8 @@ function App() {
   const [probe, setProbe] = useState<Probe | null | 'error'>(null);
   useReading(rec, index);
   const [live, setLive] = useState<Live | null>(null),
-    [realtime, watch] = useState(false);
+    [realtime, watch] = useState(false),
+    [listening, setListening] = useState(false);
   const [locks, lock] = useState<number[]>([]),
     [variant, pick] = useState(0);
   const modal = useRef<HTMLDialogElement>(null),
@@ -500,6 +501,21 @@ function App() {
       if (ticket === generation.current) load(false);
     }
   }
+  function switchSource(toLive: boolean) {
+    show('');
+    warn('');
+    play(false);
+    compare();
+    dismiss();
+    chooseDps(undefined);
+    chooseTarget(undefined);
+    chooseCycle(undefined);
+    lock([]);
+    pick(0);
+    setLive(null);
+    watch(toLive);
+    if (!toLive && !rec) void open(0, undefined, true);
+  }
   async function connect() {
     show('');
     warn('');
@@ -508,13 +524,8 @@ function App() {
     dismiss();
     try {
       await api.listen();
-      chooseDps(undefined);
-      chooseTarget(undefined);
-      chooseCycle(undefined);
-      setLive(null);
-      lock([]);
-      pick(0);
-      watch(true);
+      setListening(true);
+      switchSource(true);
     } catch {
       warn('无法启动监听，请检查游戏窗口和系统权限。');
     } finally {
@@ -522,7 +533,7 @@ function App() {
     }
   }
   useEffect(() => {
-    if (!realtime) return;
+    if (!listening) return;
     let done = false,
       waiting = false;
     let previous = '';
@@ -533,6 +544,8 @@ function App() {
         const next = await api.live();
         if (done) return;
         if (!next.listening) {
+          setListening(false);
+          if (!realtime) return;
           watch(false);
           setLive(null);
           lock([]);
@@ -541,13 +554,14 @@ function App() {
           warn(next.error ? '监听中断，请检查 Windows 授权或网络连接，点击「实时」重试。' : '');
           return;
         }
+        if (!realtime) return;
         const key = JSON.stringify(next.state);
         const changed = key !== previous;
         if (changed) pick(0);
         previous = key;
         setLive((old) => (changed || !old ? next : { ...next, state: old.state }));
       } catch {
-        if (!done) {
+        if (!done && realtime) {
           previous = '';
           setLive(null);
           pick(0);
@@ -557,12 +571,12 @@ function App() {
       }
     }
     void update();
-    const poll = setInterval(update, 350);
+    const poll = setInterval(update, realtime ? 350 : 3000);
     return () => {
       done = true;
       clearInterval(poll);
     };
-  }, [realtime]);
+  }, [realtime, listening]);
   useEffect(() => {
     if (!playing) return;
     if (index >= steps.length - 1) {
@@ -643,6 +657,7 @@ function App() {
       .startup(autoListen)
       .then((listening) => {
         if (!listening) return open(0);
+        setListening(true);
         watch(true);
         load(false);
       })
@@ -883,9 +898,12 @@ function App() {
           <nav aria-label="数据来源" class="source-nav">
             <button
               aria-pressed={realtime}
+              title={listening && !realtime ? '后台监听中，返回实时对局' : undefined}
+              class={listening && !realtime ? 'listening' : ''}
               disabled={busy}
               onClick={() => {
                 if (realtime) return dismiss();
+                if (listening) return switchSource(true);
                 void checkConnection();
                 show('live');
               }}
@@ -893,7 +911,11 @@ function App() {
               <Radio />
               实时
             </button>
-            <button aria-pressed={!realtime} onClick={() => (realtime ? show('stop') : show('library'))}>
+            <button
+              aria-pressed={!realtime}
+              disabled={busy}
+              onClick={() => (realtime ? switchSource(false) : show('library'))}
+            >
               <History />
               回放
             </button>

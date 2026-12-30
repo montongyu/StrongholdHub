@@ -19,6 +19,9 @@
   box-shadow: 0 1px 5px #06183016;
   font-weight: 600;
 }
+.source-nav button.listening svg {
+  color: var(--blue);
+}
 .source-nav svg {
   width: 17px;
 }

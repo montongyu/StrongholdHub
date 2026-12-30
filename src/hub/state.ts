@@ -35,9 +35,8 @@ export function project(v: ViewState) {
       .map((p) => ({
         seat: p.seat,
         eliminated: p.hp === 0,
-        complete: p.hp != null && (p.rosterSource === '302' || p.rosterSource === '306'),
-        pieces:
-          p.rosterSource === '379' ? p.lineup.map((u) => u.c) : [...p.board, ...p.bench].map((u) => u.c),
+        complete: p.hp != null && p.holdings?.round === round,
+        pieces: p.holdings?.round === round ? [...p.holdings.pieces] : [],
       })),
     gameVersion,
     modeId,

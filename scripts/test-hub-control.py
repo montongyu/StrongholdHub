@@ -100,7 +100,40 @@ else:
         guard.progress("第 1 回合休整")
         assert not guard.stalled()
 
+    from hub_bans import ban_sync
+    packet = dict(match=123, source="battle", playMode="coop",
+                  core=["萨尔贡", "维多利亚", "谢拉格", "叙拉古", "卡西米尔"],
+                  extra=["灵巧", "坚守", "助力", "远见", "聚合"])
     original = run_live.StrongholdAgentController
+    with cooperative_task(run_live, guard, True), ban_sync(run_live, guard.bans, "coop"):
+        owner = run_live.StrongholdAgentController()
+        owner.set_play_mode("coop")
+        bot = owner._get_brain("onnx", model, decision_mode="assisted", difficulty_mode="mode_multi_abyss")
+        for rejected in [None, dict(packet, core=[]), dict(packet, playMode="solo"), dict(packet, match=0)]:
+            guard.bans.receive(rejected)
+            assert not owner._sync_pool()
+        with patch.object(owner.vision, "read_ban_screen", return_value=(True, {"炎"}, set())) as ocr, \
+                patch.object(owner, "_save_ai_memory_snapshot"), patch.object(owner, "_save_live_preview"):
+            assert owner.detect_and_store_bans(None, None, force=True)[1] == {"炎"}
+            guard.bans.receive(packet)
+            assert owner.detect_and_store_bans(None, None, force=True)[1] == set(packet["core"])
+            assert not owner.detect_and_store_bans(None, None)[0]
+            ocr.assert_called_once()
+        assert bot._match_banned_core == set(packet["core"]) and bot._match_banned_add == set(packet["extra"])
+        owner.reset_match_state(next_match=True)
+        assert not owner._sync_pool() and not owner.match_banned_core
+
+        def mid_turn(*args, **kwargs):
+            guard.bans.receive(dict(packet, match=124))
+            owner.read_manual_control()
+            assert owner.match_banned_core == set(packet["core"])
+            return {}
+
+        with patch.object(original, "execute_rest_turn", side_effect=mid_turn):
+            owner.execute_rest_turn(None, None, {})
+        assert owner._rest_owner is None
+        guard.bans.receive(None)
+    print("PASS auto Ban sync, late packet, OCR fallback and match reset")
     with cooperative_task(run_live, guard, True):
         core = run_live.StrongholdAgentController()
         core.set_play_mode("coop")
@@ -162,10 +195,13 @@ else:
             continue
         with selection(key) as params:
             for play in ("solo", "coop"):
-                owner = original()
+                guard.bans.receive(dict(packet, playMode=play))
+                with ban_sync(run_live, guard.bans, play):
+                    owner = run_live.StrongholdAgentController()
                 owner.set_play_mode(play)
                 bot = owner._get_brain("onnx", params["model_path"],
                                        difficulty_mode="mode_multi_abyss" if play == "coop" else None)
+                assert bot._match_banned_core == set(packet["core"]) and bot._match_banned_add == set(packet["extra"])
                 assert bot.device_info["legacy"] == (key == "pojun")
                 assert bot.device_info["layer_cap"] == (999 if key == "p2" else 300)
                 assert bot._asset_root.resolve() == (Path("models") / MODELS[key][0]).resolve()
