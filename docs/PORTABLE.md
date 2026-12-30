@@ -29,7 +29,30 @@ Stronghold/
     stronghold_rl_ai/
 ```
 
-从 Git 克隆开发时，可将便携包的 Stronghold 目录放在克隆目录旁边，并将 StrongholdHub/runtime 复制到克隆目录内。也可以在小助手和 stronghold_maa 目录分别安装 .venv，依各自 requirements.txt 准备依赖与模型。终端只加载下方的本地 V8 单人通才模型，不需要联机专精包。游戏适配版本为 2.8.01，数据版本 V3_1_1。
+从 Git 克隆开发时，可将便携包的 Stronghold 目录放在克隆目录旁边，并将 StrongholdHub/runtime 复制到克隆目录内。也可以在小助手和 stronghold_maa 目录分别安装 .venv，依各自 requirements.txt 准备依赖与模型。保留原有 V8 通才权重与 OCR 资源。游戏适配版本为 2.8.01，数据版本 V3_1_1。
+
+## 联机与多模型
+
+当前开发版使用 [AI 主分支 812fcbf](https://github.com/bluenight258/arknights-stronghold-ai/tree/812fcbfd9e1719153bf7d0b659ef758d7c1c674b)，含 v0.8.39。Git 克隆版请将该提交置于同级 Stronghold/AI/arknights-stronghold-ai。已有新版完整包可直接使用，早期 hub-preview-1 不含本次联机适配和原生模型。
+
+在终端源码根目录用 GitHub CLI、Python 3.11 或更新版本补齐原生模型。打包需要同样的三个上游原始归档。
+
+```powershell
+foreach ($v in 'v8.1', 'v8.2', 'v0.8.39') {
+  gh release download "$v-2.8.01" -R bluenight258/arknights-stronghold-ai --pattern '*.zip' --dir release/coop-kit --skip-existing
+}
+python -B scripts/hub_models.py
+```
+
+[模型安装与选择代码](../scripts/hub_models.py) 按发布归档摘要、模型清单和上游逐文件校验核对资源。保留原权重和随附许可，运行 v0.8.39 统一 CPU 引擎。两版血狼在上游同名，破军单独安装在 models/hub-pojun/alphaark_bloodwolf，启用旧规则。以下为上游特定版本的配对测试记录，不能作为本终端的联机胜率。
+
+| 来源 | 模型 | 局数 | R14 | R15 |
+| --- | --- | ---: | ---: | ---: |
+| [v8.2](https://github.com/bluenight258/arknights-stronghold-ai/tree/v8.2-2.8.01) | 血狼 P2 超叠 | 512 | 92.2% | 85.4% |
+| [v8.1](https://github.com/bluenight258/arknights-stronghold-ai/tree/v8.1-2.8.01) | 血狼破军 | 504 | 93.06% | 84.13% |
+| [v8.1](https://github.com/bluenight258/arknights-stronghold-ai/tree/v8.1-2.8.01) | 变形者集群专精 | 512 | 86.52% | 75.39% |
+
+[联机适配](../scripts/hub_coop.py) 参考 [LaCampanella1811 的联机项目](https://github.com/LaCampanella1811/arknights-stronghold-coop-autopilot/tree/5ce3001c49e8515fd1fb49dc2ef40cfffec22ec9) 的大厅识别、队友栏过滤和超时检测（AGPL-3.0-only）。沿用新版的轮选和结算检查，增加按钮复核，卡住时停止。仅接入 PC 前台操作，不包含模拟器触控、自动重启游戏或自动确认限制提示。
 
 ## 来源和分发条件
 
@@ -37,8 +60,8 @@ Stronghold/
 
 - [Arknights Live](https://github.com/c-x-b/arknights-live/tree/94b00b05748eb5ae4c2e958c161e96dd3194e90b) 和本终端按 [GPL-3.0-or-later](../LICENSE) 分发。见 [ASSETS.md](../ASSETS.md)、[StrongholdLab](../vendor/stronghold-lab/NOTICE.md)、[Stronghold-Protocol](../vendor/stronghold-sim/UPSTREAM.json)、[ArkWei](../vendor/arkwei/UPSTREAM.md) 和 [DPS 计算器](../vendor/stronghold-dps/UPSTREAM.md)。
 - [Hidden-Player / 卫戍协议小助手](https://github.com/Hidden-Player/stronghold-protocol-assistant/tree/703ec5fce8dd01a9885afff951f337241cad9e9c)，MIT。通过独立进程使用原版工作台、识别、窗口控制和交易校验模块。终端从本地文件加载界面，不开启 HTTP 监听，不运行原版独立更新程序。
-- [bluenight258 / Arknights Stronghold AI](https://github.com/bluenight258/arknights-stronghold-ai/tree/373e2ecff550a8b768260d30edeab9b58bd12bb9)，原创程序 AGPL-3.0-only，所含其他组件沿用[各自许可](https://github.com/bluenight258/arknights-stronghold-ai/blob/373e2ecff550a8b768260d30edeab9b58bd12bb9/NOTICE.md)。随包提供这两套外部工具对应的 Git 源码及许可。终端适配代码在 [hub-control.py](../scripts/hub-control.py)。打包时略去外部 AI 项目的预编译抓包程序，代打采用本地 OCR。
-- V8 通才、备用模型及 PP-OCRv4 来自 [bluenight258 发布的 v8.0-2.8.01](https://github.com/bluenight258/arknights-stronghold-ai/releases/tag/v8.0-2.8.01)。按原始 SHA256SUMS.txt 校验，通才文件 generalist_v7_2801.onnx 在本包中命名为 local_solo2801.onnx，内容未经修改。备用 best.onnx 保留原名。模型再利用请核对[上游声明](https://github.com/bluenight258/arknights-stronghold-ai/blob/373e2ecff550a8b768260d30edeab9b58bd12bb9/NOTICE.md)和[模型库声明](https://github.com/bluenight258/arknights-stronghold-models/blob/main/NOTICE.md)。对适用 [CC BY-NC 4.0](https://creativecommons.org/licenses/by-nc/4.0/) 的权重须署名、注明改动且仅限非商业用途。
+- [bluenight258 / Arknights Stronghold AI](https://github.com/bluenight258/arknights-stronghold-ai/tree/812fcbfd9e1719153bf7d0b659ef758d7c1c674b)，原创程序 AGPL-3.0-only，所含其他组件沿用[各自许可](https://github.com/bluenight258/arknights-stronghold-ai/blob/812fcbfd9e1719153bf7d0b659ef758d7c1c674b/NOTICE.md)。随包提供这两套外部工具对应的 Git 源码及许可。终端适配代码在 [hub-control.py](../scripts/hub-control.py)。打包时略去外部 AI 项目的预编译抓包程序，代打采用本地 OCR。
+- V8 通才、备用模型及 PP-OCRv4 来自 [bluenight258 发布的 v8.0-2.8.01](https://github.com/bluenight258/arknights-stronghold-ai/releases/tag/v8.0-2.8.01)。按原始 SHA256SUMS.txt 校验，通才文件 generalist_v7_2801.onnx 在本包中命名为 local_solo2801.onnx，内容未经修改。备用 best.onnx 保留原名。模型再利用请核对[上游声明](https://github.com/bluenight258/arknights-stronghold-ai/blob/812fcbfd9e1719153bf7d0b659ef758d7c1c674b/NOTICE.md)和[模型库声明](https://github.com/bluenight258/arknights-stronghold-models/blob/main/NOTICE.md)。对适用 [CC BY-NC 4.0](https://creativecommons.org/licenses/by-nc/4.0/) 的权重须署名、注明改动且仅限非商业用途。
 - [Python 3.12.10](https://www.python.org/downloads/release/python-31210/) 使用 Windows 嵌入版。[Electron 45.3.2](https://github.com/electron/electron/releases/tag/v45.3.2) 运行库附带 LICENSE 及 Chromium 许可。界面依赖的许可在便携版 StrongholdHub/notices 目录。
 - [MaaFramework v6.0.0 源码及构建说明](https://github.com/MaaXYZ/MaaFramework/tree/20a8a4a0729a95d6d4b4347e2c86927eacae4b23)，LGPLv3。运行库以独立文件随 Python 包提供，可替换。仅使用桌面输入组件。OCR 组件来自 [RapidOCR](https://github.com/RapidAI/RapidOCR) 和 [PaddleOCR](https://github.com/PaddlePaddle/PaddleOCR)。Python 组件版本、来源和许可见 runtime/Lib/site-packages 下各 dist-info。
 

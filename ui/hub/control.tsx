@@ -1,6 +1,6 @@
 import { useState, useEffect, useRef } from 'preact/hooks';
 import { Check, Play, Square, LockKeyhole, X } from 'lucide-preact';
-import type { AiOptions, ControlStatus, Endpoint } from '../../src/hub/control';
+import type { AiModel, AiOptions, ControlStatus, Endpoint } from '../../src/hub/control';
 import type { SupportCatalog } from '../../src/hub/market-catalog';
 import { currentPreset } from './keep';
 import { Tier } from './tier';
@@ -50,48 +50,97 @@ function Status({ state, other }: { state?: ControlStatus; other: string }) {
   );
 }
 
-const aiDefault: AiOptions = { mode: 'single', scale: 1, strategy: 'assisted' };
+const aiModels = [
+  ['v8', 'V8 通才', '通用策略'],
+  ['p2', '血狼 P2 超叠', '速杀 · 999 层'],
+  ['pojun', '血狼破军', '14 种非复奏策略'],
+  ['damaztic', '变形者集群', '锁定变形同构'],
+] as const;
+const scopes = [
+  ['single', '当前回合'],
+  ['auto', '单局'],
+  ['repeat', '连打'],
+] as const;
 export function AiPage() {
   const { state, locked, busy, send } = useTask(window.hub.ai);
-  const [opts, set] = useState<AiOptions>(() => ({
-    ...aiDefault,
+  const [saved, set] = useState<AiOptions>(() => ({
+    model: aiModels.find(([id]) => id === sessionStorage.getItem('ai.model'))?.[0] ?? 'v8',
+    playMode: sessionStorage.getItem('ai.playMode') === 'coop' ? 'coop' : 'solo',
     scale: sessionStorage.getItem('ai.scale') === '0.9' ? 0.9 : 1,
     strategy: sessionStorage.getItem('ai.strategy') === 'model' ? 'model' : 'assisted',
     mode: sessionStorage.getItem('ai.mode') === 'auto' ? 'auto' : 'single',
   }));
+  const opts = state?.activeAI ?? saved;
+  const coop = opts.playMode === 'coop';
+  const repeat = opts.mode === 'repeat';
+  const available = (id: AiModel) => !state?.models || state.models.includes(id);
   function update(next: Partial<AiOptions>) {
-    for (const [k, v] of Object.entries(next)) sessionStorage.setItem('ai.' + k, String(v));
+    for (const [k, v] of Object.entries(next))
+      sessionStorage.setItem('ai.' + k, v === 'repeat' ? 'auto' : String(v));
     set({ ...opts, ...next });
   }
   return (
-    <section class="tool-page task-page change-view">
+    <section class="tool-page task-page ai-page change-view">
       <div class="tool-title">
         <h1>AI 代打</h1>
-        <span>单人模式 · V8</span>
+        <div class="segments ai-mode" role="group" aria-label="对局模式">
+          <button
+            disabled={busy || !coop}
+            aria-pressed={!coop}
+            onClick={() => update({ playMode: 'solo', mode: 'single' })}
+          >
+            单人
+          </button>
+          <button
+            disabled={busy || coop}
+            aria-pressed={coop}
+            onClick={() => update({ playMode: 'coop', mode: 'single' })}
+          >
+            联机
+          </button>
+        </div>
       </div>
       <div class="task-sheet">
         <fieldset disabled={busy}>
+          <div class="ai-models" role="group" aria-label="策略模型">
+            {aiModels.map(([key, name, detail]) => (
+              <button
+                key={key}
+                disabled={!available(key)}
+                aria-pressed={opts.model === key}
+                onClick={() => update({ model: key })}
+              >
+                <b>{name}</b>
+                <span>{available(key) ? detail : '未安装'}</span>
+                {opts.model === key && <Check aria-hidden="true" />}
+              </button>
+            ))}
+          </div>
           <div class="task-row">
             <b>接管范围</b>
-            <div class="segments" role="group" aria-label="接管范围">
-              <button aria-pressed={opts.mode === 'single'} onClick={() => update({ mode: 'single' })}>
-                当前回合
-              </button>
-              <button aria-pressed={opts.mode === 'auto'} onClick={() => update({ mode: 'auto' })}>
-                单局
-              </button>
+            <div class="segments ai-scopes" role="group" aria-label="接管范围">
+              {scopes.map(
+                ([key, name]) =>
+                  (key !== 'repeat' || coop) && (
+                    <button key={key} aria-pressed={opts.mode === key} onClick={() => update({ mode: key })}>
+                      {name}
+                    </button>
+                  ),
+              )}
             </div>
           </div>
-          <label class="task-row">
-            <b>决策方式</b>
-            <select
-              value={opts.strategy}
-              onChange={(e) => update({ strategy: e.currentTarget.value as AiOptions['strategy'] })}
-            >
-              <option value="assisted">模型 + 规则辅助</option>
-              <option value="model">仅模型</option>
-            </select>
-          </label>
+          {opts.model === 'v8' && (
+            <label class="task-row">
+              <b>决策方式</b>
+              <select
+                value={opts.strategy}
+                onChange={(e) => update({ strategy: e.currentTarget.value as AiOptions['strategy'] })}
+              >
+                <option value="assisted">模型 + 规则辅助</option>
+                <option value="model">仅模型</option>
+              </select>
+            </label>
+          )}
           <label class="task-row">
             <b>游戏界面缩放</b>
             <select
@@ -104,10 +153,16 @@ export function AiPage() {
           </label>
         </fieldset>
         <div class="task-action">
-          <span>
-            {opts.mode === 'single'
-              ? '在休整期接管键鼠，就绪由你确认。'
-              : '接管键鼠并自动就绪。开局页会开始一局，结算后停止。'}
+          <span aria-live="polite">
+            {coop
+              ? opts.mode === 'single'
+                ? '在联机休整期启动，只操作自己的席位，手动确认就绪。'
+                : repeat
+                  ? '沿用游戏内难度和搜寻方式。结算后自动匹配下一局，最多运行 60 分钟。'
+                  : '接管联机对局并自动就绪。大厅启动可能发起匹配，结算后停止。'
+              : opts.mode === 'single'
+                ? '在休整期接管键鼠，就绪由你确认。'
+                : '接管键鼠并自动就绪。开局页会开始一局，结算后停止。'}
           </span>
           {busy ? (
             <button class="task-stop" onClick={() => send('stop')}>
@@ -115,13 +170,35 @@ export function AiPage() {
               停止代打
             </button>
           ) : (
-            <button class="primary start-ai" disabled={locked} onClick={() => send('start', opts)}>
+            <button
+              class="primary start-ai"
+              disabled={locked || !available(opts.model)}
+              onClick={() => send('start', opts)}
+            >
               <Play />
-              启动 AI 代打
+              {!available(opts.model)
+                ? '模型未安装'
+                : coop
+                  ? repeat
+                    ? '开始联机连打'
+                    : '启动联机代打'
+                  : '启动 AI 代打'}
             </button>
           )}
         </div>
         <Status state={state} other="自动倒转" />
+        {coop && (
+          <div class="ai-route" aria-label="联机流程">
+            <b>联机 · 测试版</b>
+            <span>
+              {opts.mode === 'single'
+                ? '休整操作 → 手动就绪'
+                : repeat
+                  ? '搜寻队友 → 轮选与运营 → 结算再匹配'
+                  : '轮选与运营 → 自动就绪 → 结算停止'}
+            </span>
+          </div>
+        )}
       </div>
       <div class="task-warning">自动操作可能误触或影响账号，请按游戏规则使用。</div>
     </section>

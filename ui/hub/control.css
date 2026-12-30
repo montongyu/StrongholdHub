@@ -46,6 +46,109 @@
     width: 100%;
   }
 }
+.ai-models {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 10px;
+  margin: 16px 0 8px;
+}
+.ai-models button {
+  position: relative;
+  display: grid;
+  align-content: center;
+  text-align: left;
+  gap: 8px;
+  padding: 16px 12px;
+  min-height: 96px;
+  border-radius: 15px;
+  background: var(--surface);
+  border: 1.5px solid transparent;
+  font-size: 1rem;
+}
+.ai-models button:hover:not(:disabled) {
+  border-color: var(--blue);
+}
+.ai-models button[aria-pressed='true'] {
+  color: var(--blue);
+  background: var(--selection);
+  border-color: var(--blue);
+}
+.ai-models button b {
+  padding-right: 18px;
+}
+.ai-models button span {
+  font-size: 0.9rem;
+}
+.ai-models svg {
+  position: absolute;
+  top: 12px;
+  right: 9px;
+  width: 17px;
+  height: 17px;
+  stroke-width: 3;
+}
+.ai-page .ai-mode button[aria-pressed='true'] {
+  opacity: 1;
+}
+@container (width<820px) {
+  .ai-models {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@container (width<450px) {
+  .ai-models {
+    gap: 6px;
+  }
+  .ai-models button {
+    padding: 10px 7px;
+    font-size: 0.92rem;
+    min-height: 84px;
+  }
+  .ai-models button b {
+    padding: 0;
+  }
+  .ai-models svg {
+    display: none;
+  }
+  .ai-models button span {
+    font-size: 0.85rem;
+  }
+}
+.ai-page .ai-mode {
+  width: 12rem;
+  max-width: 100%;
+  margin-right: auto;
+}
+.ai-page .ai-mode button,
+.ai-page .ai-scopes button {
+  font-size: 0.94rem;
+  min-height: 36px;
+  white-space: nowrap;
+}
+.ai-page .ai-route {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 16px;
+  margin-top: 16px;
+  line-height: 1.6;
+}
+.ai-route b {
+  color: var(--blue);
+}
+.ai-page .task-row .ai-scopes:has(button:nth-child(3)) {
+  --count: 3;
+  width: min(100%, 19rem);
+}
+.ai-page .task-action button {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: 7px;
+}
+.ai-page .task-row select {
+  max-width: 100%;
+}
 .task-sheet {
   background: var(--pane);
   border: 1px solid var(--line);

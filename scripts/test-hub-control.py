@@ -81,20 +81,117 @@ if sys.argv[1] == "cycle":
     print("PASS simulated transactions and safety stops")
 else:
     import run_live
-    import onnxruntime
+    import numpy as np
+    from agent import main as engine
+    from agent.vision import OcrBox, StrongholdVision
+    from hub_coop import CoopVision, cooperative_task, _lobby
     from agent.model_store import ModelStore
 
     model = "models/local_solo2801.onnx"
-    ModelStore(Path.cwd()).check_play_mode(model, "solo", verify_files=True)
-    assert onnxruntime.InferenceSession(model, providers=["CPUExecutionProvider"]).get_inputs()
+    for play in ("solo", "coop"):
+        ModelStore(Path.cwd()).check_play_mode(model, play, verify_files=True)
+    guard = Guard()
+    guard.coop = True
+    with patch("time.monotonic", return_value=0):
+        guard.progress("搜寻队友")
+    with patch("time.monotonic", return_value=420):
+        guard.progress("搜寻队友")
+        assert guard.stalled()
+        guard.progress("第 1 回合休整")
+        assert not guard.stalled()
+
+    original = run_live.StrongholdAgentController
+    with cooperative_task(run_live, guard, True):
+        core = run_live.StrongholdAgentController()
+        core.set_play_mode("coop")
+        assert isinstance(core.vision, CoopVision)
+        brain = core._get_brain("onnx", model, decision_mode="assisted", difficulty_mode="mode_multi_abyss")
+        assert brain.session is not None
+        once = run_live._build_auto_override(False, {}, play_mode="coop")
+        assert not once.get("Stronghold_FlowCoopSearch", {}).get("enabled")
+        assert not once["Stronghold_SettlementReport"]["custom_action_param"]["auto_next"]
+        assert "HubCreateAlliance" not in once
+        loop = run_live._build_auto_override(True, {"play_mode": "coop"}, play_mode="coop")
+        assert loop["Stronghold_FlowCoopSearch"]["enabled"]
+        assert not loop["Stronghold_FlowEnterSoloSim"]["enabled"]
+        assert not loop["Stronghold_PickBounty"]["enabled"]
+        assert "HubReturnAlliance" in loop["Stronghold_AutoPlay"]["next"]
+        assert loop["Stronghold_SettlementReport"]["custom_action_param"]["auto_next"]
+        resource = run_live._register_local_resource(core)
+        assert resource.override_pipeline(loop)
+        assert resource.get_node_data("HubCreateAlliance")
+        assert core.execute_match_flow(None, None, loop["HubReturnAlliance"]["custom_action_param"],
+                                       box=(1020, 632, 90, 28))["clicked"] is False
+        v = core.vision
+        for factor in (1, 2):
+            img = np.full((720*factor, 1280*factor, 3), 190, dtype=np.uint8)
+            boxes = [OcrBox("Christine", 20*factor, 300*factor, 64, 24),
+                     OcrBox("伊桑", 15*factor, 180*factor, 40, 21)]
+            with patch.object(StrongholdVision, "_run_ocr", return_value=boxes), patch.object(
+                    StrongholdVision, "read_detail_panel", lambda vision: vision._run_ocr(None, img, None)):
+                assert v.read_detail_panel() == boxes[1:]
+                assert v._run_ocr(None, img, None) == boxes
+        img = np.full((720, 1280, 3), 190, dtype=np.uint8)
+        token = _lobby.set(("创建同盟", (812, 300, 90, 30)))
+        try:
+            with patch.object(v, "_run_ocr", return_value=[OcrBox("创建同盟", 812, 300, 90, 30)]):
+                assert v.coop_search_target(None, img)[0] == "创建同盟"
+                assert v.coop_search_target(None, img * 0) is None
+            for name, score in (("独立模拟", 1), ("创建同盟", .7)):
+                with patch.object(v, "_run_ocr", return_value=[OcrBox(name, 812, 300, 90, 30, score)]):
+                    assert v.coop_search_target(None, img) is None
+        finally:
+            _lobby.reset(token)
+    assert run_live.StrongholdAgentController is original and engine.StrongholdVision is StrongholdVision
     signature = inspect.signature(run_live.run_task)
-    for mode in ("single", "auto"):
+    for play, mode in (("solo","single"), ("solo","auto"), ("coop","single"), ("coop","auto"), ("coop","repeat")):
         with patch.object(run_live, "run_task", return_value=0) as run:
-            bridge["ai"](dict(mode=mode, strategy="model", scale=1), Guard())
+            bridge["ai"](dict(model="v8",playMode=play, mode=mode, strategy="model", scale=1), Guard())
             args = run.call_args
             signature.bind(*args.args, **args.kwargs)
-            assert args.args == (mode,)
-            assert args.kwargs["model_path"] == model and not args.kwargs["auto_next"]
+            assert args.args == (("auto" if mode == "repeat" else mode),)
+            assert args.kwargs["model_path"] == model
+            assert args.kwargs["play_mode"] == play and args.kwargs["auto_next"] == (mode == "repeat")
             assert args.kwargs["perception_mode"] == "ocr"
             assert args.kwargs["prefer_device"] == "win32"
-    print("PASS local ONNX load and isolated task parameters")
+    from hub_models import MODELS, selection
+    from agent.vision import LiveScreenState, ShopSlotReading
+    for key in MODELS:
+        if not (Path("models") / MODELS[key][0] / "manifest.json").is_file():
+            print("SKIP missing native profile", key)
+            continue
+        with selection(key) as params:
+            for play in ("solo", "coop"):
+                owner = original()
+                owner.set_play_mode(play)
+                bot = owner._get_brain("onnx", params["model_path"],
+                                       difficulty_mode="mode_multi_abyss" if play == "coop" else None)
+                assert bot.device_info["legacy"] == (key == "pojun")
+                assert bot.device_info["layer_cap"] == (999 if key == "p2" else 300)
+                assert bot._asset_root.resolve() == (Path("models") / MODELS[key][0]).resolve()
+                bot.reset_for_new_match()
+                picks = ["band_bonus", "band_harold", "band_damaztic"]
+                assert bot.predict_opening_strategy(picks)[0] == {
+                    "p2": "band_bonus", "pojun": "band_harold", "damaztic": "band_damaztic"}[key]
+                # Synthetic shop and board following the upstream alphaark/selfcheck.py fixture.
+                owner.match_map_id = "m10"
+                owner.board_unit_records = {(3, 3): "拜松", (4, 3): "霜叶"}
+                owner.live_bench_slots, owner._last_detected_bench_occ = [(9, "慕斯")], [9]
+                frame = LiveScreenState(1280, 720, is_rest_phase=True, shop_expanded=True, level=1,
+                                        round_num=2, money=5, hp=18, upgrade_cost=4, frozen=False,
+                                        shop_cards={2: ShopSlotReading(2, "盟约之币", "equipment"),
+                                                    3: ShopSlotReading(3, "拜松", "operator"),
+                                                    4: ShopSlotReading(4, "深靛", "operator")})
+                bot.sync_live_state(frame, map_id="m10")
+                seat = bot.observe(owner, frame)
+                decision = bot.decide(seat, frame)
+                assert decision.kind and bot.layout(seat)["plan"]
+                assert bot.runner.request("layout", {**seat.state, "round": 14})["plan"]
+                print("PASS native strategy, economy, normal and boss layout", key, play, decision.kind)
+        with patch.object(run_live, "run_task", return_value=0) as run:
+            bridge["ai"](dict(model=key, playMode="coop", mode="repeat", strategy="model", scale=.9), Guard())
+            assert run.call_args.kwargs["model_path"] == params["model_path"]
+            assert run.call_args.kwargs["auto_next"] and run.call_args.kwargs["play_mode"] == "coop"
+            assert not run.call_args.kwargs["allow_model_handoff"]
+            signature.bind(*run.call_args.args, **run.call_args.kwargs)
+    print("PASS solo/coop ONNX, native pipeline, player OCR, guarded lobby, timeout and isolated settings")

@@ -1,4 +1,5 @@
 """Run exactly one local, foreground-only task. No device discovery on import."""
+from contextlib import nullcontext
 import ctypes
 import json
 import os
@@ -7,6 +8,7 @@ import threading
 import time
 
 sys.path.insert(0, os.getcwd())
+sys.path.insert(1, os.path.dirname(os.path.abspath(__file__)))
 
 
 def report(message):
@@ -35,6 +37,20 @@ class Guard:
         self.hwnd = None
         self.tasker = None
         self.reason = ""
+        self.coop = self.repeat = False
+        self.stage = ""
+        self.last_progress = None
+
+    def progress(self, stage):
+        if not self.coop or self.cancel.is_set() or stage == self.stage:
+            return
+        self.stage = stage
+        self.last_progress = time.monotonic()
+        report(("联机连打" if self.repeat else "联机") + " · " + stage)
+
+    def stalled(self):
+        return (self.last_progress is not None and time.monotonic() - self.last_progress >= 420
+                and self.stage != "观战中，等待结算")
 
     def stop(self, reason):
         if self.cancel.is_set():
@@ -69,7 +85,10 @@ class Guard:
             return submit(*args, **kwargs)
 
         tasker.post_task = checked_submit
-        report("正在执行单人对局任务")
+        if self.coop:
+            self.progress("等待识别游戏画面")
+        else:
+            report("正在执行单人对局任务")
 
     def connect(self):
         self.user = ctypes.WinDLL("user32")
@@ -83,6 +102,8 @@ class Guard:
                     self.stop("F9 已停止")
                 elif self.hwnd and game(self.user) != self.hwnd:
                     self.stop("游戏失去焦点，已停止")
+                elif self.stalled():
+                    self.stop("联机 7 分钟无进展，已停止，请检查游戏画面")
 
         def listen():
             sys.stdin.buffer.readline()  # STOP or parent pipe closed
@@ -117,21 +138,50 @@ def ai(options, guard):
         guard.check()
         return matches, []
 
+    play = options.get("playMode")
+    mode = options["mode"]
+    if play not in ("solo", "coop") or mode not in ("single", "auto", "repeat") or (
+            mode == "repeat" and play != "coop"):
+        raise Halt("不支持的对局模式或接管范围")
+    guard.coop, guard.repeat = play == "coop", mode == "repeat"
+    adapter = nullcontext()
+    if guard.coop:
+        from hub_coop import cooperative_task
+        adapter = cooperative_task(run_live, guard, guard.repeat)
+
     # Keep the upstream task lock. Never scan ADB or prune the user's debug files.
-    run_live._discover_targets = windows
-    run_live.cleanup_debug_cache = lambda: {"freed_mb": 0}
+    from contextlib import ExitStack
+    from agent import main as engine
+    from hub_models import selection
     guard.check()
-    code = run_live.run_task(
-        options["mode"], prefer_device="win32", win32_input="seize",
-        play_mode="solo", brain_mode="onnx", model_path="models/local_solo2801.onnx",
-        decision_mode=options["strategy"], ui_scale=options["scale"],
-        auto_next=False, allow_model_handoff=False, perception_mode="ocr",
-        on_tasker_created=guard.bind)
+    with ExitStack() as stack:
+        for module, name, value in (
+            (run_live, "_discover_targets", windows),
+            (run_live, "cleanup_debug_cache", lambda: {"freed_mb": 0}),
+            (engine, "cleanup_debug_cache", lambda *args, **kw: {"freed_mb": 0}),
+        ):
+            stack.callback(setattr, module, name, getattr(module, name))
+            setattr(module, name, value)
+        stack.enter_context(adapter)
+        try:
+            profile = stack.enter_context(selection(options["model"]))
+        except (OSError, KeyError, ValueError, RuntimeError) as exc:
+            raise Halt("模型或引擎校验失败，请检查安装包或更换模型") from exc
+        guard.check()
+        code = run_live.run_task(
+            "auto" if guard.repeat else mode, prefer_device="win32", win32_input="seize",
+            play_mode=play, brain_mode="onnx", **profile,
+            decision_mode=options["strategy"] if options["model"] == "v8" else "assisted",
+            ui_scale=options["scale"],
+            auto_next=guard.repeat, allow_model_handoff=False, perception_mode="ocr",
+            on_tasker_created=guard.bind)
     guard.check()
     if code:
         raise Halt({3: "无法连接 PC 窗口，请检查游戏权限", 4: "请检查模型或资源", 5: "请先停止其他代打任务",
                     6: "任务中断，请检查游戏画面"}.get(code, "代打未完成"))
-    return "本轮任务结束，请检查阵容" if options["mode"] == "single" else "单局任务结束"
+    if guard.repeat:
+        return "联机连打已结束"
+    return "本轮任务结束，请检查阵容" if mode == "single" else "单局任务结束"
 
 
 def cycle_config(options):

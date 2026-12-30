@@ -4,6 +4,7 @@ from pathlib import Path
 from shutil import copy2, copytree, ignore_patterns
 from subprocess import run
 from zipfile import ZipFile, ZIP_DEFLATED
+from hub_models import install as install_models
 import io
 import sys
 
@@ -76,8 +77,9 @@ def build_installer(files):
 def assemble():
     out.mkdir(exist_ok=False)
     export(root, 'HEAD', hub)
-    export(root.parent / ai, '373e2ecff550a8b768260d30edeab9b58bd12bb9', stage / ai)
+    export(root.parent / ai, '812fcbfd9e1719153bf7d0b659ef758d7c1c674b', stage / ai)
     export(root.parent / assistant, '703ec5fce8dd01a9885afff951f337241cad9e9c', stage / assistant)
+    install_models(root / 'release/coop-kit', stage / ai / 'stronghold_maa')
     for name, digest in weights.items():
         rel = ai / 'stronghold_maa' / name
         verify(root.parent / rel, digest)

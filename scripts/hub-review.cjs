@@ -60,6 +60,14 @@ module.exports = async (win) => {
     assert.deepEqual(errors, []);
     return;
   }
+  if (process.argv.includes('--coop-only')) {
+    await run("window.dispatchEvent(new KeyboardEvent('keydown',{ctrlKey:true,code:'KeyI'}))");
+    await shows('AI 代打');
+    await reviewCoop();
+    assert.deepEqual(errors, []);
+    console.log('PASS offline coop UI');
+    return;
+  }
   if (process.argv.includes('--assistant-only')) {
     await run("window.dispatchEvent(new KeyboardEvent('keydown',{ctrlKey:true,code:'KeyU'}))");
     await shows('自动倒转');
@@ -469,6 +477,36 @@ module.exports = async (win) => {
   await shows('开局页');
   await click('.task-row .segments button:first-child');
   await shot('hub-ai-page', 1280, 850, 'light');
+  await reviewCoop();
+  async function reviewCoop() {
+    await waitFor(() => run("!!document.querySelector('.ai-mode')"), 'AI mode');
+    await click('.ai-mode button:last-child');
+    await shows('启动联机代打');
+    assert.equal(await run("document.querySelectorAll('.ai-models button').length"), 4);
+    const native = await run("window.hub.ai('read').then(r=>r.models?.includes('p2'))");
+    if (native) {
+      for (const slot of [3, 4, 2]) {
+        await click('.ai-models button:nth-child(' + slot + ')');
+        assert.equal(await run("document.querySelectorAll('.ai-page select').length"), 1);
+      }
+    }
+    await click('.ai-scopes button:nth-child(2)');
+    await shows('结算后停止');
+    await click('.ai-scopes button:last-child');
+    await shows('开始联机连打');
+    assert.equal(await run("sessionStorage.getItem('ai.mode')"), 'auto');
+    await shot('hub-coop', 1280, 850, 'light');
+    await shot('hub-coop-small', 360, 740, 'dark');
+    if (await run('!document.querySelector(".start-ai").disabled')) {
+      await click('.start-ai');
+      await shows('界面检查模式');
+    }
+    await click('.ai-mode button:first-child');
+    assert.equal(await run("document.querySelectorAll('.ai-scopes button').length"), 2);
+    assert.equal(await run("document.querySelector('.ai-scopes button').ariaPressed"), 'true');
+    await click('.ai-models button:first-child');
+    await shot('hub-ai-restore', 1280, 850, 'light');
+  }
   if (await run('!document.querySelector(".start-ai").disabled')) {
     await click('.start-ai');
     await shows('界面检查模式');

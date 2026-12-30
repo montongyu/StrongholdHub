@@ -5,21 +5,49 @@ import { createInterface } from 'node:readline';
 import type { SupportCatalog } from './market-catalog';
 
 export type Tool = 'ai' | 'cycle';
-export type AiOptions = { mode: 'single' | 'auto'; strategy: 'model' | 'assisted'; scale: 1 | 0.9 };
+const modelFiles = {
+  v8: 'local_solo2801.onnx',
+  p2: 'alphaark_bloodwolf',
+  pojun: 'hub-pojun/alphaark_bloodwolf',
+  damaztic: 'alphaark_damaztic',
+};
+export type AiModel = keyof typeof modelFiles;
+export type AiOptions = {
+  model: AiModel;
+  playMode: 'solo' | 'coop';
+  mode: 'single' | 'auto' | 'repeat';
+  strategy: 'model' | 'assisted';
+  scale: 1 | 0.9;
+};
 export type CycleOptions = { sell: string[]; keep: string[]; limit: number; reserve: number };
-export type ControlStatus = { ready: boolean; busy: boolean; blocked: boolean; message: string };
+export type ControlStatus = {
+  ready: boolean;
+  busy: boolean;
+  blocked: boolean;
+  message: string;
+  models?: AiModel[];
+  activeAI?: AiOptions;
+};
 export type Endpoint<T> = (command: 'read' | 'start' | 'stop', options?: T) => Promise<ControlStatus>;
 
-export function validate(tool: Tool, value: unknown, catalog: SupportCatalog, held: string[]) {
+export function validate(
+  tool: Tool,
+  value: unknown,
+  catalog: SupportCatalog,
+  held: string[],
+): AiOptions | CycleOptions | undefined {
   if (!value || typeof value !== 'object') return;
   if (tool === 'ai') {
-    const { mode, strategy, scale } = value as AiOptions;
+    const { model, playMode, mode, strategy, scale } = value as AiOptions;
     if (
-      (mode === 'single' || mode === 'auto') &&
+      typeof model === 'string' &&
+      Object.prototype.hasOwnProperty.call(modelFiles, model) &&
+      (playMode === 'solo' || playMode === 'coop') &&
+      (mode === 'single' || mode === 'auto' || (playMode === 'coop' && mode === 'repeat')) &&
       (strategy === 'model' || strategy === 'assisted') &&
       (scale === 1 || scale === 0.9)
     )
-      return { mode, strategy, scale };
+      return { model, playMode, mode, strategy, scale };
     return;
   }
   const { sell, keep, limit, reserve } = value as CycleOptions;
@@ -52,20 +80,50 @@ export function controls(root: string, catalog: SupportCatalog, held: () => stri
     cycle: resolve(root, '../Stronghold/Core/stronghold-protocol-assistant'),
   };
   const messages = { ai: '', cycle: '' };
-  let running: { tool: Tool | 'assistant'; stop: () => void } | undefined;
+  let running: { tool: Tool | 'assistant'; stop: () => void; activeAI?: AiOptions } | undefined;
   function handle(tool: Tool, command: unknown, opts?: unknown): ControlStatus {
     const cwd = dirs[tool];
     const embedded = join(root, 'runtime/python.exe');
     const python = existsSync(embedded) ? embedded : join(cwd, '.venv/Scripts/python.exe');
+    const models =
+      tool === 'ai'
+        ? (Object.keys(modelFiles) as AiModel[]).filter((key) => {
+            const path = join(cwd, 'models', modelFiles[key]);
+            return key === 'v8'
+              ? existsSync(path)
+              : existsSync(join(cwd, 'bin/stronghold_engine_cpu.exe')) &&
+                  [
+                    'manifest.json',
+                    'econ-v0.3.0',
+                    'placement-v0.1.0.genrs',
+                    'placement-scorer-v0.1.0.bin',
+                  ].every((file) => existsSync(join(path, file)));
+          })
+        : undefined;
     const files =
       tool === 'ai'
-        ? ['run_live.py', 'models/local_solo2801.onnx', 'resource/base/model/ocr']
+        ? [
+            'run_live.py',
+            'agent/coop_support.py',
+            'resource/base/pipeline/stronghold.json',
+            'resource/base/model/ocr',
+          ]
         : ['app/controller.py', 'vision/__init__.py'];
-    const ready = existsSync(script) && existsSync(python) && files.every((f) => existsSync(join(cwd, f)));
+    const ready =
+      (tool !== 'ai' ||
+        (!!models?.length &&
+          existsSync(join(root, 'scripts', 'hub_coop.py')) &&
+          existsSync(join(root, 'scripts', 'hub_models.py')))) &&
+      existsSync(script) &&
+      existsSync(python) &&
+      files.every((f) => existsSync(join(cwd, f)));
     if (command === 'stop' && running?.tool === tool) running.stop();
     if (command === 'start' && !running && ready) {
       const options = validate(tool, opts, catalog, tool === 'cycle' ? held() : []);
-      if (!options) messages[tool] = '请核对设置、保留名单与已持有干员';
+      if (!options)
+        messages[tool] = tool === 'ai' ? '请核对对局模式与接管范围' : '请核对设置、保留名单与已持有干员';
+      else if ('model' in options && !models?.includes(options.model))
+        messages[tool] = '所选模型未安装，请更换模型';
       else if (check) messages[tool] = '界面检查模式，未连接游戏';
       else {
         const child = spawn(python, ['-B', '-s', '-u', '-X', 'utf8', script, tool], {
@@ -89,7 +147,7 @@ export function controls(root: string, catalog: SupportCatalog, held: () => stri
           child.stdin.end('STOP\n');
           kill = setTimeout(() => child.kill(), 1000);
         };
-        running = { tool, stop };
+        running = { tool, stop, activeAI: 'playMode' in options ? options : undefined };
         messages[tool] = '正在启动';
         const timeout = setTimeout(stop, tool === 'ai' ? 60 * 60 * 1000 : 180000);
         const lines = createInterface({ input: child.stdout });
@@ -123,6 +181,8 @@ export function controls(root: string, catalog: SupportCatalog, held: () => stri
       busy: running?.tool === tool,
       blocked: !!running && running.tool !== tool,
       message: messages[tool],
+      ...(models ? { models } : {}),
+      ...(tool === 'ai' && running?.activeAI ? { activeAI: running.activeAI } : {}),
     };
   }
   return {
