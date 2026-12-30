@@ -13,7 +13,7 @@ import type { Recording } from './state';
 import { recentRecords, localKey } from './records';
 import { optimize } from './placement';
 import { supportCatalog } from './market-catalog';
-import { benchmark } from './benchmark';
+import { controls } from './control';
 import { arrange } from './manual';
 
 const fixtures = [
@@ -47,13 +47,29 @@ export function installHub(
     spRoot: ctx.spRoot,
     idleTimeoutMs: 60000,
   });
-  const runBenchmark = benchmark(root);
-  ipcMain.handle('hub:benchmark', (event, command, count) => {
-    const owner = getWindow();
-    if (!owner || event.sender !== owner.webContents || event.senderFrame !== owner.webContents.mainFrame)
-      return null;
-    return runBenchmark(command, count);
-  });
+  const control = controls(
+    root,
+    supportCatalog(ctx.chess),
+    () => {
+      const v = ctx.live().state;
+      return v ? [...v.board, ...v.bench].map((u) => u.n) : [];
+    },
+    process.argv.includes('--hub-check'),
+  );
+  for (const tool of ['cycle', 'ai'] as const) {
+    ipcMain.handle('hub:' + tool, (event, command, options) => {
+      const owner = getWindow();
+      if (!owner || event.sender !== owner.webContents || event.senderFrame !== owner.webContents.mainFrame)
+        return null;
+      const status = control.handle(tool, command, options);
+      if (command === 'start' && status.busy && !owner.listeners('closed').includes(control.stop)) {
+        owner.on('closed', control.stop);
+        owner.webContents.on('render-process-gone', control.stop);
+        owner.webContents.on('did-start-loading', control.stop);
+      }
+      return status;
+    });
+  }
   let version = 0,
     record:
       | { revision: number; frames: number[]; file: string; stamp: string; summary: RoundSummary }
@@ -107,7 +123,7 @@ export function installHub(
     if (e.sender === getWindow()?.webContents) task?.abort();
   });
   app.once('before-quit', () => {
-    runBenchmark('cancel');
+    control.stop();
     task?.abort();
     host.dispose(true);
   });
@@ -220,7 +236,7 @@ export function installHub(
             file,
             stamp: fileStamp,
             frames: data.steps.map((s) => s.frame),
-            summary: roundSummary(data.steps,data.outcomes),
+            summary: roundSummary(data.steps, data.outcomes),
           };
           resolve(data);
         } catch {

@@ -59,8 +59,8 @@ import { SupportPage } from './support';
 import { CyclePage } from './cycle';
 import { QuickKeep } from './quick-keep';
 import type { DpsTarget } from './dps';
-import { AiPage } from './ai';
-import type { Benchmark } from '../../src/hub/benchmark';
+import { AiPage, AutoCyclePage } from './control';
+import type { Endpoint, AiOptions, CycleOptions } from '../../src/hub/control';
 import type { SupportCatalog } from '../../src/hub/market-catalog';
 import { Roll, useRail, useScrollHints } from './motion';
 import { unavailable, type Request, type Comparison } from '../../src/hub/simulation';
@@ -74,7 +74,8 @@ type Unit = Position['board'][number] | Position['bench'][number] | Position['sh
 declare global {
   interface Window {
     hub: {
-      benchmark: (command: 'read' | 'start' | 'cancel', count?: number) => Promise<Benchmark>;
+      ai: Endpoint<AiOptions>;
+      cycle: Endpoint<CycleOptions>;
       support: () => Promise<SupportCatalog>;
       simulate: (request: Request) => Promise<Comparison>;
       cancel: () => void;
@@ -94,7 +95,7 @@ const api = window.hub;
 const asset = (dir: string, name: string, ext = 'png') =>
   '../../../assets/' + dir + '/' + encodeURIComponent(name) + '.' + ext;
 const defaults = { mode: '综合', target: '', reserve: 0 };
-const toolKey = (i: number) => ['1', '2', '3', '4', '5', '6', '7', '8', '9', 'E', 'J', 'D', 'I'][i];
+const toolKey = (i: number) => ['1', '2', '3', '4', '5', '6', '7', '8', '9', 'E', 'J', 'D', 'I', 'U'][i];
 const aliases = [
   '棋盘 站位 换人',
   '禁用 禁选 缺卡',
@@ -108,7 +109,8 @@ const aliases = [
   '找牌 牌库 卡池',
   '好友 支援',
   '刷新 循环',
-  '强化学习 模型 离线 训练 规则 基线',
+  '强化学习 模型 自动 单局 接管',
+  '自动 刷新 买卖 商店',
 ];
 function prefs() {
   try {
@@ -375,6 +377,31 @@ function App() {
   }
   const name = realtime ? '实时对局' : id < 0 ? rec?.name : samples[id][0];
   const pageRail = useRail<HTMLElement>(page, hidden);
+  useLayoutEffect(() => {
+    const rail = pageRail.current;
+    if (!rail) return;
+    const pane = rail.parentElement!;
+    const fade = () => {
+      pane.toggleAttribute('data-above', pane.scrollTop > 1);
+      pane.toggleAttribute('data-below', pane.scrollHeight - pane.scrollTop - pane.clientHeight > 1);
+    };
+    const reveal = () => {
+      const active = rail.querySelector<HTMLElement>('.active');
+      if (!active) return;
+      if (page === 0) pane.scrollTop = 0;
+      else active.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+      fade();
+    };
+    const observer = new ResizeObserver(reveal);
+    observer.observe(pane);
+    observer.observe(rail);
+    pane.addEventListener('scroll', fade, { passive: true });
+    reveal();
+    return () => {
+      observer.disconnect();
+      pane.removeEventListener('scroll', fade);
+    };
+  }, [page, hidden]);
   const [marketTarget, chooseTarget] = useState<{ id: number }>();
   const data = realtime ? live?.analysis : rec?.analysis;
   const main = useRef<HTMLElement>(null);
@@ -624,7 +651,7 @@ function App() {
         cmd.current('escape');
       }
       if (e.defaultPrevented || e.altKey || e.metaKey || e.repeat) return;
-      const extra = ['KeyE', 'KeyJ', 'KeyD', 'KeyI'].indexOf(e.code);
+      const extra = ['KeyE', 'KeyJ', 'KeyD', 'KeyI', 'KeyU'].indexOf(e.code);
       if (e.ctrlKey && !e.shiftKey && extra >= 0) {
         e.preventDefault();
         cmd.current('tool:' + (extra + 9));
@@ -827,7 +854,7 @@ function App() {
       <div class="drag-area" aria-hidden="true" />
       {!hidden && narrow && <button class="scrim" aria-label="关闭侧栏" onClick={() => hide(true)} />}
       {!hidden && (
-        <aside class="sidebar" data-scroll-pane>
+        <aside class="sidebar">
           <div class="brand">
             卫戍终端
             <button aria-label="收起侧栏" title="收起侧栏  Ctrl+B" onClick={() => hide(true)}>
@@ -852,29 +879,31 @@ function App() {
               回放
             </button>
           </nav>
-          <button
-            class="open-finder"
-            aria-keyshortcuts="Control+K"
-            disabled={busy}
-            onClick={() => command('find')}
-          >
-            <Search />
-            快捷查找<kbd>Ctrl K</kbd>
-          </button>
-          <nav class="page-nav" ref={pageRail} aria-label="分析工具">
-            {pages.map(([label, Icon], i) => (
-              <button
-                key={label}
-                title={label + '　Ctrl+' + toolKey(i)}
-                class={i === page ? 'active' : ''}
-                aria-current={i === page ? 'page' : undefined}
-                onClick={() => navigate(i)}
-              >
-                <Icon />
-                {label}
-              </button>
-            ))}
-          </nav>
+          <div class="tools-scroll" data-scroll-pane>
+            <button
+              class="open-finder"
+              aria-keyshortcuts="Control+K"
+              disabled={busy}
+              onClick={() => command('find')}
+            >
+              <Search />
+              快捷查找<kbd>Ctrl K</kbd>
+            </button>
+            <nav class="page-nav" ref={pageRail} aria-label="分析工具">
+              {pages.map(([label, Icon], i) => (
+                <button
+                  key={label}
+                  title={label + '　Ctrl+' + toolKey(i)}
+                  class={i === page ? 'active' : ''}
+                  aria-current={i === page ? 'page' : undefined}
+                  onClick={() => navigate(i)}
+                >
+                  <Icon />
+                  {label}
+                </button>
+              ))}
+            </nav>
+          </div>
           <div class="library-tools">
             {realtime && live && (
               <details class="sync-info">
@@ -950,6 +979,8 @@ function App() {
         )}
         {!busy && page === 12 ? (
           <AiPage />
+        ) : !busy && page === 13 ? (
+          <AutoCyclePage reserve={prefsState.reserve} preview={() => navigate(11)} />
         ) : !busy && page === 11 ? (
           <CyclePage
             initial={cycleTarget}

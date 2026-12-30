@@ -54,7 +54,7 @@ module.exports = async (win) => {
   // Make both panes overflow. Only the pane being scrolled should expose its thumb.
   await shot('hub-scroll-idle', 1120, 560, 'light');
   const paneState = () =>
-    run(`[...document.querySelectorAll('.shell > .sidebar, .shell > main')].map(el => ({
+    run(`[...document.querySelectorAll('.sidebar .tools-scroll, .shell > main')].map(el => ({
       width: el.clientWidth,
       top: el.scrollTop,
       thumb: getComputedStyle(el, '::-webkit-scrollbar-thumb').backgroundColor
@@ -65,11 +65,18 @@ module.exports = async (win) => {
     idle.map((p) => p.thumb),
     [clear, clear],
   );
-  for (const [i, selector] of ['.sidebar', 'main'].entries()) {
+  const anchors = () =>
+    run(
+      `[...document.querySelectorAll('.brand,.source-nav,.open-library,.preferences-row')].map(el=>el.getBoundingClientRect().top)`,
+    );
+  const fixed = await anchors();
+  assert.equal(fixed.length, 4);
+  for (const [i, selector] of ['.tools-scroll', 'main'].entries()) {
     await run(`document.querySelector('${selector}').scrollTop = 48`);
     await waitFor(async () => (await paneState())[i].thumb !== clear, selector + ' scroll hint');
     const active = await paneState();
     assert.ok(active[i].top > 0);
+    assert.deepEqual(await anchors(), fixed);
     assert.equal(active[1 - i].thumb, clear);
     assert.equal(active[i].width, idle[i].width);
     // Flush the hidden compositor before saving the active frame.
@@ -80,7 +87,7 @@ module.exports = async (win) => {
     await waitFor(async () => (await paneState())[i].thumb === clear, selector + ' auto hide');
     assert.equal((await paneState())[i].width, idle[i].width);
   }
-  await run("document.querySelectorAll('.sidebar,main').forEach(el => el.scrollTop = 0)");
+  await run("document.querySelectorAll('.tools-scroll,main').forEach(el => el.scrollTop = 0)");
   win.setContentSize(1280, 850);
   await pause(250);
   const press = async (keyCode, modifiers = []) => {
@@ -105,7 +112,7 @@ module.exports = async (win) => {
     await run(node + '.scrollTop=66');
     await waitFor(async () => (await thumb()) !== clear, selector + ' reveal');
     assert.ok(await run(node + '.scrollTop>0'));
-    assert.ok(await run('!document.querySelector("main[data-scrolling],.sidebar[data-scrolling]")'));
+    assert.ok(await run('!document.querySelector("main[data-scrolling],.tools-scroll[data-scrolling]")'));
     await run(node + '.scrollTop=0');
     await waitFor(async () => (await thumb()) === clear, selector + ' fade');
   };
@@ -438,106 +445,37 @@ module.exports = async (win) => {
     onlyMain();
   };
   await press('I', ['control']);
-  await shows('AI 评测');
-  await waitFor(() => run('!!document.querySelector(".ai-start:not(:disabled)")'), 'benchmark connected');
-  assert.ok(await run('!document.querySelector(".ai-stop")'));
-  if (process.env.HUB_CHECK_AI === '1') {
-    await shows('准备就绪');
-    await click('.ai-count button:first-child');
-    await click('.ai-start');
-    await shows('评测中');
-    await shot('hub-ai-running', 1160, 800, 'light');
-    await page(1);
-    await find('强化学习');
-    await accept();
-    for (let i = 0; i < 300; i++) {
-      if (!(await run('!!document.querySelector(".ai-stop")'))) break;
-      await pause(200);
-    }
-    await shows('评测完成');
-    assert.equal(await run('document.querySelectorAll(".ai-pair").length'), 1);
-    await click('.ai-pair');
-    await shows('P95 · ms');
-    await waitFor(() => run('document.querySelectorAll(".ai-grid img").length>0'), 'simulation portraits');
-    await click('.ai-mode button:last-child');
-    assert.equal(await run('document.querySelectorAll(".leak-row").length'), 14);
-    assert.match(await run('document.querySelector(".leak-summary").innerText'), /10[\s\S]*14[\s\S]*12/);
-    await run('document.querySelector(".ai-rounds").scrollIntoView({block:"start"})');
-    await shot('hub-ai-leaks', 1220, 880, 'dark');
-    await shot('hub-ai-leaks-compact', 360, 740, 'light');
-    await click('.leak-peak');
-    await waitFor(
-      () => run('document.activeElement.matches(".ai-scrub input")'),
-      'leak jump to round scrubber',
-    );
-    assert.equal(await run('document.querySelector(".ai-scrub input").value'), '12');
-    await click('.ai-mode button:last-child');
-    await click('.leak-row:nth-child(4)');
-    await shows('第 4 回合');
-    win.setContentSize(1220, 880);
-    await pause(240);
-    await run('document.querySelector(".ai-scrub input").focus()');
-    await press('Home');
-    await shows('第 1 回合');
-    await press('End');
-    await shows('第 14 回合');
-    await click('.ai-grid button');
-    assert.match(await run('document.querySelector(".ai-caption").innerText'), /行 .*列/);
-    await click('.ai-scrub button:first-child');
-    await shows('第 13 回合');
-    assert.ok(await run('!document.querySelector(".ai-grid [aria-pressed=true]")'));
-    await click('.ai-grid button');
-    await run('document.querySelector(".ai-rounds").scrollIntoView({block:"center"})');
-    await shot('hub-ai', 1220, 880, 'light');
-    await shot('hub-ai-compact', 360, 740, 'dark');
-    await run('document.querySelector(".ai-rounds").scrollIntoView({block:"center"})');
-    await shot('hub-ai-boards', 360, 740, 'dark');
-    await click('.ai-mode button:nth-child(2)');
-    await run('document.querySelector(".ai-scrub input").focus()');
-    await press('Home');
-    await waitFor(() => run('document.querySelectorAll(".ai-log").length===2'), 'paired economy');
-    for (const text of ['开局', '买入', '结束休整']) await shows(text);
-    await run('document.querySelector(".ai-rounds").scrollIntoView({block:"center"})');
-    await shot('hub-ai-economy-compact', 360, 740, 'dark');
-    win.setContentSize(1220, 880);
-    await pause(240);
-    await run('document.querySelector(".ai-rounds").scrollIntoView({block:"center"})');
-    await shot('hub-ai-economy', 1220, 880, 'light');
-    await click('.ai-mode button:nth-child(3)');
-    await shows('查看部署调整');
-    assert.match(await run('document.querySelector(".ai-log").innerText'), /行 .*列/);
-    await click('.tile-next');
-    await shows('第 7 回合');
-    await waitFor(
-      () => run('!!document.querySelector("[data-shifted=true] .tile-go")'),
-      'locate adjusted placement',
-    );
-    await run('document.querySelector(".ai-rounds").scrollIntoView({block:"center"})');
-    await shot('hub-ai-changes', 1220, 880, 'dark');
-    await click('[data-shifted=true] .tile-go');
-    await shows('原选格');
-    await waitFor(
-      () => run('document.activeElement.matches(".ai-grid [aria-pressed=true]")'),
-      'focus placement',
-    );
-    const checkOrigin = async () =>
-      assert.ok(
-        await run(`(()=>{
-       const node=document.querySelector('.tile-origin');
-       const r=node.getBoundingClientRect();
-       const cell=node.parentElement.querySelectorAll(':scope > :not(.tile-origin)')[19].getBoundingClientRect();
-       return r.width>0&&['x','y','width','height'].every(k=>Math.abs(r[k]-cell[k])<=1);
-    })()`),
-        'seed 90000 original tile R7 must match row 3 column 6',
-      );
-    await checkOrigin();
-    await shot('hub-ai-target', 1220, 880, 'light');
-    await shot('hub-ai-target-compact', 360, 740, 'dark');
-    await checkOrigin();
-    assert.ok(await run('!!document.querySelector(".ai-grid")'));
-    await run('document.querySelector("main").scrollTo(0,0)');
-  }
+  await shows('AI 代打');
+  assert.ok(await run('!!document.querySelector(".start-ai")&&!document.querySelector(".start-cycle")'));
+  await click('.task-row .segments button:last-child');
+  await shows('开局页');
+  await click('.task-row .segments button:first-child');
   await shot('hub-ai-page', 1280, 850, 'light');
+  if (await run('!document.querySelector(".start-ai").disabled')) {
+    await click('.start-ai');
+    await shows('界面检查模式');
+  }
+  await press('U', ['control']);
+  await shows('自动倒转');
+  await waitFor(() => run('document.querySelectorAll(".task-grid button").length>100'), 'roster ready');
+  assert.ok(await run('!document.querySelector(".start-ai")'));
+  assert.ok(
+    await run(
+      `(()=>{const a=document.querySelector('.page-nav .active').getBoundingClientRect(),p=document.querySelector('.tools-scroll').getBoundingClientRect();return a.bottom<=p.bottom+1&&a.top>=p.top-1})()`,
+    ),
+  );
+  await click('.task-grid button:not(:disabled)');
+  await shows('倒转名单 · 1');
+  if (await run('!document.querySelector(".start-cycle").disabled')) {
+    await click('.start-cycle');
+    await shows('界面检查模式');
+  }
+  await shot('hub-auto-cycle', 1280, 850, 'dark');
+  await shot('hub-auto-compact', 360, 740, 'light');
+  await click('.task-tags button:last-child');
+  await shows('倒转名单 · 0');
+  win.setContentSize(1280, 850);
+  await pause(300);
   await page(1);
   // Screenshot capture sets the native theme directly. Wait for the renderer
   // to adopt the starting theme before testing the two user-driven changes.
@@ -592,7 +530,7 @@ module.exports = async (win) => {
   await waitFor(
     () =>
       run(
-        'document.querySelector("main").scrollTop===0 && !document.querySelector("main[data-scrolling],.sidebar[data-scrolling]")',
+        'document.querySelector("main").scrollTop===0 && !document.querySelector("main[data-scrolling],.tools-scroll[data-scrolling]")',
       ),
     'market scroll settles after restore',
   );
@@ -990,6 +928,25 @@ module.exports = async (win) => {
   await click('.layer-record summary');
   await shows('本轮增加');
   await shot('hub-layers', 1210, 810, 'light');
+  await click('.layer-filter button:nth-child(2)');
+  assert.ok(await run('!document.querySelector(".layer-record[data-active=false]")'));
+  await shot('hub-layers-compact', 360, 740, 'dark');
+  win.setContentSize(1210, 810);
+  await pause(300);
+  const seekLayer = async (index) =>
+    run(
+      `(()=>{const n=document.querySelector('.timeline input');n.value='${index}';n.dispatchEvent(new Event('input',{bubbles:true}))})()`,
+    );
+  await page(1);
+  await seekLayer(351);
+  await page(5);
+  await click('.layer-filter button:last-child');
+  await shows('休整结束');
+  await shows('下轮开始');
+  assert.equal(await run('document.querySelectorAll(".layer-forecast").length'), 2);
+  await shot('hub-layers-next', 1210, 810, 'dark');
+  await page(1);
+  await seekLayer(initialAt);
   await page(6);
   await shot('hub-aura', 1150, 790, 'dark');
   await page(7);

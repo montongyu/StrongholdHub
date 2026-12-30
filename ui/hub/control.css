@@ -1,0 +1,145 @@
+.task-page {
+  max-width: 980px;
+}
+.task-sheet {
+  background: var(--pane);
+  border: 1px solid var(--line);
+  border-radius: 22px;
+  padding: 6px clamp(14px, 3cqw, 28px) 18px;
+  margin: 22px 0 12px;
+  box-shadow: 0 4px 18px #15254406;
+}
+.task-sheet fieldset {
+  border: 0;
+  padding: 0;
+  margin: 0;
+  min-width: 0;
+}
+.task-row,
+.task-action,
+.task-status,
+.task-roster-head,
+.task-tags {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+.task-row {
+  min-height: 68px;
+  padding-block: 12px;
+  border-bottom: 1px solid var(--line);
+  font-size: 1rem;
+}
+.task-row .segments {
+  width: 14rem;
+  max-width: 100%;
+}
+.task-row .segments button {
+  padding-inline: 6px;
+}
+.task-action {
+  padding: 20px 0;
+}
+.task-action span {
+  flex: 1 1 16rem;
+  text-wrap: pretty;
+  line-height: 1.7;
+}
+.task-action button {
+  padding: 10px 22px;
+  border-radius: 14px;
+  font-weight: 650;
+  font-size: 1rem;
+}
+.task-stop {
+  color: var(--neg);
+  background: color-mix(in srgb, var(--neg) 11%, var(--pane));
+}
+.task-status {
+  background: var(--surface);
+  border-radius: 13px;
+  padding: 11px 14px;
+}
+.task-status span:last-child {
+  white-space: nowrap;
+}
+.task-roster-head {
+  margin: 24px 0 12px;
+}
+.task-roster-head h2 {
+  margin: 0;
+}
+.task-roster-head input {
+  background: var(--pane);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  padding: 9px 12px;
+  color: inherit;
+  font: inherit;
+  width: min(100%, 16rem);
+}
+.task-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 11.7rem), 1fr));
+  gap: 6px;
+  max-height: 48vh;
+  overflow: auto;
+  padding: 5px;
+}
+.task-grid button {
+  justify-content: flex-start;
+  min-height: 54px;
+  background: var(--pane);
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  text-align: left;
+}
+.task-grid .portrait {
+  position: relative;
+  width: 40px;
+  height: 40px;
+  flex-shrink: 0;
+}
+.task-grid button svg {
+  margin-left: auto;
+}
+.task-grid button[aria-pressed='true'],
+.task-tags button {
+  color: var(--blue);
+  background: var(--tint);
+  border-color: var(--blue);
+}
+.task-grid button[aria-pressed='true']:hover {
+  background-color: var(--tint);
+}
+.task-tags {
+  justify-content: start;
+  gap: 7px;
+  padding: 10px 0;
+}
+.task-tags button {
+  border-radius: 10px;
+  min-height: 34px;
+}
+.task-tags button svg {
+  width: 16px;
+}
+.task-warning {
+  margin: 14px 0;
+}
+@container (width<480px) {
+  .task-action button,
+  .task-row .segments,
+  .task-roster-head input {
+    width: 100%;
+  }
+  .task-grid {
+    grid-template-columns: repeat(auto-fill, minmax(min(100%, 9rem), 1fr));
+  }
+  .task-grid button {
+    gap: 5px;
+    padding: 5px;
+  }
+}

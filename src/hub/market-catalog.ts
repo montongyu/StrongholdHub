@@ -115,13 +115,14 @@ export function supportCatalog(data: ChessData) {
   const db = source(version)!;
   const chess = data.versions.get(version)!;
   const roster = chess.regularChars
-    .map(({ av, name, tier, bonds, chessKey }) => {
+    .map(({ av, name, tier, bonds, chessKey, identifier }) => {
       const rarity = db.pieces[chessKey].rarity;
       return {
         av,
         name,
         tier,
         rarity,
+        id: identifier,
         eligible: rarity === 6 && tier >= 3 && tier <= 6,
         traits: bonds.map((b) => chess.bonds.get(b)?.name ?? b),
       };
@@ -132,6 +133,13 @@ export function supportCatalog(data: ChessData) {
   const portraits = new Map(roster.map((o) => [o.name, o.av]));
   for (const [av, name] of chess.charNames) if (!portraits.has(name)) portraits.set(name, av);
   portraits.set('Pith（优等生）', 'char_616_pithst');
-  return { version, roster, limit: db.config.economy.borrowCount, portraits: [...portraits] };
+  const items: Record<
+    string,
+    { name: string; identifier: number; isGolden: boolean; hideInShop: boolean; shopExcluded: boolean }
+  > = require('../../vendor/stronghold-sim/data/versions/act3autochess-v3_1_1/items.json');
+  const gear = Object.values(items)
+    .filter((i) => !i.isGolden && !i.hideInShop && !i.shopExcluded)
+    .map((i) => ({ name: i.name, id: i.identifier }));
+  return { version, roster, gear, limit: db.config.economy.borrowCount, portraits: [...portraits] };
 }
 export type SupportCatalog = ReturnType<typeof supportCatalog>;

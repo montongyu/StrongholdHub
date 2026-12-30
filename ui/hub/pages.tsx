@@ -15,6 +15,7 @@ import {
   Wallet,
   ContactRound,
   Repeat2,
+  RefreshCw,
   Cpu,
   LayoutGrid,
   ArrowRight,
@@ -43,7 +44,8 @@ export const pages = [
   ['商店规划', Wallet],
   ['助战档案', ContactRound],
   ['倒转预览', Repeat2],
-  ['AI 评测', Cpu],
+  ['AI 代打', Cpu],
+  ['自动倒转', RefreshCw],
 ] as const;
 type Group = Analysis['groups'][number];
 type Unit = { name: string; av: string; tier: number; keepBonds?: string[] };
@@ -442,69 +444,143 @@ function Waves({ v, data }: { v: Position; data: Analysis }) {
   );
 }
 function Layers({ v }: { v: Position }) {
-  const rows = v.covenants.filter((c) => c.active || c.stackCount || c.count);
+  const [filter, select] = useState(0);
+  const prediction = v.phase === 'prep' ? v.predicted : null;
+  const ids = new Map(v.covenants.map((b) => [b.id, b.name]));
+  for (const x of [...(prediction?.prepEnd ?? []), ...(prediction?.prepStart ?? [])])
+    ids.set(x.bondId, x.name);
+  const rows = Array.from(ids, ([id, name]) => {
+    const b = v.covenants.find((c) => c.id === id);
+    const gain = v.gains.find((g) => g.bondId === id);
+    const end = prediction?.prepEnd.find((x) => x.bondId === id);
+    const start = prediction?.prepStart.find((x) => x.bondId === id);
+    const growing = !!(end || start || (gain && gain.roundDelta > 0));
+    return { id, name, b, gain, end, start, growing };
+  })
+    .filter(
+      ({ b, growing }) =>
+        (b?.active || b?.count || b?.stackCount || growing) &&
+        (!filter || (filter === 1 ? b?.active : growing)),
+    )
+    .sort(
+      (a, b) =>
+        Number(b.growing) - Number(a.growing) ||
+        Number(!!b.b?.active) - Number(!!a.b?.active) ||
+        Number(!!b.b?.stack) - Number(!!a.b?.stack),
+    );
+  const avatar = (name: string) =>
+    v.board.find((u) => u.n === name)?.av ?? v.bench.find((u) => u.n === name)?.av;
   return (
     <>
-      <div class="layer-head">
-        <span>盟约</span>
-        <span>人数</span>
-        <span>档位</span>
-        <span>层数</span>
+      <div class="layer-filter">
+        <Segments names={['全部', '已激活', '有增量']} value={filter} pick={select} label="筛选盟约" />
       </div>
-      {rows.length ? (
-        rows.map((b) => {
-          const g = v.gains.find((x) => x.bondId === b.id);
+      <div class="layer-grid" key={filter}>
+        {rows.map(({ id, name, b, gain, end, start }) => {
+          const next = b?.tiers.find((t) => t > b.count);
+          const total = next ?? b?.tiers.at(-1) ?? 0;
+          const sources = [
+            ...new Set(
+              [...(end?.sources ?? []), ...(start?.sources ?? []), ...(gain?.sources ?? [])].map(
+                (s) => s.name,
+              ),
+            ),
+          ];
+          const people = sources.length ? sources : (b?.members ?? []);
           return (
-            <details class="layer-record" key={b.id}>
+            <details class="layer-record" key={id} data-active={!!b?.active}>
               <summary>
-                <span>
-                  <Icon kind="covenant" name={b.name} id={b.id} />
-                  <b>{b.name}</b>
-                </span>
-                <span>{b.count} 人</span>
-                <span class={b.tier ? 'active-tier' : ''}>{b.tier ? b.tier + ' 档' : '未激活'}</span>
-                <span>
-                  {b.stackCount != null ? b.stackCount + ' 层' : b.stack ? '待同步' : '—'}
+                <span class="layer-title">
+                  <Icon kind="covenant" name={name} id={id} />
+                  <b>{name}</b>
+                  <strong>
+                    {b?.stackCount != null ? (
+                      <>
+                        {b.stackCount} <span>层</span>
+                      </>
+                    ) : b?.stack ? (
+                      '待同步'
+                    ) : null}
+                  </strong>
                   <ChevronRight />
                 </span>
+                {b && (
+                  <span class="layer-level">
+                    <span>{b.count} 人</span>
+                    <span class="layer-meter" aria-hidden="true">
+                      {Array.from({ length: total }, (_, i) => (
+                        <i class={i < b.count ? 'filled' : ''} />
+                      ))}
+                    </span>
+                    <span>{b.tier ? b.tier + ' 档' : '未激活'}</span>
+                  </span>
+                )}
+                <span class="layer-people">
+                  {people.slice(0, 5).map((n) => (
+                    <span title={n} key={n}>
+                      <Icon name={n} id={avatar(n) ?? ''} />
+                      <span class="sr">{n}</span>
+                    </span>
+                  ))}
+                  {people.length > 5 && <span>+{people.length - 5}</span>}
+                  {b && next && <span class="layer-next">还差 {next - b.count} 人</span>}
+                </span>
+                {(end || start) && (
+                  <span class="layer-forecast">
+                    <span>预计</span>
+                    <span>
+                      休整结束 <b>{end ? '+' + end.layers : '—'}</b>
+                    </span>
+                    <span>
+                      下轮开始 <b>{start ? '+' + start.layers : '—'}</b>
+                    </span>
+                  </span>
+                )}
+                {!!gain?.roundDelta && (
+                  <span class="layer-change">
+                    本轮 {gain.roundDelta > 0 ? '+' : ''}
+                    {gain.roundDelta} 层
+                  </span>
+                )}
               </summary>
               <div class="layer-more change-view">
-                <div>{b.members.join('、') || '成员待同步'}</div>
-                {g && (
+                {b && (
                   <div>
-                    本轮增加 {g.roundDelta} 层
-                    {g.sources.length
-                      ? '，来自' + g.sources.map((s) => s.name + ' +' + s.stacks).join('、')
-                      : ''}
+                    <b>成员</b>
+                    {b.members.join('、') || '待同步'}
+                  </div>
+                )}
+                {gain && (
+                  <div>
+                    <b>
+                      {gain.roundDelta < 0 ? '本轮减少' : '本轮增加'} {Math.abs(gain.roundDelta)} 层
+                    </b>
+                    {gain.sources.map((s) => s.name + ' +' + s.stacks).join('、')}
+                  </div>
+                )}
+                {[end, start].map(
+                  (x, i) =>
+                    x && (
+                      <div>
+                        <b>{i ? '下轮开始' : '休整结束'}</b>
+                        {[...x.sources.map((s) => s.name + ' +' + s.layers), ...(x.randomSources ?? [])].join(
+                          '、',
+                        ) || '随机来源'}
+                      </div>
+                    ),
+                )}
+                {b && (
+                  <div>
+                    <b>激活人数</b>
+                    {b.tiers.join(' / ')}
                   </div>
                 )}
               </div>
             </details>
           );
-        })
-      ) : (
-        <Blank text="当前没有可显示的盟约。" />
-      )}
-      {v.phase === 'prep' &&
-        v.predicted &&
-        [v.predicted.prepEnd, v.predicted.prepStart].map(
-          (rows, i) =>
-            !!rows.length && (
-              <>
-                <h2>
-                  {i ? '下回合开始' : '本次休整结束'}
-                  <span class="figure">预计增量</span>
-                </h2>
-                {rows.map((x) => (
-                  <div class="record-row">
-                    <b>{x.name}</b>
-                    <span class="figure">{x.sources.map((s) => s.name).join('、') || '随机来源'}</span>
-                    <strong>+{x.layers}</strong>
-                  </div>
-                ))}
-              </>
-            ),
-        )}
+        })}
+      </div>
+      {!rows.length && <Blank text={filter ? '没有符合条件的盟约' : '当前没有可显示的盟约'} />}
     </>
   );
 }

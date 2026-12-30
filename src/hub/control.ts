@@ -1,0 +1,128 @@
+import { spawn } from 'node:child_process';
+import { existsSync } from 'node:fs';
+import { join, resolve } from 'node:path';
+import { createInterface } from 'node:readline';
+import type { SupportCatalog } from './market-catalog';
+
+export type Tool = 'ai' | 'cycle';
+export type AiOptions = { mode: 'single' | 'auto'; strategy: 'model' | 'assisted'; scale: 1 | 0.9 };
+export type CycleOptions = { sell: string[]; keep: string[]; limit: number; reserve: number };
+export type ControlStatus = { ready: boolean; busy: boolean; blocked: boolean; message: string };
+export type Endpoint<T> = (command: 'read' | 'start' | 'stop', options?: T) => Promise<ControlStatus>;
+
+export function validate(tool: Tool, value: unknown, catalog: SupportCatalog, held: string[]) {
+  if (!value || typeof value !== 'object') return;
+  if (tool === 'ai') {
+    const { mode, strategy, scale } = value as AiOptions;
+    if (
+      (mode === 'single' || mode === 'auto') &&
+      (strategy === 'model' || strategy === 'assisted') &&
+      (scale === 1 || scale === 0.9)
+    )
+      return { mode, strategy, scale };
+    return;
+  }
+  const { sell, keep, limit, reserve } = value as CycleOptions;
+  if (
+    ![0, 1, 5, 10].includes(limit) ||
+    !Number.isInteger(reserve) ||
+    reserve < 0 ||
+    reserve > 100 ||
+    !Array.isArray(sell) ||
+    !Array.isArray(keep) ||
+    !sell.length ||
+    sell.length > catalog.roster.length ||
+    keep.length > catalog.roster.length + catalog.gear.length
+  )
+    return;
+  const roster = new Set(catalog.roster.map((x) => x.name));
+  const all = new Set([...roster, ...catalog.gear.map((x) => x.name)]);
+  if (
+    !keep.every((n) => all.has(n)) ||
+    !sell.every((n) => roster.has(n) && !held.includes(n) && !keep.includes(n))
+  )
+    return;
+  return { sell: [...new Set(sell)], keep: [...new Set(keep)], limit, reserve };
+}
+
+export function controls(root: string, catalog: SupportCatalog, held: () => string[], check: boolean) {
+  const script = join(root, 'scripts', 'hub-control.py');
+  const dirs = {
+    ai: resolve(root, '../Stronghold/AI/arknights-stronghold-ai/stronghold_maa'),
+    cycle: resolve(root, '../Stronghold/Core/stronghold-protocol-assistant'),
+  };
+  const messages = { ai: '', cycle: '' };
+  let running: { tool: Tool; stop: () => void } | undefined;
+  function handle(tool: Tool, command: unknown, opts?: unknown): ControlStatus {
+    const cwd = dirs[tool];
+    const python = join(cwd, '.venv/Scripts/python.exe');
+    const files =
+      tool === 'ai'
+        ? ['run_live.py', 'models/local_solo2801.onnx', 'resource/base/model/ocr']
+        : ['app/controller.py', 'vision/__init__.py'];
+    const ready = existsSync(script) && existsSync(python) && files.every((f) => existsSync(join(cwd, f)));
+    if (command === 'stop' && running?.tool === tool) running.stop();
+    if (command === 'start' && !running && ready) {
+      const options = validate(tool, opts, catalog, tool === 'cycle' ? held() : []);
+      if (!options) messages[tool] = '请核对设置、保留名单与已持有干员';
+      else if (check) messages[tool] = '界面检查模式，未连接游戏';
+      else {
+        const child = spawn(python, ['-B', '-s', '-u', '-X', 'utf8', script, tool], {
+          windowsHide: true,
+          cwd,
+          stdio: ['pipe', 'pipe', 'ignore'],
+          env: {
+            ...process.env,
+            PYTHONPATH: '',
+            PYTHONHOME: '',
+            STRONGHOLD_TEST_RUNTIME: '',
+            STRONGHOLD_MATCH_LOOP: '',
+          },
+        });
+        let stopping = false,
+          kill: NodeJS.Timeout | undefined;
+        const stop = () => {
+          if (stopping) return;
+          stopping = true;
+          messages[tool] = '正在停止';
+          child.stdin.end('STOP\n');
+          kill = setTimeout(() => child.kill(), 1000);
+        };
+        running = { tool, stop };
+        messages[tool] = '正在启动';
+        const timeout = setTimeout(stop, tool === 'ai' ? 60 * 60 * 1000 : 180000);
+        const lines = createInterface({ input: child.stdout });
+        let reported = false;
+        lines.on('line', (line) => {
+          if (stopping || !line.startsWith('@hub ') || line.length > 600) return;
+          try {
+            const message = JSON.parse(line.slice(5));
+            if (typeof message === 'string') {
+              messages[tool] = message.slice(0, 120);
+              reported = true;
+            }
+          } catch {}
+        });
+        child.stdin.on('error', () => {});
+        child.on('error', () => {
+          messages[tool] = '启动失败，请检查本地 Python 环境';
+        });
+        child.once('close', (code) => {
+          clearTimeout(timeout);
+          clearTimeout(kill);
+          if (stopping) messages[tool] = '已停止';
+          else if (!reported || (code !== 0 && code !== 2)) messages[tool] = '进程异常退出，请检查本地环境';
+          running = undefined;
+        });
+        child.stdin.write(JSON.stringify(options) + '\n');
+      }
+    }
+    return {
+      ready,
+      busy: running?.tool === tool,
+      blocked: !!running && running.tool !== tool,
+      message: messages[tool],
+    };
+  }
+  return { handle, stop: () => running?.stop() };
+}

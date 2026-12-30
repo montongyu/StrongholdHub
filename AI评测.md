@@ -59,15 +59,15 @@
 - 模型 `f25e35defad236320f40d2d82325abec729c9a9f3984a780bd7efdfc07c68b78`
 - 模拟器源码、数据 JSON 和评测配置 `b64392ce5420325e23efa64da7b9dd7924e2c7e0124bc611693a94d304eef4df`
 
-在开发目录运行以下命令，或者从 AI 评测页选 10 组。命令行输出按种子排序的统计和动作序列摘要。
+在开发目录运行以下命令。命令行输出按种子排序的统计和动作序列摘要。
 
 ```powershell
 $env:PYTHONHASHSEED = '0'
 & ../Stronghold/AI/arknights-stronghold-ai/stronghold_maa/.venv/Scripts/python.exe -B -s -X utf8 scripts/hub-ai.py 10
 ```
 
-`npm.cmd run test:hub-ai` 会校验取消、重启和同种子两次运行的动作摘要。设置 `$env:HUB_CHECK_AI = '1'` 后运行 `npm.cmd run check:hub`，可在隐藏窗口里执行一组真实离线评测。常规窗口测试只检查页面可用性。
+`npm.cmd run test:hub-ai` 会校验取消、重启和同种子两次运行的动作摘要。
 
 ## 许可与运行范围
 
-终端仅在启动评测后调用工作区内的 Python 虚拟环境。未捆绑模型、外部训练代码或运行库。外部原创代码为 AGPL-3.0-only，部分上游代码和模型有单独条款，包括非商业限制。参见[上游声明](../Stronghold/AI/arknights-stronghold-ai/NOTICE.md)。本地验证不代表已取得模型分发或商用授权。
+离线脚本调用工作区内的 Python 虚拟环境。未捆绑模型、外部训练代码或运行库。外部原创代码为 AGPL-3.0-only，部分上游代码和模型有单独条款，包括非商业限制。参见[上游声明](../Stronghold/AI/arknights-stronghold-ai/NOTICE.md)。本地验证不代表已取得模型分发或商用授权。

@@ -414,7 +414,6 @@ button.bond:hover {
   align-self: start;
 }
 .ban-list .filter,
-.layer-head,
 .rounds button,
 .tool-page select {
   background: var(--pane);

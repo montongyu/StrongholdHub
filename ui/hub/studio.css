@@ -20,6 +20,73 @@
   min-width: 0;
   flex-shrink: 0;
 }
+.sidebar {
+  min-height: 0;
+  overflow: clip;
+}
+.sidebar .tools-scroll {
+  min-height: 0;
+  flex: 1 1 0;
+  margin: 8px -9px 0 -4px;
+  padding: 4px 0 5px 4px;
+  overflow: hidden auto;
+  overscroll-behavior: contain;
+  scrollbar-gutter: stable;
+  scroll-padding-block: 5px;
+}
+.sidebar .tools-scroll .open-finder {
+  width: 100%;
+  margin: 0;
+}
+.sidebar .library-tools {
+  padding-top: 6px;
+}
+@media (height<845px) and (width>=1000px) {
+  .sidebar .page-nav button {
+    min-height: 32px;
+    padding-block: 4px;
+  }
+  .sidebar .page-nav {
+    gap: 1px;
+  }
+}
+@media (forced-colors: none) {
+  .tools-scroll[data-above] {
+    --above: transparent;
+  }
+  .tools-scroll[data-below] {
+    --below: transparent;
+  }
+  .tools-scroll {
+    mask-image: linear-gradient(
+      to bottom,
+      var(--above, black),
+      black 12px,
+      black calc(100% - 12px),
+      var(--below, black)
+    );
+  }
+}
+@media (height < 510px) {
+  .shell .sidebar {
+    padding-block: 32px 4px;
+  }
+  .shell .source-nav {
+    margin-top: 4px;
+  }
+  .sidebar .library-tools button {
+    min-height: 32px;
+    padding-block: 2px;
+  }
+  .sidebar .preferences-row .appearance {
+    height: 32px;
+    width: 32px;
+  }
+  .sidebar .sync-info[open] span {
+    max-height: 12vh;
+    overflow: auto;
+  }
+}
 .sidebar .library-tools,
 .sidebar .page-nav {
   grid-template-columns: minmax(0, 1fr);
@@ -124,7 +191,7 @@ kbd {
 .open-finder kbd {
   margin-left: auto;
 }
-@media (height<811px) and (width>=1000px) {
+@media (height<930px) and (width>=1000px) {
   .page-nav button {
     min-height: 34px;
     padding-block: 5px;

@@ -1,0 +1,89 @@
+const assert = require('node:assert/strict');
+const { spawnSync } = require('node:child_process');
+const { existsSync } = require('node:fs');
+const { resolve } = require('node:path');
+const { loadChessData } = require('../dist/engine/chess');
+const { supportCatalog } = require('../dist/hub/market-catalog');
+const { controls, validate } = require('../dist/hub/control');
+const catalog = supportCatalog(loadChessData(process.cwd()));
+const ai = { mode: 'single', strategy: 'assisted', scale: 1 };
+const cycle = { sell: ['远牙'], keep: ['阿米娅'], limit: 1, reserve: 5 };
+const validateCycle = (v, held = []) => validate('cycle', { ...cycle, ...v }, catalog, held);
+assert.deepEqual(validateCycle({}), cycle);
+for (const opt of [
+  { limit: -1 },
+  { limit: 99 },
+  { sell: [] },
+  { sell: ['远牙', '阿米娅'] },
+  { keep: ['?'] },
+  { reserve: 0.1 },
+])
+  assert.equal(validateCycle(opt), undefined);
+assert.equal(validateCycle({}, ['远牙']), undefined);
+assert.equal(validate('ai', { ...ai, mode: 'dry' }, catalog, []), undefined);
+assert.deepEqual(validate('ai', { ...ai, script: 'ignore' }, catalog, []), ai);
+// Exercise ownership and cancellation with in-memory pipes and a nonexistent workspace.
+const { mock } = require('node:test');
+const { PassThrough } = require('node:stream');
+const { EventEmitter } = require('node:events');
+const children = [];
+try {
+  mock.method(require('node:fs'), 'existsSync', () => true);
+  mock.method(require('node:child_process'), 'spawn', (_, args) => {
+    const child = Object.assign(new EventEmitter(), {
+      stdin: new PassThrough(),
+      stdout: new PassThrough(),
+      tool: args.at(-1),
+    });
+    children.push(child);
+    return child;
+  });
+  const jobs = controls(resolve('shots', 'no-real-hub', 'root'), catalog, () => [], false);
+  for (const [tool, other, opt] of [
+    ['ai', 'cycle', ai],
+    ['cycle', 'ai', cycle],
+  ]) {
+    assert.equal(jobs.handle(tool, 'start', opt).busy, true);
+    const child = children.at(-1);
+    assert.equal(child.tool, tool);
+    assert.deepEqual(JSON.parse(child.stdin.read().toString()), opt);
+    assert.equal(jobs.handle(other, 'start', other === 'ai' ? ai : cycle).blocked, true);
+    assert.equal(jobs.handle(other, 'stop').busy, false);
+    assert.equal(child.stdin.writableEnded, false);
+    child.stdout.write('ignored\n@hub "working"\n');
+    assert.equal(jobs.handle(tool, 'read').message, 'working');
+    if (tool === 'cycle') jobs.stop();
+    else jobs.handle(tool, 'stop');
+    assert.equal(child.stdin.read().toString(), 'STOP\n');
+    child.stdout.end();
+    child.emit('close', 0);
+    assert.equal(jobs.handle(other, 'read').blocked, false);
+  }
+  assert.equal(children.length, 2);
+  console.log('PASS separate starts, exclusive ownership and cancellation');
+} finally {
+  mock.restoreAll();
+}
+const { handle } = controls(process.cwd(), catalog, () => [], true);
+for (const [tool, folder, options] of [
+  ['cycle', '../Stronghold/Core/stronghold-protocol-assistant', cycle],
+  ['ai', '../Stronghold/AI/arknights-stronghold-ai/stronghold_maa', ai],
+]) {
+  const cwd = resolve(folder);
+  const python = resolve(cwd, '.venv/Scripts/python.exe');
+  const status = handle(tool, 'start', options);
+  assert.equal(status.busy, false);
+  if (!existsSync(python)) {
+    console.log('skip external environment', tool);
+    continue;
+  }
+  assert.equal(status.message, '界面检查模式，未连接游戏');
+  const run = spawnSync(python, ['-B', '-s', '-X', 'utf8', resolve('scripts/test-hub-control.py'), tool], {
+    cwd,
+    encoding: 'utf8',
+    timeout: 30000,
+    env: { ...process.env, STRONGHOLD_TEST_NO_DEVICES: '1', PYTHONPATH: '', PYTHONHOME: '' },
+  });
+  assert.equal(run.status, 0, run.stderr + ' ' + run.stdout);
+  console.log(run.stdout.trim());
+}
