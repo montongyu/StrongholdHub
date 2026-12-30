@@ -121,13 +121,18 @@ try {
   coop.emit('close', 0);
   const flags = [];
   const shop = { match: 123, round: 1, gold: 0, units: [] };
+  let ready = { match: 123, round: 1, seat: 1, play: 'coop', phase: 'prep', state: 'idle' };
   const linked = controls(resolve('shots/no-real-hub/root'), catalog, () => [], false,
-    () => live, { polling: (enabled) => flags.push(enabled), read: () => shop });
+    () => live, { polling: (enabled) => flags.push(enabled), read: () => shop, ready: () => ready });
   linked.handle('ai', 'start', { ...repeat, mode: 'auto', scale: 'auto' });
   const local = children.at(-1);
   const [settings, packetLine] = local.stdin.read().toString().trim().split('\n').map(JSON.parse);
   assert.equal(settings.scale, 'auto');
   assert.deepEqual(packetLine.trade, shop);
+  assert.deepEqual(packetLine.ready, ready);
+  ready = { ...ready, state: 'sent' };
+  tick();
+  assert.deepEqual(JSON.parse(local.stdin.read().toString()).ready, ready);
   linked.stop();
   local.emit('close', 0);
   assert.deepEqual(flags, [true, false]);

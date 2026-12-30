@@ -9,6 +9,35 @@ const { readRecord } = require('../dist/engine/record');
 const { loadChessData } = require('../dist/engine/chess');
 const data = loadChessData('.');
 const status = { phase: 'playing' };
+{
+  const monitor = new TradeMonitor();
+  const current = { modeId: 'mode_multi_abyss', phase: 'prep', round: 1, mySeat: 2 };
+  function feed(msg, data) {
+    monitor.push({ dir: msg === 307 ? 'c2s' : 's2c', msg, data, t: 100 }, { current }, 7, 100);
+    return monitor.readReady(status, 100, 7, 100);
+  }
+  const hp = (seat, state) => {
+    const data = Buffer.alloc(16);
+    data[1] = 1;
+    data[2] = seat;
+    data[8] = state;
+    return feed(310, data);
+  };
+  assert.equal(hp(1, 3).state, 'idle');
+  assert.equal(feed(307, Buffer.from([1])).state, 'sent');
+  assert.equal(hp(2, 2).state, 'sent');
+  assert.equal(hp(1, 3).state, 'sent');
+  assert.equal(hp(2, 3).state, 'confirmed');
+  assert.equal(feed(307, Buffer.from([0])).state, 'cancelled');
+  assert.equal(hp(2, 3).state, 'cancelled');
+  current.round++;
+  assert.equal(hp(2, 2).state, 'idle');
+  current.viewingSeat = 1;
+  assert.equal(hp(1, 3).phase, 'blocked');
+  assert.equal(monitor.readReady(status, 100, 7, 5000), null);
+  assert.equal(monitor.readReady(status, 100, 8, 100), null);
+  assert.equal(monitor.readReady({ ...status, captureWarning: 'lost' }, 100, 7, 100), null);
+}
 // Six items before consumption, including a queued orb. A summon shares
 // its owner's ID. No action may use the bar between 306 and 328.
 for (const moved of [false, true]) {
@@ -50,6 +79,7 @@ for (const name of ['v3_1_1-multi-full', 'v3_1_1-single-full', 'v3_1-multi-no300
   const engine = new LiveEngine(data, detectSeat(frames) ?? undefined, false);
   const monitor = new TradeMonitor();
   let previous;
+  const sent = new Set(), confirmed = new Set(), battleFirst = new Set();
   let good = 0,
     buys = 0,
     sells = 0,
@@ -58,6 +88,14 @@ for (const name of ['v3_1_1-multi-full', 'v3_1_1-single-full', 'v3_1-multi-no300
   for (const f of frames) {
     engine.push(f);
     monitor.push(f, engine, 1, f.t);
+    const signal = monitor.readReady(status, f.t, 1, f.t);
+    if (name.endsWith('-full') && f.msg === 307 && f.dir === 'c2s') {
+      assert.equal(signal.play, name.includes('single') ? 'solo' : 'coop');
+      assert.equal(signal.state, f.data[0] === 1 ? 'sent' : 'cancelled');
+      if (f.data[0] === 1) sent.add(signal.round);
+    }
+    if (signal?.state === 'confirmed') confirmed.add(signal.round);
+    if (signal?.state === 'sent' && signal.phase === 'battle') battleFirst.add(signal.round);
     const r = monitor.read(status, f.t, 1, f.t);
     if (f.dir === 'c2s' && [315, 317, 325].includes(f.msg)) assert.ok(!r || r.waiting);
     if (!r || r.waiting || f !== engine.confirmedShop?.frame) continue;
@@ -108,6 +146,14 @@ for (const name of ['v3_1_1-multi-full', 'v3_1_1-single-full', 'v3_1-multi-no300
     }
   }
   assert.ok(baseline && buys && sells && refresh);
+  if (name.endsWith('-full')) {
+    // The team recording goes straight to combat in round 8 without our 307.
+    assert.equal(sent.size, name.includes('single') ? 15 : 14);
+    if (name.includes('multi')) assert.ok(!confirmed.has(8));
+    assert.deepEqual(confirmed, sent);
+    assert.ok(battleFirst.size > 0 && battleFirst.size < sent.size);
+    console.log('PASS ready', name, { confirmed: confirmed.size, battleFirst: battleFirst.size });
+  }
   console.log('PASS live shop', name, { baseline, buys, sells, refresh });
 }
 assert.ok(free && paid);

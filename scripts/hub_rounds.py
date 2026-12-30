@@ -6,7 +6,9 @@ from logging.handlers import RotatingFileHandler
 from pathlib import Path
 
 from agent import alphaark_live, classic_shop, main as engine
+from agent.actions import AutoInputStopped
 from agent.geometry import PixelRect
+from hub_ready import ReadyTurn
 
 
 def window_scale(vision, context, image):
@@ -182,18 +184,46 @@ def round_task(runner, guard, options, report):
 
         def _field(self, p, plan):
             show(f"正在部署「{p['name']}」")
-            self.owner.vision.field_context = self.context
-            try:
-                result = super()._field(p, plan)
-            finally:
-                self.owner.vision.field_context = None
+            result = super()._field(p, plan)
             show(f"已确认「{p['name']}」上场")
             return result
+
+        def _try_reposition(self, seat):
+            # Only an optional layout change after the model's end decision.
+            # A failed deployment, partial move or uncertain board must propagate.
+            before = len(self.actor.history)
+            try:
+                return super()._try_reposition(seat)
+            except AutoInputStopped as exc:
+                if (str(exc) != "拖动前未确认商店开合，等待重新识别"
+                        or self._layout_moved or len(self.actor.history) != before
+                        or seat.unknown_board or not seat.state["board"]
+                        or not self.owner.board_unit_records or self.owner._pending_board_merges):
+                    raise
+                guard.check()
+                show("商店开合未确认，保留当前站位")
+                return False
 
     class WindowController(base):
         _scale = None
         _shape = None
         _round = None
+        _ready_turn = None
+        _turn_identity = None
+
+        def reset_match_state(self, **kwargs):
+            self._ready_turn = None
+            self._turn_identity = None
+            self._round = None
+            return super().reset_match_state(**kwargs)
+
+        def _submit_ready(self, context, controller, actor, round_num, *, verify_exit=False, ui_scale=1.):
+            if options["mode"] == "single" or not round_num or actor.dry_run:
+                return
+            if self._ready_turn and self._ready_turn.holds(round_num):
+                return
+            self._ready_turn = ReadyTurn(round_num, play, guard, show, self._turn_identity)
+            self._ready_turn.submit(self, context, controller, actor, round_num, ui_scale)
 
         def execute_match_flow(self, context, controller, raw_param, box=None):
             cfg = self._parse_param(raw_param)
@@ -208,8 +238,16 @@ def round_task(runner, guard, options, report):
 
         def check_rest_phase(self, context, image):
             hit, detail = super().check_rest_phase(context, image)
+            token = detail.get("round")
+            if hit and token is None and getattr(self._last_live_state, "is_question_round", False):
+                token = "?"
+            if self._ready_turn:
+                if self._ready_turn.holds(token):
+                    return False, detail
+                if hit:
+                    self._ready_turn = None
             if hit:
-                self._round = detail.get("round")
+                self._round = token
                 if auto:
                     if image.shape != self._shape:
                         self._scale = None
@@ -236,6 +274,8 @@ def round_task(runner, guard, options, report):
 
         def execute_rest_turn(self, context, controller, raw_param):
             guard.check()
+            live = guard.trade.read_ready()
+            self._turn_identity = (live["match"], live["seat"]) if live else None
             cfg = self._parse_param(raw_param)
             status.reason, status.completed = "", False
             if auto:
@@ -248,6 +288,7 @@ def round_task(runner, guard, options, report):
             if auto:
                 label += f" · 界面 {self._scale:.0%}" if self._scale else " · 未识别缩放，暂用 100%"
             show(label)
+            self.vision.field_context = context
             try:
                 result = super().execute_rest_turn(context, controller, cfg)
             except Exception as exc:
@@ -256,8 +297,12 @@ def round_task(runner, guard, options, report):
                 status.reason = status.reason or f"回合操作中断（{type(exc).__name__}）"
                 show(status.reason)
                 raise
+            finally:
+                self.vision.field_context = None
             status.record(result)
-            if not status.completed:
+            if self._ready_turn and self._ready_turn.message:
+                show(f"第 {self._ready_turn.round} 回合 · {self._ready_turn.message}")
+            elif not status.completed:
                 show(status.outcome())
             elif options["mode"] != "single":
                 show(label + " · 已执行操作")

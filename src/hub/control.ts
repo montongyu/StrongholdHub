@@ -139,6 +139,7 @@ export function controls(
         (!!models?.length &&
           existsSync(join(root, 'scripts', 'hub_bans.py')) &&
           existsSync(join(root, 'scripts', 'hub_rounds.py')) &&
+          existsSync(join(root, 'scripts', 'hub_ready.py')) &&
           existsSync(join(root, 'scripts', 'hub_coop.py')) &&
           existsSync(join(root, 'scripts', 'hub_models.py')))) &&
       existsSync(script) &&
@@ -237,7 +238,8 @@ export function controls(
           running = undefined;
         });
         child.stdin.write(JSON.stringify(initial ? { ...options, bans: initial } : options) + '\n');
-        if ('playMode' in options || options.tradeMode !== 'ocr') unsubscribe = streamTrade(child.stdin, trade);
+        if ('playMode' in options || options.tradeMode !== 'ocr')
+          unsubscribe = streamTrade(child.stdin, trade, 'playMode' in options);
       }
     }
     return {

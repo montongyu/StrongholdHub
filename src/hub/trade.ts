@@ -1,10 +1,18 @@
 import type { Writable } from 'node:stream';
 import type { Frame, LiveEngine } from '../engine/engine';
 import type { LiveStatus } from '../live/session';
-import { parseLayout, type UnitPos } from '../engine/parsers';
+import { parseLayout, parsePlayerState, type UnitPos } from '../engine/parsers';
 import { parseLayoutReceipt } from '../engine/bonds';
 
 export type TradeMode = 'auto' | 'fast' | 'ocr';
+type ReadySignal = {
+  match: number;
+  round: number;
+  seat: number;
+  play: 'coop' | 'solo';
+  phase: 'prep' | 'battle' | 'blocked';
+  state: 'idle' | 'sent' | 'confirmed' | 'cancelled';
+};
 export const isTradeMode = (x: unknown): x is TradeMode => x === 'auto' || x === 'fast' || x === 'ocr';
 type Action = { op: 'buy' | 'refresh' | 'sell' | 'gear'; target?: number; item?: number; choice?: boolean; seq?: number };
 type Receipt = Omit<NonNullable<LiveEngine['confirmedShop']>, 'frame' | 'positions'> & {
@@ -60,6 +68,7 @@ function refill(r: Receipt, previous: UnitPos[], next: UnitPos[]): Receipt | und
 
 // One monitor per live stream. Neither the replay player nor the renderer can publish receipts.
 export class TradeMonitor {
+  private ready?: ReadySignal;
   private receipt?: Receipt;
   private pending?: Action;
   private version = 0;
@@ -69,6 +78,42 @@ export class TradeMonitor {
   private positions: UnitPos[] = [];
   private refillRequest?: UnitPos[];
 
+  // Layout changes invalidate the shop receipt. Readiness lives for the whole
+  // round, including the case where 302 enters battle before the matching 310.
+  private trackReady(f: Frame, v: LiveEngine['current'], match: number) {
+    const seat = v.mySeat;
+    const play = v.modeId?.startsWith('mode_multi_') ? 'coop' :
+      v.modeId?.startsWith('mode_single_') ? 'solo' : undefined;
+    if (!match || !play || !v.round || seat == null) {
+      this.ready = undefined;
+      return;
+    }
+    const prior = this.ready;
+    const same = prior && prior.match === match && prior.seat === seat &&
+      prior.round === v.round && prior.play === play;
+    const phase = v.phase === 'battle' ? 'battle' :
+      v.phase === 'prep' && v.viewingSeat == null && !(v.decision && !v.decision.picked &&
+        v.decision.round === v.round) ? 'prep' : 'blocked';
+    let state: ReadySignal['state'] = same ? prior.state : 'idle';
+    if (f.dir === 'c2s' && f.msg === 307 && f.data.length === 1) {
+      if (f.data[0] === 1) state = 'sent';
+      if (f.data[0] === 0) state = 'cancelled';
+    } else if (f.dir === 's2c' && f.msg === 310) {
+      const own = parsePlayerState(f.data).find(p => p.seat === seat);
+      if (own?.state === 3 && state !== 'cancelled') state = 'confirmed';
+      // A delayed not-ready update never authorizes another toggle.
+    }
+    if (state === 'idle' && v.prepReady) state = 'sent';
+    if (!same || prior.phase !== phase || prior.state !== state)
+      this.ready = { match, round: v.round, seat, play, phase, state };
+  }
+
+  readReady(status: LiveStatus | null, received: number, match: number, now = Date.now()) {
+    if (status?.phase !== 'playing' || status.captureWarning || !received ||
+        now - received > 4500 || this.ready?.match !== match) return null;
+    return this.ready;
+  }
+
   private invalidate() {
     this.pending = this.receipt = undefined;
     this.refillRequest = undefined;
@@ -77,8 +122,12 @@ export class TradeMonitor {
   }
 
   push(f: Frame, engine: LiveEngine, match: number, now = Date.now()) {
-    if (Math.abs(now - f.t) > 4500) return this.invalidate();
+    if (Math.abs(now - f.t) > 4500) {
+      this.ready = undefined;
+      return this.invalidate();
+    }
     const v = engine.current;
+    this.trackReady(f, v, match);
     const r = this.receipt;
     if (r && (match !== r.match || v.mySeat !== r.seat || v.round !== r.round)) this.invalidate();
     if (
@@ -171,23 +220,28 @@ export class TradeMonitor {
 
 export type TradeSource = {
   read: () => ReturnType<TradeMonitor['read']>;
+  ready?: () => ReadySignal | null;
   polling: (enabled: boolean) => void;
 };
 
-export function streamTrade(input: Writable, source?: TradeSource) {
+export function streamTrade(input: Writable, source?: TradeSource, includeReady = false) {
   if (!source) return () => {};
   source.polling(true);
   let last: ReturnType<TradeMonitor['read']> = null;
+  let lastReady: ReadySignal | null | undefined;
   let sent = 0;
   const send = () => {
     if (!input.writable || input.writableNeedDrain) return;
     const now = Date.now();
     const trade = source.read();
-    if (now - sent < 350 && (trade === last || (trade && 'waiting' in trade && last && 'waiting' in last)))
+    const ready = includeReady ? source.ready?.() : undefined;
+    if (now - sent < 350 && ready === lastReady &&
+        (trade === last || (trade && 'waiting' in trade && last && 'waiting' in last)))
       return;
+    lastReady = ready;
     last = trade;
     sent = now;
-    input.write(JSON.stringify({ trade, sent }) + '\n');
+    input.write(JSON.stringify({ trade, ready, sent }) + '\n');
   };
   send();
   const timer = setInterval(send, 25);

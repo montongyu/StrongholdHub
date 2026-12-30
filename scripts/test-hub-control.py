@@ -242,6 +242,72 @@ else:
         # cameras on that evidence alone, or drag with the old expanded grip.
         from agent.actions import NativeMaaActions, AutoInputStopped
         from agent.drag_shop import OcrDragShop
+        from agent.geometry import PixelPoint
+        import time
+        idle = dict(match=123, round=1, seat=2, play="coop", phase="prep", state="idle")
+        guard.trade.receive(dict(sent=time.time()*1000, trade=None, ready=idle))
+        assert guard.trade.read_ready() == dict(idle, revision=1)
+        guard.trade.receive(dict(sent=time.time()*1000-1000, trade=None, ready=idle))
+        assert guard.trade.read_ready() is None
+
+        def simulate(signal=idle, after=idle, *, confirm=False, text="准备就绪", manual=False, stop=False):
+            current = [signal]
+            now = [0.]
+            def wait(dt):
+                now[0] += dt
+                if stop:
+                    raise Halt("F9")
+            def clicked(*args):
+                current[0] = after
+            actor = Mock(h=720, w=1280, dry_run=False)
+            actor.click.side_effect = clicked
+            screen = Mock()
+            screen.post_screencap().wait().get.return_value = np.zeros((720,1280,3), dtype=np.uint8)
+            turn = run_live.StrongholdAgentController()
+            turn._turn_identity = (123, 2) if signal else None
+            vis = turn.vision
+            st = LiveScreenState(1280,720,round_num=1,is_rest_phase=True,raw_ready=text)
+            dialog = PixelPoint(940,490) if confirm else None
+            with patch.object(guard.trade, "read_ready", side_effect=lambda: current[0]), \
+                    patch.object(guard.cancel, "wait", side_effect=wait), \
+                    patch("time.monotonic", side_effect=lambda: now[0]), \
+                    patch.object(turn, "read_manual_control", return_value=dict(paused=manual)), \
+                    patch.object(vis, "read_state", return_value=st), \
+                    patch.object(vis, "_run_ocr", side_effect=[[OcrBox(text,x,91,74,22)] for x in (1175,1178,1178)]), \
+                    patch.object(vis, "has_detail_panel", return_value=False), \
+                    patch.object(vis, "has_facing_prompt", return_value=False), \
+                    patch.object(vis, "_has_free_pick_prices", return_value=False), \
+                    patch.object(vis, "read_equip_replace_cancel", return_value=None), \
+                    patch.object(vis, "read_ready_confirm_dialog", return_value=dialog):
+                try:
+                    for _ in range(2):
+                        turn._submit_ready(None, screen, actor, 1, verify_exit=True, ui_scale=.9)
+                    assert not (stop or manual)
+                except (Halt, AutoInputStopped):
+                    assert stop or manual
+                if not manual and not stop:
+                    with patch.object(original, "check_rest_phase", return_value=(True, dict(round=1))):
+                        assert not turn.check_rest_phase(None, img)[0]
+                    with patch.object(original, "check_rest_phase", return_value=(True, dict(round=2))):
+                        with patch("hub_rounds.window_scale", return_value=.9):
+                            assert turn.check_rest_phase(None, img)[0]
+            return [call.args[0] for call in actor.click.call_args_list]
+
+        center = PixelPoint(1212,102)
+        assert simulate() == [center, PixelPoint(1215,102)]
+        assert simulate(None, None) == [center]
+        assert simulate(confirm=True) == [center, PixelPoint(940,490)]
+        assert simulate(manual=True) == [] and simulate(stop=True) == [center]
+        assert simulate(text="取消就绪") == [] and simulate(text="准备") == []
+        for change in (dict(state="sent"), dict(state="confirmed"), dict(state="cancelled"),
+                       dict(phase="battle"), dict(phase="blocked"), dict(round=2),
+                       dict(match=99), dict(play="solo")):
+            assert not simulate(dict(idle, **change))
+            assert simulate(after=dict(idle, **change)) == [center]
+        assert simulate(after=dict(idle, seat=3)) == [center]
+        assert simulate(dict(idle, revision=1), dict(idle, revision=3)) == [center]
+        assert simulate(after=None) == [center]
+        print("PASS ready center, one retry, dialog, 307/310, cancellation, lost stream and next round")
         v.field_context = object()
         with patch.object(StrongholdVision, "is_rest_ui_ready_fast", return_value=(True, False)), \
                 patch.object(v, "shop_toggle_expanded", return_value=True), \
@@ -249,6 +315,20 @@ else:
             assert v.is_rest_ui_ready_fast(img, .9) == (True, True)
             assert v.is_rest_ui_ready_fast(img, 1) == (True, False)
         v.field_context = None
+        layout = object.__new__(alphaark_live.AlphaArkTurn)
+        layout.actor = SimpleNamespace(history=[])
+        layout._layout_moved = False
+        layout.owner = SimpleNamespace(board_unit_records={(2,1): "角峰"}, _pending_board_merges=[])
+        seat = SimpleNamespace(unknown_board=False, state=dict(board=[{"cell": (2,1)}]))
+        with patch.object(prev_turn, "_try_reposition",
+                          side_effect=AutoInputStopped("拖动前未确认商店开合，等待重新识别")):
+            assert layout._try_reposition(seat) is False
+            layout._layout_moved = True
+            try:
+                layout._try_reposition(seat)
+                raise AssertionError("partial move skipped")
+            except AutoInputStopped:
+                pass
         actor = NativeMaaActions(None, v.geo, width, height, ui_scale=.9)
         drawer = OcrDragShop(ctrl, None, state)
         actor.drag_view = drawer

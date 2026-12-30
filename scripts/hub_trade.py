@@ -7,11 +7,23 @@ import time
 class TradeFeed:
     def __init__(self):
         self.latest = (0, None)
+        self.ready = (0, None, 0)
 
     def receive(self, message):
         # Include time queued in the pipe, e.g. when Windows suspends a child.
         age = time.time() - message["sent"] / 1000
         self.latest = (time.monotonic() - age, message["trade"]) if age >= -0.2 else (0, None)
+        stamp, previous, revision = self.ready
+        signal = message.get("ready")
+        # A lost heartbeat or a transient change during OCR invalidates a retry,
+        # even if the stream is back to idle by the time recognition finishes.
+        if signal != previous or self.latest[0] - stamp >= .85:
+            revision += 1
+        self.ready = (self.latest[0], signal, revision)
+
+    def read_ready(self):
+        stamp, value, revision = self.ready
+        return dict(value, revision=revision) if value and time.monotonic() - stamp < .85 else None
 
     def read(self):
         stamp, value = self.latest

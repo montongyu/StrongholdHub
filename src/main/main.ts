@@ -1210,6 +1210,7 @@ app.whenReady().then(() => {
       chess, engine: () => liveStream.engine, hostScript: appPaths.simWorkerHostScript, spRoot: builtinRoot,
       trade: {
         read: () => hubTrade.read(live ? liveStatus : null, hubLastReceived, liveStartedAt),
+        ready: () => hubTrade.readReady(live ? liveStatus : null, hubLastReceived, liveStartedAt),
         polling: active => { tradePolling = active; live?.setTradePolling(active); },
       },
       bans: () => liveBans(!!live, liveStatus, liveStream.engine.current, hubLastReceived, Date.now(), liveStartedAt),
