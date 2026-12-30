@@ -810,6 +810,7 @@ export class LiveEngine {
   // transaction confirmation from optimistic ViewState or inferred hand slots.
   confirmedShop?: {
     frame: Frame; gold: number;
+    freeRefreshes: number | null;
     gear: string[] | null; blocked: number[];
     items: { id: number; name: string; elite: boolean; slot: number; holder: number }[] | null;
     offers: { index: number; price: number; name: string; item: boolean }[];
@@ -858,7 +859,12 @@ export class LiveEngine {
       inventory.push({ id: it.entityId, name, elite: isGolden(this.data, it.chess), slot, holder });
     }
     inventory.sort((a, b) => a.id - b.id);
-    this.confirmedShop = { frame, gold, offers: shelf, units, blocked,
+    // Same player header immediately before the shelf in 302, 306 and 354.
+    // A zero fee alone is insufficient (e.g. while selecting a reward).
+    const fee = frame.data[offset - 5];
+    const count = frame.data[offset - 3];
+    const freeRefreshes = fee === 0 && count > 0 ? count : fee === 1 && count === 0 ? 0 : null;
+    this.confirmedShop = { frame, gold, freeRefreshes, offers: shelf, units, blocked,
       gear: complete ? gear : null, items: complete ? inventory : null };
   }
 

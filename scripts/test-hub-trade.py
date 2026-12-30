@@ -39,7 +39,7 @@ def unit(uid, slot, elite=False):
 
 
 def snapshot(scene, version, units=(), **action):
-    return dict(version=version, match=12, epoch=2, round=14, seat=1,
+    return dict(version=version, match=12, epoch=2, round=14, seat=1, freeRefreshes=1,
                 units=list(units), gold=scene.money, action=action,
                 offers=[dict(index=5-i, price=scene.prices[i], name=name, item=False)
                         for i, name in enumerate(scene.cards) if name])
@@ -109,10 +109,11 @@ for fault in ("lost", "stuck", "wrong", "round", "paid", "valid"):
 
 ctl, sim, feed = setup(shop, initial)
 s = ctl.settle()
-sim.fail_read = True
-ctl.buy(s, 0)
+sim.s = replace(shop, cards=("确认购买", *shop.cards[1:]))
+expect_stop(lambda: ctl.buy(s, 0))
 assert not sim.trace
-sim.fail_read = False
+sim.s = shop
+sim.read_slot = lambda *a: (_ for _ in ()).throw(AssertionError("unexpected card OCR"))
 expect_stop(lambda: ctl.buy(s, 0))  # screen changes but no server confirmation
 assert [x[1] for x in sim.trace] == ["click"]
 
@@ -167,7 +168,7 @@ for fault in ("conflict", "moved", "grade", "unknown", "closed", "alias", "valid
     with patch("hub_trade.narrow_detail", return_value="锏" if fault == "valid" else "") as retry:
         if fault in ("valid", "alias"):
             done = ctl.sale(s, 8)
-            assert done.bench == sold.bench and retry.call_count >= 3
+            assert done.bench == sold.bench and retry.call_count == 1
         else:
             expect_stop(lambda: ctl.sale(s, 8))
             if fault == "conflict":
@@ -175,6 +176,45 @@ for fault in ("conflict", "moved", "grade", "unknown", "closed", "alias", "valid
     assert sum(event[1] == "X" for event in sim.trace) == int(fault in ("valid", "alias"))
     assert not sim.problems, sim.problems
 print("PASS linked refresh, purchase, triple, same-name reward, elite sale and safety stops")
+
+
+for fault in ("valid", "narrow", "unreadable", "conflict", "elite", "moved", "wrong-sale", "closed",
+              "grade-missing", "grade-misread"):
+    scene = frame(occupied=(2,))
+    name = "酒神" if fault.startswith("grade-") else "夕"
+    reward_unit = dict(unit(1128, 2), name=name)
+    units = [reward_unit]
+    if fault == "elite":
+        units.append(dict(unit(1129, 0, True), name=name))
+    original = snapshot(scene, 1, units)
+    ctl, sim, feed = setup(scene, original)
+    ctl.cfg["collect"] = False
+    ctl.book.pending[2] = (name, "三选一")
+    ctl.pending_ids[2] = 1128
+    reads = []
+    def detail(pic):
+        reads.append(pic)
+        if fault == "conflict":
+            return "山"
+        if fault == "moved":
+            send(feed, dict(original, version=2, units=[dict(reward_unit, slot=3)]))
+        return name if len(reads) == 1 and fault not in ("unreadable", "narrow") else ""
+    sim.detail = detail
+    sim.shop_collapsed = lambda img: bool(sim.selected) and fault != "closed"
+    sim.detail_is_elite = lambda img: None if fault == "grade-missing" else fault in ("elite", "grade-misread")
+    def sell_dusk(window, kind, slot):
+        assert (kind, slot) == ("bench", 2)
+        window.s = frame(money=48)
+        send(feed, snapshot(window.s, 2, op="sell", target=77 if fault == "wrong-sale" else 1128))
+    sim.on_sell = sell_dusk
+    with patch("hub_trade.narrow_detail", return_value="夕" if fault == "narrow" else ""):
+        if fault in ("valid", "narrow", "grade-missing", "grade-misread"):
+            assert ctl.sale(ctl.settle(), 2).money == 48 and len(reads) == 1
+            assert not ctl.book.pending and not ctl.pending_ids
+        else:
+            expect_stop(lambda: ctl.sale(ctl.settle(), 2))
+    assert sum(e[1]=="X" for e in sim.trace) == int(fault in ("valid", "narrow", "wrong-sale", "grade-missing", "grade-misread"))
+print("PASS Dusk reward: single selection, narrow re-read, grade, stale slot and conflicting receipt")
 
 
 def with_items(packet, *items):
@@ -195,17 +235,21 @@ start_coin = with_items(snapshot(blurred, 8, [held]), small, coin)
 paid = with_items(dict(start_coin, version=9, gold=12, action=dict(op="gear", target=77, item=982)), small)
 empty = with_items(dict(paid, version=10, gold=13, action=dict(op="gear", target=77, item=983)))
 assert inventory(start_coin, True)["equipment"][4] == "精锐·盟约之币"
-for fault in ("valid", "auto", "wrong-target", "wrong-item", "lost", "round", "retained", "unchanged",
+for fault in ("valid", "auto", "wrong-target", "wrong-item", "lost", "not-sent", "round", "retained", "unchanged",
               "changed", "overlay", "missing"):
     ctl, sim, feed = setup(blurred, start_coin, "auto" if fault == "auto" else "fast")
     ctl.cfg["use_coin_gear"] = True
+    sim.fast_input = True
     ctl.book.held[6] = "锏"
     s = ctl.settle()
     assert s.gear == (0, 0, 0, 1, 1) and s.equipment[4] == "盟约之币"
 
     def drag(window, src, i, dst, slot):
+        assert not window.fast_input
         assert (src, dst, slot) == ("gear", "bench_drag", 6)
         reply = paid if i == 5 else empty
+        if fault == "not-sent":
+            return
         if fault == "lost":
             return send(feed, {"waiting": True})
         if fault == "wrong-target":
@@ -227,7 +271,10 @@ for fault in ("valid", "auto", "wrong-target", "wrong-item", "lost", "round", "r
     sim.on_drag = drag
     if fault == "changed":
         send(feed, with_items(dict(start_coin, version=9), small, dict(coin, id=984)))
-    if fault in ("valid", "auto"):
+    if fault == "overlay":
+        assert ctl.equipment(s).money == 12
+        assert len(sim.trace) == 1 and not ctl.in_flight
+    elif fault in ("valid", "auto"):
         s = ctl.equipment(s)
         assert s.money == 12 and s.gear == (0, 0, 0, 1, 0)
         s = ctl.equipment(s)
@@ -239,9 +286,12 @@ for fault in ("valid", "auto", "wrong-target", "wrong-item", "lost", "round", "r
             raise AssertionError(fault)
         except Pause as exc:
             assert "换卡" not in str(exc) and "补按 D" not in str(exc)
-            if fault == "overlay":
-                assert "已确认" in str(exc) and "12 金" in str(exc)
+            if fault == "lost":
+                assert "未收到服务器回执" in str(exc)
+            if fault == "not-sent":
+                assert "未监听到操作请求" in str(exc)
         assert len(sim.trace) == int(fault != "changed"), sim.trace
+    assert sim.fast_input
 
 plain = dict(coin, name="维式重锤", elite=False)
 stored = dict(plain, slot=0, holder=77)
@@ -257,6 +307,7 @@ for fault in ("valid", "wrong"):
     listed = with_items(snapshot(listing, 1))
     listed["offers"][0]["item"] = True
     ctl, sim, feed = setup(listing, listed)
+    sim.read_slot = lambda *a: (_ for _ in ()).throw(AssertionError("unexpected gear OCR"))
     def buy_item(window, slot):
         assert slot == 1
         # The purchased card disappears, while the equipment strip stays blank.
@@ -279,7 +330,7 @@ def burst(*, mode="fast", limit=0, keep=None, fault="", click=False, one=False, 
     rows = [frame(), frame(cards=("山", "远牙", "阿米娅", "空弦", "银灰", "卡达")),
             frame(cards=("砾", "山", "远牙", "阿米娅", "空弦", "卡达")),
             frame(cards=("逻各斯", "砾", "山", "远牙", "阿米娅", "空弦"))]
-    rows = [replace(row, signature=i) for i, row in enumerate(rows)]
+    rows = [replace(row, signature=i, free=0) for i, row in enumerate(rows)]
     def packet(i):
         result = snapshot(rows[i], i+1, **({"op": "refresh"} if i else {}))
         return dict(result, gear=[""] * 5, items=[], blocked=[])
@@ -308,13 +359,19 @@ def burst(*, mode="fast", limit=0, keep=None, fault="", click=False, one=False, 
                 r["gear"][4] = "盟约之币"
             if fault == "gold":
                 r["gold"] += 1
+            if fault == "paid":
+                r["freeRefreshes"] = 0
+            if fault == "unknown":
+                r["freeRefreshes"] = None
+            if fault == "focus":
+                sim.foreground = False
             receipts.append(clock())
-            send(feed, r)
+            send(feed, None if fault == "disconnect" else r)
 
     def trigger(*args, **kwargs):
         assert len(actions) == len(receipts) and len(actions) < 3, actions
-        if actions:
-            assert frames[-1][0] >= receipts[-1] and frames[-1][1].free >= .9
+        if actions and not click:
+            assert not frames
         assert args[0] == ("refresh" if click else "D")
         actions.append(clock())
         send(feed, {"waiting": True})
@@ -369,12 +426,15 @@ def burst(*, mode="fast", limit=0, keep=None, fault="", click=False, one=False, 
         return ctl.refresh(s, keep=keep)
     if fault in ("focus", "noack", "new-match", "skipped", "frozen", "disconnect"):
         expect_stop(run)
-        assert len(actions) == 1, (fault, actions)
+        assert len(actions) == (3 if fault == "frozen" else 1), (fault, actions)
         return
     result = run()
     assert result.aligned and result.cards == rows[len(actions)].cards
     assert ctl.stats.attempts == len(ctl.stats.refresh) == len(actions)
     assert not ctl.in_flight and not ctl.active_refresh
+    if fault in ("paid", "unknown"):
+        assert result.free == 0
+        expect_stop(lambda: ctl.refresh(replace(result, free=1)))
     if mode == "auto" or fault or one:
         assert len(actions) == 1
     elif keep or limit:
@@ -397,6 +457,6 @@ burst(keep={"砾"})
 burst(entry="workspace")
 burst(entry="quick", keep={"砾"}, limit=5)
 burst(entry="quick", keep=set(), limit=2)
-for condition in ("noack", "new-match", "skipped", "frozen", "focus", "paid", "disconnect", "gear", "gold"):
+for condition in ("noack", "new-match", "skipped", "frozen", "focus", "paid", "unknown", "disconnect", "gear", "gold"):
     burst(fault=condition)
 print("PASS single refresh, limits, reserved items, delayed/lost receipts, FREE and focus guards")

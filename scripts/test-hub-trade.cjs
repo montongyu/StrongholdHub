@@ -10,6 +10,7 @@ const { loadChessData } = require('../dist/engine/chess');
 const data = loadChessData('.');
 const status = { phase: 'playing' };
 const gearReceipts = [];
+let free = 0, paid = 0;
 for (const name of ['v3_1_1-multi-full', 'v3_1_1-single-full', 'v3_1-multi-no300']) {
   const { frames } = readRecord('scripts/fixtures/records/fixture-' + name + '.jsonl');
   const engine = new LiveEngine(data, detectSeat(frames) ?? undefined, false);
@@ -42,6 +43,16 @@ for (const name of ['v3_1_1-multi-full', 'v3_1_1-single-full', 'v3_1-multi-no300
     }
     if (r.action?.op === 'buy' && previous.offers.find((o) => 5 - o.index === r.action.target)?.item)
       gearReceipts.push([previous, r]);
+    if (r.action?.op === 'refresh') {
+      assert.ok(previous.freeRefreshes !== null);
+      if (previous.freeRefreshes > 0) {
+        assert.equal(r.gold, previous.gold);
+        free++;
+      } else {
+        assert.equal(r.gold, previous.gold - 1);
+        paid++;
+      }
+    }
     previous = r;
     if (f.msg === 302) baseline++;
     if (r.action?.op === 'buy') {
@@ -65,6 +76,8 @@ for (const name of ['v3_1_1-multi-full', 'v3_1_1-single-full', 'v3_1-multi-no300
   assert.ok(baseline && buys && sells && refresh);
   console.log('PASS live shop', name, { baseline, buys, sells, refresh });
 }
+assert.ok(free && paid);
+console.log('PASS pre-refresh receipt vs actual cost', { free, paid });
 const flow = [];
 const stop = streamTrade(
   { writable: true, write: (line) => flow.push(JSON.parse(line).trade) },
