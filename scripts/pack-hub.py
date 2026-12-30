@@ -45,6 +45,34 @@ def batch(name, lines):
                               encoding='ascii', newline='\r\n')
 
 
+def build_launcher():
+    obj = out / 'launcher.o'
+    run(['windres', '--codepage=65001', 'native/hub-launcher/hub.rc', '-O', 'coff', '-o', obj],
+        cwd=root, check=True)
+    run(['gcc', '-std=c11', '-Wall', '-Wextra', '-municode', '-mwindows', '-Os', '-s', '-static',
+         'native/hub-launcher/main.c', obj, '-o', stage / '卫戍终端.exe'], cwd=root, check=True)
+
+
+def build_installer(files):
+    exe = out / 'StrongholdHub-Setup-x64.exe'
+    cleanup = out / 'installed-files.nsh'
+    paths = [f.relative_to(stage) for f in files]
+    dirs = {p for rel in paths for p in rel.parents if p.parts}
+    # Avoid wildcard removal. User files created after installation must survive.
+    with cleanup.open('x', encoding='utf-8-sig') as fp:
+        for rel in paths:
+            fp.write('Delete "$INSTDIR\\' + str(rel).replace('$', '$$') + '"\n')
+        for rel in sorted(dirs, key=lambda p: (-len(p.parts), str(p))):
+            fp.write('RMDir "$INSTDIR\\' + str(rel).replace('$', '$$') + '"\n')
+    kib = sum(f.stat().st_size for f in files) // 1024
+    limit = 246 - max(len(str(p)) for p in paths)
+    compiler = kit / 'nsis/makensis.exe'
+    run([compiler, '/V2', '/INPUTCHARSET', 'UTF8', f'/DPAYLOAD={stage}', f'/DOUTPUT={exe}',
+         f'/DCLEANUP={cleanup}', f'/DKIB={kib}', f'/DMAXDIR={limit}', root / 'scripts/hub-installer.nsi'],
+        cwd=kit / 'nsis', check=True)
+    return exe
+
+
 def assemble():
     out.mkdir(exist_ok=False)
     export(root, 'HEAD', hub)
@@ -106,16 +134,22 @@ exit /b 1''')
     commit = run(['git', 'rev-parse', 'HEAD'], cwd=root, check=True,
                  capture_output=True, text=True).stdout.strip()
     (stage / 'SOURCE.txt').write_text('https://github.com/montongyu/StrongholdHub/tree/' + commit + '\n')
-    archive = stage.with_suffix('.zip')
-    with ZipFile(archive, 'x', ZIP_DEFLATED, compresslevel=3) as z:
-        for file in sorted(stage.rglob('*')):
-            if not file.is_file():
-                continue
-            rel = file.relative_to(stage)
-            if any(x in rel.parts for x in ['.git', 'local', '.venv', 'shots', 'logs', 'debug',
-                                            'model_library', '__pycache__']) or file.name in ('.env', '.env.release'):
-                raise RuntimeError(f'Unexpected path: {rel}')
-            z.write(file, file.relative_to(out))
+    setup = '--setup' in sys.argv[2:]
+    if setup:
+        build_launcher()
+    files = [p for p in sorted(stage.rglob('*')) if p.is_file()]
+    for file in files:
+        rel = file.relative_to(stage)
+        if any(x in rel.parts for x in ['.git', 'local', '.venv', 'shots', 'logs', 'debug',
+                                        'model_library', '__pycache__']) or file.name in ('.env', '.env.release'):
+            raise RuntimeError(f'Unexpected path: {rel}')
+    if setup:
+        archive = build_installer(files)
+    else:
+        archive = stage.with_suffix('.zip')
+        with ZipFile(archive, 'x', ZIP_DEFLATED, compresslevel=3) as z:
+            for file in files:
+                z.write(file, file.relative_to(out))
     with archive.open('rb') as fp:
         h = sha256()
         for block in iter(lambda: fp.read(1024 * 1024), b''):

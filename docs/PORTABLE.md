@@ -1,5 +1,13 @@
 # Windows x64 便携版
 
+## EXE 安装版
+
+双击 **StrongholdHub-Setup-x64.exe**，选择空目录，安装后从桌面或开始菜单打开「卫戍终端」。安装包内置应用、工具、模型和运行环境。无需管理员权限。卸载前请退出应用，卸载时保留个人回放。程序未签名，安装前请核对同目录的 SHA256SUMS.txt。
+
+要直接运行解压目录中的 **卫戍终端.exe**，请保留同级的 StrongholdHub 和 Stronghold 文件夹。也可以用安装程序的静默解压模式。在命令提示符执行 `StrongholdHub-Setup-x64.exe /S /PORTABLE /D=C:\HubOffline`，会将程序写入指定空目录，不写卸载注册表项或创建快捷方式。
+
+## ZIP 便携版
+
 下载 [StrongholdHub-Windows-x64.zip](https://github.com/montongyu/StrongholdHub/releases/download/hub-preview-1/StrongholdHub-Windows-x64.zip)，在本地完整解压。顶层的「启动卫戍终端.cmd」打开独立窗口。「离线自检.cmd」只做模拟商店测试和模型加载检查。两个脚本都不会主动提权。
 
 建议使用较短的解压目录，避免 Windows 长路径限制。请保留相邻的两个文件夹。升级时解压到新目录，旧目录中的个人回放请自行备份。若缺少系统运行库，可从 [Microsoft](https://learn.microsoft.com/zh-cn/cpp/windows/latest-supported-vc-redist) 安装 x64 Visual C++ 运行库。
@@ -44,3 +52,9 @@ python scripts/pack-hub.py
 ```
 
 脚本只从固定提交导出源码，额外复制构建目录、运行库、指定权重及许可证。每次请使用新的输出路径。GitHub 发布附件另附 SHA256SUMS.txt。
+
+构建 EXE 需要 x64 MinGW-w64 的 gcc、windres 和 [NSIS 3.0.4.1](https://github.com/electron-userland/electron-builder-binaries/releases/download/nsis-3.0.4.1/nsis-3.0.4.1.7z)。工具包 SHA-256 为 9877df902530f96357d13a7a31ae2b9df67f48b11ffc9a1700a7c961574ec5fa。核对后将 NSIS 解压至 release/hub-kit/nsis，用以下命令生成安装程序、完整运行目录和校验文件。
+
+```powershell
+python scripts/pack-hub.py windows --setup
+```
