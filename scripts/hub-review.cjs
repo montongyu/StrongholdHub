@@ -35,6 +35,11 @@ module.exports = async (win) => {
     // A hidden Chromium surface can suspend the compositor between frames.
     await run('document.getAnimations().forEach(a=>a.finish())');
     await wc.capturePage();
+    const frame = wc.mainFrame.frames.find((f) => f.url.startsWith('hub-cycle://'));
+    if (frame)
+      await frame.executeJavaScript(
+        'document.getAnimations().filter(a=>a instanceof CSSTransition).forEach(a=>a.finish())',
+      );
     await pause(160);
     const info = await run(
       `[innerWidth,innerHeight,document.querySelector('main').scrollWidth-document.querySelector('main').clientWidth,Array.from(document.images).filter(i=>!i.naturalWidth).map(i=>i.src)]`,
@@ -508,7 +513,68 @@ module.exports = async (win) => {
     assert.equal(await run('window.hub.ai("read").then(r=>r.blocked)'), true);
     const action = (sel) => inside('document.querySelector(' + JSON.stringify(sel) + ').click()');
     await inside('document.getAnimations().forEach(a=>a.finish())');
+    const initial = await inside(`(async()=>{
+      const {state,renderDirty}=await import('/static/state.js');
+      if (!state.offline) throw Error('Expected isolated offline assistant');
+      const initial=JSON.stringify(state.config);
+      Object.assign(state.config,{slots:[],initial:{},locks:{},gear_holders:{},gear_holder_items:{},targets:[],earn_mode:'off',beacon_enabled:false,buy_gear_enabled:false,limit:200});
+      renderDirty({force:true});
+      return initial;
+    })()`);
+    const value = (selector, prop = 'textContent') =>
+      inside('document.querySelector(' + JSON.stringify(selector) + ').' + prop);
+    const change = (selector, next) =>
+      inside(
+        `(()=>{const field=document.querySelector('${selector}');field.value='${next}';field.dispatchEvent(new Event('change',{bubbles:true}))})()`,
+      );
     await shot('hub-full-cycle', 1280, 850, 'light');
+    for (const slot of [1, 2, 3]) await action('#bench-grid > :nth-child(' + slot + ') .slot-hit');
+    assert.equal(await value('#jump-slots strong'), '3 / 10');
+    await action('#manage-slots');
+    await action('#bench-grid > :nth-child(4) .slot-hit');
+    assert.match(await value('#inspector-title'), /^4 号格/);
+    assert.equal(await value('#jump-slots strong'), '3 / 10');
+    await action('#manage-slots');
+    assert.equal(await value('#slot-inspector', 'classList.contains("hidden")'), true);
+    const occupied = async (on) =>
+      inside(`(async()=>{
+      const {state,renderDirty}=await import('/static/state.js');
+      state.scannedBench=${on ? '{4:{state:"occupied",name:"诗怀雅"}}' : '{}'};
+      state.selectedSlot=null;
+      renderDirty({only:['board']});
+    })()`);
+    await occupied(true);
+    await action('#bench-grid > :nth-child(4) .slot-hit');
+    assert.equal(await value('#slot-inspector', 'classList.contains("hidden")'), false);
+    assert.equal(await value('#jump-slots strong'), '3 / 10');
+    await occupied(false);
+    await action('.fast-pick:not(:disabled)');
+    assert.equal(await value('#main-target-list select', 'value'), '凑精锐后卖');
+    await change('#main-target-list select', '直接秒卖');
+    assert.equal(await value('#main-target-list select', 'value'), '直接秒卖');
+    assert.equal(await value('#jump-targets strong'), '1 人');
+    assert.match(await value('#next-task'), /核对倒转名单/);
+    await action('.list-tab:nth-child(2)');
+    assert.equal(await value('.earn-panel', 'hidden'), false);
+    await action('.list-tab:nth-child(3)');
+    assert.equal(await value('#beacon-panel', 'hidden'), false);
+    await action('#jump-targets');
+    assert.equal(await value('.targets-panel', 'hidden'), false);
+    await change('#plan-limit', 37);
+    assert.equal(await value('#input-limit', 'value'), '37');
+    await inside("import('/static/state.js').then(m=>m.scheduleSave(true))");
+    await inside(
+      "document.querySelectorAll('.toast').forEach(el=>el.remove());document.activeElement.blur();window.scrollTo({top:0,behavior:'instant'})",
+    );
+    await shot('hub-full-ready', 1280, 850, 'dark');
+    await change('#plan-limit', -1);
+    assert.equal(await value('#plan-limit', 'value'), '37');
+    await inside(`(async()=>{
+      const {state,renderDirty,scheduleSave}=await import('/static/state.js');
+      state.config=JSON.parse(${JSON.stringify(initial)});
+      renderDirty({force:true});
+      await scheduleSave(true);
+    })()`);
     await action('[data-strategy="stack_999"]');
     await shot('hub-full-strategy', 1280, 850, 'dark');
     await action('#strat-close');
@@ -519,6 +585,12 @@ module.exports = async (win) => {
       'local portraits',
     );
     await shot('hub-full-picker', 1280, 850, 'dark');
+    await action('.bond-drawer summary');
+    await action('#picker-bond-bar .bond-btn:not(.active)');
+    assert.equal(await value('#picker-reset', 'disabled'), false);
+    await action('#picker-reset');
+    assert.equal(await value('.bond-drawer', 'open'), false);
+    assert.equal(await value('#picker-reset', 'disabled'), true);
     await action('#picker-close');
     await action('[data-tab="gear"]');
     await shot('hub-full-gear', 1280, 850, 'dark');
@@ -1545,6 +1617,7 @@ module.exports = async (win) => {
     assert.equal(enabled, true);
     assert.equal(attempts, 1);
     assert.equal(await run('!!document.querySelector(".board")'), false);
+    assert.equal(await run("document.querySelector('.sidebar').innerText.includes('同步详情')"), false);
     await shot('hub-autostart', 1280, 850, 'light');
     await reload();
     await shows(message);

@@ -269,8 +269,8 @@ export function AutoCyclePage({ reserve, preview }: { reserve: number; preview: 
           </button>
         </div>
         {full ? (
-          <button class="task-stop" onClick={() => setFull(false)}>
-            停止并退出
+          <button class="task-stop" title="停止当前任务并返回快捷倒转" onClick={() => setFull(false)}>
+            退出工作台
           </button>
         ) : (
           <button class="text" onClick={preview}>

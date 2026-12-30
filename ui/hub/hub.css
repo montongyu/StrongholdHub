@@ -1268,10 +1268,6 @@ dialog p,
 .connection .stop-live {
   margin-left: auto;
 }
-.sync-info span {
-  display: block;
-  padding: 6px 0;
-}
 dialog p {
   line-height: 1.65;
 }
@@ -1283,10 +1279,6 @@ dialog p {
   .connection {
     gap: 8px;
   }
-}
-.sync-info {
-  padding: 6px 12px;
-  line-height: 1.6;
 }
 .title .stop-live {
   min-width: 40px;

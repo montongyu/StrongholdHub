@@ -680,8 +680,7 @@ summary {
 summary:focus-visible {
   outline: 3px solid var(--accent);
 }
-.explanation summary,
-.sync-info summary {
+.explanation summary {
   color: var(--blue);
   font-weight: 500;
 }

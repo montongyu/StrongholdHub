@@ -1,5 +1,7 @@
 import { $, state, toast, apiPost, sendCommand, scheduleSave, renderDirty } from '/static/state.js';
 
+import { setupPlan } from './plan.js';
+
 const appearance = matchMedia('(prefers-color-scheme: dark)');
 function applyTheme() {
   document.documentElement.dataset.theme = appearance.matches ? 'dark' : 'light';
@@ -79,6 +81,7 @@ const boot = setInterval(() => {
   if (!state.config || !state.operators.length) return;
   clearInterval(boot);
   syncControls();
+  setupPlan();
   $('picker-search').placeholder = '搜索 ' + state.operators.length + ' 名干员';
   parent.postMessage('ready', '*');
 }, 80);

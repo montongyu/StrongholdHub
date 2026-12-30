@@ -924,15 +924,6 @@ function App() {
             </nav>
           </div>
           <div class="library-tools">
-            {realtime && live && (
-              <details class="sync-info">
-                <summary>{live.state?.mySeat ? live.state.mySeat + 'P · ' : ''}同步详情</summary>
-                <span>
-                  {live.message}，已接收 {live.frames} 帧
-                  {live.age != null ? '，' + live.age + ' 秒前更新' : ''}
-                </span>
-              </details>
-            )}
             <button
               class="open-library"
               aria-label={realtime ? '停止监听' : '回放库'}

@@ -82,10 +82,6 @@
     height: 32px;
     width: 32px;
   }
-  .sidebar .sync-info[open] span {
-    max-height: 12vh;
-    overflow: auto;
-  }
 }
 .sidebar .library-tools,
 .sidebar .page-nav {

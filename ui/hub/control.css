@@ -20,6 +20,21 @@
   min-height: 240px;
   border-radius: 14px;
 }
+.shell > main:has(.cycle-full) {
+  display: flex;
+  flex-direction: column;
+}
+.shell > main .cycle-full {
+  flex: 1;
+  width: 100%;
+  height: auto;
+  min-height: 340px;
+  gap: 8px;
+}
+.cycle-full .cycle-title .task-stop {
+  color: var(--blue);
+  background: var(--selection);
+}
 .cycle-title .task-stop {
   font-weight: 600;
   padding: 9px 14px;
