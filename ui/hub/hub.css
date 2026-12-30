@@ -749,6 +749,32 @@ dialog label {
   padding: 12px 0;
   border-bottom: 1px solid var(--line);
 }
+dialog button.listen-switch,
+dialog button.listen-switch:not(:disabled):hover {
+  justify-content: flex-start;
+  width: 46px;
+  height: 28px;
+  min-height: 28px;
+  padding: 3px;
+  border-radius: 18px;
+  background: var(--muted);
+}
+dialog button.listen-switch[aria-checked='true'],
+dialog button.listen-switch[aria-checked='true']:not(:disabled):hover {
+  background: var(--strong);
+}
+.listen-switch span {
+  display: block;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  background: white;
+  box-shadow: 0 1px 4px #0003;
+  transition: transform 160ms ease-out;
+}
+.listen-switch[aria-checked='true'] span {
+  transform: translateX(18px);
+}
 dialog p {
   margin: 18px 0 22px;
   line-height: 1.7;

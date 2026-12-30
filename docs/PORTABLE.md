@@ -2,13 +2,13 @@
 
 ## EXE 安装版
 
-双击 **StrongholdHub-Setup-x64.exe**，选择空目录，安装后从桌面或开始菜单打开「卫戍终端」。安装包内置应用、工具、模型和运行环境。无需管理员权限。卸载前请退出应用，卸载时保留个人回放。程序未签名，安装前请核对同目录的 SHA256SUMS.txt。
+双击 **StrongholdHub-Setup-x64.exe**，选择空目录，安装后从桌面或开始菜单打开「卫戍终端」。安装包内置应用、工具、模型和运行环境。安装无需管理员权限。启动后默认自动监听，Windows 可能要求授权。可在「策略偏好」关闭下次启动监听。卸载前请退出应用，卸载时保留个人回放。程序未签名，安装前请核对同目录的 SHA256SUMS.txt。
 
 要直接运行解压目录中的 **卫戍终端.exe**，请保留同级的 StrongholdHub 和 Stronghold 文件夹。也可以用安装程序的静默解压模式。在命令提示符执行 `StrongholdHub-Setup-x64.exe /S /PORTABLE /D=C:\HubOffline`，会将程序写入指定空目录，不写卸载注册表项或创建快捷方式。
 
 ## ZIP 便携版
 
-下载 [StrongholdHub-Windows-x64.zip](https://github.com/montongyu/StrongholdHub/releases/download/hub-preview-1/StrongholdHub-Windows-x64.zip)，在本地完整解压。顶层的「启动卫戍终端.cmd」打开独立窗口。「离线自检.cmd」使用模拟商店和合成图片检查倒转、识别、校位与模型加载。两个脚本都不会主动提权。
+下载 [StrongholdHub-Windows-x64.zip](https://github.com/montongyu/StrongholdHub/releases/download/hub-preview-1/StrongholdHub-Windows-x64.zip)，在本地完整解压。顶层的「启动卫戍终端.cmd」打开独立窗口。「离线自检.cmd」使用模拟商店和合成图片检查倒转、识别、校位与模型加载。离线自检不启动监听，也不会请求提权。
 
 建议使用较短的解压目录，避免 Windows 长路径限制。请保留相邻的两个文件夹。升级时解压到新目录，旧目录中的个人回放请自行备份。若缺少系统运行库，可从 [Microsoft](https://learn.microsoft.com/zh-cn/cpp/windows/latest-supported-vc-redist) 安装 x64 Visual C++ 运行库。
 

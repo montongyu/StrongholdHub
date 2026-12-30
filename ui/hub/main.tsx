@@ -85,6 +85,7 @@ declare global {
       recent: () => Promise<LocalEntry[]>;
       live: () => Promise<Live>;
       probe: () => Promise<Probe>;
+      startup: (enabled: boolean) => Promise<boolean>;
       listen: () => Promise<void>;
       stop: () => Promise<void>;
       theme: (value: string) => void;
@@ -262,6 +263,11 @@ function App() {
     [hidden, hide] = useState(innerWidth < 1000);
   const [panel, show] = useState(''),
     [prefsState, config] = useState<Omit<Options, 'locks'>>(prefs);
+  const [autoListen, setAutoListen] = useState(() => localStorage.getItem('hub.autoListen') !== 'off');
+  function rememberStartup(enabled: boolean) {
+    localStorage.setItem('hub.autoListen', enabled ? 'on' : 'off');
+    setAutoListen(enabled);
+  }
   const [probe, setProbe] = useState<Probe | null | 'error'>(null);
   useReading(rec, index);
   const [live, setLive] = useState<Live | null>(null),
@@ -454,8 +460,8 @@ function App() {
     const i = good >= 0 ? good : steps.findIndex((s) => s.state.round === r);
     if (i >= 0) jump(i);
   }
-  async function open(i: number | string, resume?: Progress) {
-    if (realtime || (panel && panel !== 'library')) return;
+  async function open(i: number | string, resume?: Progress, returning = false) {
+    if (!returning && (realtime || (panel && panel !== 'library'))) return;
     show('');
     const ticket = ++generation.current;
     load(true);
@@ -531,7 +537,8 @@ function App() {
           setLive(null);
           lock([]);
           pick(0);
-          warn(next.error ? '监听失败，已返回回放。请检查游戏窗口和系统权限。' : '监听结束，已返回回放。');
+          if (!rec) void open(0, undefined, true);
+          warn(next.error ? '监听中断，请检查 Windows 授权或网络连接，点击「实时」重试。' : '');
           return;
         }
         const key = JSON.stringify(next.state);
@@ -631,7 +638,18 @@ function App() {
   cmd.current = command;
   useEffect(() => {
     api.command((c) => cmd.current(c));
-    void open(0);
+    // Begin listening before parsing any sample records, even if the game opens later.
+    void api
+      .startup(autoListen)
+      .then((listening) => {
+        if (!listening) return open(0);
+        watch(true);
+        load(false);
+      })
+      .catch(() => {
+        void open(0);
+        warn('自动监听启动失败，点击「实时」重试。');
+      });
     const mq = matchMedia('(width < 1000px)');
     const onSize = () => {
       resize(mq.matches);
@@ -972,7 +990,7 @@ function App() {
         {realtime && !v && (
           <div class="connection" role="status">
             <Radio />
-            <strong>{live?.message ?? '同步暂时中断'}</strong>
+            <strong>{live?.message ?? '正在连接监听服务'}</strong>
             <button class="text stop-live" onClick={() => show('stop')}>
               停止监听
             </button>
@@ -1627,9 +1645,29 @@ function App() {
                     }}
                   />
                 </label>
-                <p>点击棋盘锁定主力。精锐和带装备的干员自动保护。</p>
+                <label>
+                  启动时自动监听
+                  <button
+                    type="button"
+                    class="listen-switch"
+                    role="switch"
+                    aria-label="启动时自动监听"
+                    aria-checked={autoListen}
+                    onClick={() => rememberStartup(!autoListen)}
+                  >
+                    <span />
+                  </button>
+                </label>
+                <p>监听设置下次启动生效。逐局保存回放，不录像、不操作游戏。</p>
                 <div class="actions">
-                  <button onClick={() => config(defaults)}>恢复默认</button>
+                  <button
+                    onClick={() => {
+                      config(defaults);
+                      rememberStartup(true);
+                    }}
+                  >
+                    恢复默认
+                  </button>
                   <button class="primary" onClick={() => show('')}>
                     完成
                   </button>
@@ -1666,8 +1704,8 @@ function App() {
                 )}
                 <p>
                   {panel === 'live'
-                    ? '通过 Arknights Live 在本机读取游戏网络流量，保存本局回放。信息只显示在卫戍终端内，不会覆盖游戏、录像或操作游戏。可能需要管理员权限。'
-                    : '本局监听将结束，已记录的内容保存在本机。'}
+                    ? '在本机读取游戏对局数据，逐局保存回放，直到手动停止或退出终端。不录像、不操作游戏。可能需要 Windows 授权。'
+                    : '已记录的对局会保存在本机。停止后，本次运行不会自动重开监听。'}
                 </p>
                 <div class="actions">
                   <button onClick={() => show('')}>取消</button>

@@ -5,6 +5,7 @@ import * as fs from 'node:fs';
 import * as os from 'node:os';
 import {installHub, setupWindow, caption} from '../hub/ipc';
 import {buildLiveView} from '../hub/live';
+import {startupListener} from '../hub/startup';
 import * as path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { loadChessData, ChessData } from '../engine/chess';
@@ -1751,7 +1752,7 @@ app.whenReady().then(() => {
     return { ...videoPrefs };
   });
 
-  ipcMain.handle('live:start', (_e, opts: {
+  function startLive(opts: {
     hwnd?: string;
     title?: string;
     captureMethod?: string;
@@ -1767,7 +1768,7 @@ app.whenReady().then(() => {
     ifIndex?: number;
     ifName?: string;
     captureBackend?: CaptureBackend;
-  }) => {
+  }) {
     if (forceQuit || applyingUpdate) {
       throw new Error(applyingUpdate ? '程序正在更新退出，无法启动监听' : '程序正在退出，无法启动监听');
     }
@@ -2007,7 +2008,16 @@ app.whenReady().then(() => {
       });
     refreshTrayMenu();
     return true;
-  });
+  }
+
+  ipcMain.handle('live:start', (_e, opts: Parameters<typeof startLive>[0]) => startLive(opts));
+  if (hubMode) {
+    const startup = startupListener(isAutomatedShot, () => !!live, startLive);
+    ipcMain.handle('hub:startup', (e, enabled) => {
+      if (!win || e.sender !== win.webContents || e.senderFrame !== win.webContents.mainFrame) return false;
+      return startup(enabled === true);
+    });
+  }
 
   ipcMain.handle('mark:add', (_e, note?: string) => addMark(typeof note === 'string' ? note : ''));
 

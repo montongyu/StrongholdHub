@@ -72,6 +72,21 @@ function verify(file) {
     rounds: [...new Set(steps.map((x) => x.state.round))],
   });
 }
+const { startupListener } = require('../dist/hub/startup');
+assert.match(
+  buildLiveView(true, { phase: 'starting', message: '等待管理员授权' }, {}, 0, 0).message,
+  /Windows/,
+);
+const forbidden = () => {
+  throw Error('unexpected capture');
+};
+assert.equal(startupListener(true, () => false, forbidden)(true), false);
+assert.equal(startupListener(false, () => false, forbidden)(false), false);
+const failed = startupListener(false, () => false, forbidden);
+assert.throws(() => failed(true), /unexpected capture/);
+assert.equal(failed(true), false);
+console.log('PASS automated checks and failed startup cannot trigger capture retries');
+
 (async () => {
   verify('scripts/fixtures/records/fixture-v3_1_1-single-full.jsonl');
   verify('scripts/fixtures/records/fixture-v3_1-multi-no300.jsonl');

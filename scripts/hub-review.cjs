@@ -50,6 +50,11 @@ module.exports = async (win) => {
       name + ' sidebar width',
     );
   }
+  if (process.argv.includes('--startup-only')) {
+    await reviewStartup();
+    assert.deepEqual(errors, []);
+    return;
+  }
   if (process.argv.includes('--assistant-only')) {
     await run("window.dispatchEvent(new KeyboardEvent('keydown',{ctrlKey:true,code:'KeyU'}))");
     await shows('自动倒转');
@@ -1350,7 +1355,7 @@ module.exports = async (win) => {
   };
   replace('hub:live', () => current);
   replace('live:start', (_, opts) => {
-    assert.deepEqual(opts, { recordVideo: false, continuous: false });
+    assert.deepEqual(opts, { recordVideo: false, continuous: true });
     return true;
   });
   replace('live:stop', () => {
@@ -1489,8 +1494,100 @@ module.exports = async (win) => {
       run('!!document.querySelector(".board") && document.querySelector(".shell").dataset.source==="replay"'),
     'replay restored',
   );
+  await reviewStartup();
   onlyMain();
   console.log('Renderer errors', errors);
+
+  async function reviewStartup() {
+    // Exercise the real startup decision on renderer loads, with no device access.
+    const { startupListener } = require('../dist/hub/startup');
+    let active = false,
+      attempts = 0,
+      enabled,
+      message = '等待进入卫戍协议对局';
+    let failure = false;
+    const create = () =>
+      startupListener(
+        false,
+        () => active,
+        (options) => {
+          attempts++;
+          assert.deepEqual(options, { recordVideo: false, continuous: true });
+          active = true;
+        },
+      );
+    let onStartup = create();
+    const mock = (channel, callback) => {
+      ipcMain.removeHandler(channel);
+      ipcMain.handle(channel, callback);
+    };
+    mock('hub:startup', (_event, pref) => onStartup((enabled = pref)));
+    mock('hub:live', () => ({
+      listening: active,
+      error: failure,
+      message,
+      state: null,
+      frames: 0,
+      age: null,
+    }));
+    mock('live:stop', () => {
+      active = false;
+    });
+    const reload = async () => {
+      const loaded = new Promise((resolve) => wc.once('did-finish-load', resolve));
+      wc.reload();
+      await loaded;
+    };
+    win.setContentSize(1280, 850);
+    await run("localStorage.removeItem('hub.autoListen')");
+    await reload();
+    await shows(message);
+    assert.equal(enabled, true);
+    assert.equal(attempts, 1);
+    assert.equal(await run('!!document.querySelector(".board")'), false);
+    await shot('hub-autostart', 1280, 850, 'light');
+    await reload();
+    await shows(message);
+    assert.equal(attempts, 1);
+    message = '已识别赛前 Ban 位';
+    await shows(message);
+    message = '等待进入卫戍协议对局';
+    await shows(message);
+    await click('.stop-live');
+    await click('dialog .primary');
+    await shows('第 8 回合');
+    await reload();
+    await shows('第 8 回合');
+    assert.equal(attempts, 1);
+    await click('[aria-label="策略偏好"]');
+    await waitFor(() => run('!!document.querySelector(".listen-switch")'), 'startup setting');
+    await shot('hub-startup-setting', 1280, 850, 'light');
+    assert.ok(
+      await run(`(()=>{const s=document.querySelector('.listen-switch');
+      const r=s.getBoundingClientRect(),k=s.firstChild.getBoundingClientRect();
+      return k.right<=r.right-2 && k.left>r.left+16;})()`),
+    );
+    await click('.listen-switch');
+    assert.equal(await run("localStorage.getItem('hub.autoListen')"), 'off');
+    onStartup = create();
+    await reload();
+    await shows('第 8 回合');
+    assert.equal(enabled, false);
+    assert.equal(attempts, 1);
+    await run("localStorage.removeItem('hub.autoListen')");
+    onStartup = create();
+    await reload();
+    await shows(message);
+    assert.equal(attempts, 2);
+    failure = true;
+    active = false;
+    await shows('监听中断');
+    await shows('第 8 回合');
+    await reload();
+    await shows('第 8 回合');
+    assert.equal(attempts, 2);
+    console.log('PASS continuous startup, reload, manual stop, opt-out and permission failure');
+  }
   assert.equal(errors.length, 0);
   console.log('PASS hub offline UI');
 };

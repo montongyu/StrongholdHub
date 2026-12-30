@@ -37,7 +37,9 @@ export function buildLiveView(
         ? '监听中断，请检查权限或网络连接'
         : '监听已结束'
       : phase === 'starting'
-        ? '正在启动监听'
+        ? status?.message.includes('授权') || status?.message.includes('请求管理员')
+          ? '正在启动监听，请确认 Windows 权限提示'
+          : '正在启动监听'
         : phase === 'waiting'
           ? '等待进入卫戍协议对局'
           : phase === 'finishing' || phase === 'saved'
