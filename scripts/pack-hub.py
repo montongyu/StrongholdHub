@@ -121,6 +121,7 @@ def assemble():
 set "HUB=%CD%"
 pushd "..\Stronghold\Core\stronghold-protocol-assistant" || goto failed
 "%HUB%\runtime\python.exe" -B -s -X utf8 "%HUB%\scripts\test-hub-control.py" cycle || goto failed
+"%HUB%\runtime\python.exe" -B -s -X utf8 "%HUB%\scripts\test-hub-trade.py" || goto failed
 "%HUB%\runtime\python.exe" -B -s -X utf8 "%HUB%\scripts\test-hub-assistant.py" || goto failed
 popd
 pushd "..\Stronghold\AI\arknights-stronghold-ai\stronghold_maa" || goto failed

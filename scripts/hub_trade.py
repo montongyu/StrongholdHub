@@ -190,6 +190,10 @@ def linked_controller(base, feed, mode, report=None):
         baseline = None
         plan = None
         in_flight = False
+        fast_refresh = False
+        continuous = False
+        deadline = None
+        response_time = None
 
         def __init__(self, *args, **kwargs):
             super().__init__(*args, **kwargs)
@@ -202,6 +206,7 @@ def linked_controller(base, feed, mode, report=None):
                 (report or self.log)("本次使用兼容识别 · 未收到完整商店数据")
                 return
             self.linked = True
+            self.fast_refresh = mode == "fast"
             self.session = identity(initial)
             self.pending_ids = {}
             self.w = CheckedWindow(self.w, self)
@@ -367,8 +372,131 @@ def linked_controller(base, feed, mode, report=None):
             finally:
                 self.plan = None
 
-        def refresh(self, s):
-            return self.perform(super().refresh, s, "refresh", None)
+        def run(self, mode="start", *, until=None):
+            self.continuous = mode == "start"
+            self.deadline = until
+            try:
+                return super().run(mode, until=until)
+            finally:
+                self.continuous = False
+                self.deadline = None
+
+        def _can_skip_row(self, before, after, keep):
+            # Only the shelf may change. Anything relevant to the ledger, gear,
+            # strategy or a quick-mode stop must go through the normal decision path.
+            if (not self.continuous and keep is None) or self.book.pending or self.deferred_gifts:
+                return False
+            if self.cfg["limit"] and self.stats.attempts >= self.cfg["limit"]:
+                return False
+            if any(before.get(k) != after.get(k) for k in ("gold", "gear", "blocked")):
+                return False
+            if after.get("gear") is None or after.get("blocked"):
+                return False
+            watched = set(self._active_scan_targets())
+            watched.update(keep or ())
+            watched.update(n for n, count in self.cfg["keep"].items() if count)
+            if self.book.vision_warmup_active:
+                watched.update(("黍", "逻各斯"))
+            return not any(o["name"] in watched for o in after["offers"])
+
+        def _next_free_frame(self, old, started, receipt):
+            # Schedule the first probe from observed input -> UI latency. The
+            # receipt wait counts towards this interval. Never reuse pre-D FREE.
+            if self.response_time is not None:
+                lead = min(.18, .75 * self.response_time) - (self.clock() - started)
+                if lead > 0:
+                    self.wait(lead)
+            cards = shelf(receipt)
+            visible = tuple(cards.get(i, {}).get("name", "") for i in range(6))
+            end = self.clock() + .45
+            while self.clock() < end:
+                t = self.clock()
+                live = self.read(fast=True)
+                if self.current()["version"] != receipt["version"]:
+                    stop("商店在刷新后再次变化，已暂停。")
+                if ("确认购买" in live.cards or live.kind == "choice" or live.pending or -1 in live.gear
+                        or self._work_bench(live) != self._work_bench(old) or live.gear != old.gear):
+                    return None
+                if live.kind == "shop" and live.enabled and self.v.changed(old, live):
+                    # Reject frozen frames and the outgoing row. A rising row
+                    # can authorize another FREE refresh, never a purchase.
+                    if (self.v.rising(live) or self._full_refresh_landed(old, live)
+                            or (live.aligned and live.cards == visible)):
+                        if not self._free_ok(live):
+                            return None
+                        elapsed = self.clock() - started
+                        self.response_time = (elapsed if self.response_time is None
+                                              else .7 * self.response_time + .3 * elapsed)
+                        return live
+                    if live.aligned:
+                        return None
+                self.tick(t)
+            return None
+
+        def _receipt_refresh(self, s, keep):
+            if self.active_refresh or (self.cfg["limit"] and self.stats.attempts >= self.cfg["limit"]):
+                stop("上一轮刷新未结束或已达刷新上限。")
+            if not self.normal(s) or not self._free_ok(s) or s.pending:
+                stop("未确认免费刷新或商店状态，已暂停。")
+            live = self.read(fast=True)
+            if not (self.same(s, live) and self._free_ok(live) and not live.pending
+                    and "确认购买" not in live.cards and live.gear == s.gear):
+                stop("刷新前画面或 FREE 标记已变，未刷新。")
+            self.allow_empty = False
+            self.last_settled = None
+            self.active_refresh = True
+            while True:
+                if self.deadline is not None and self.clock() >= self.deadline:
+                    stop("已达到本次运行时限。")
+                before = self.plan[2]
+                self._pending_refresh_old = live
+                started = self.clock()
+                self._trigger_refresh()
+                self.last_d_at = self.clock()
+                self.stats.send_d()
+                r = self.current(before["version"])
+                cards = shelf(r)
+                if (not confirmed(before, r, "refresh", None) or is_choice(cards)
+                        or len(cards) < max(4, len(before["offers"]))
+                        or any(o["name"] not in (self.equip_names if o["item"] else self.names)
+                               for o in cards.values())):
+                    stop("刷新回执与预期不符，已暂停，不会补按。")
+                self.stats.event("刷新回执", elapsed_ms=round((self.clock()-started)*1000, 1))
+                next_frame = None
+                if self._can_skip_row(before, r, keep):
+                    self.notify(cards=[cards.get(i, {}).get("name", "") for i in range(6)])
+                    next_frame = self._next_free_frame(live, started, r)
+                if next_frame is None:
+                    # Never give the decision engine an animation frame. Preserve
+                    # the upstream two-frame check and the separate slot OCR.
+                    active = tuple(i in cards for i in range(6))
+                    result = self.settle(expect=lambda a: self.normal(a) and self.occupied(a) == active
+                                         and self.v.changed(live, a) and self._work_bench(a) == self._work_bench(s))
+                    self.stats.settled()
+                    self.active_refresh = False
+                    self._pending_refresh_old = None
+                    self._made_progress = True
+                    return result
+                # Do not call Metrics.settled(): this row never needed to land.
+                metrics = self.stats
+                stamp = metrics.event("监听连续刷新", since_d=round(metrics.now()-metrics.pending_d, 3))
+                metrics.refresh.append(stamp)
+                if metrics.last_d is not None:
+                    metrics.gaps.append(metrics.pending_d - metrics.last_d)
+                metrics.last_d, metrics.pending_d = metrics.pending_d, None
+                self.baseline = r
+                self.in_flight = False
+                self.plan = ("refresh", None, r)
+                live = next_frame
+
+        def refresh(self, s, *, keep=None):
+            if not self.fast_refresh:
+                return self.perform(super().refresh, s, "refresh", None)
+            try:
+                return self.perform(self._receipt_refresh, s, "refresh", None, keep)
+            except Pause as exc:
+                # A missed or ambiguous D must never enter the upstream retry path.
+                stop(str(exc))
 
         def buy(self, s, i):
             return self.perform(super().buy, s, "buy", i, i)

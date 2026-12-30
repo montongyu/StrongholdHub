@@ -1,6 +1,8 @@
 """In-memory foreground, shop and read-only receipts. No game window or global key hooks."""
+import runpy
 import sys
 import time
+from dataclasses import replace
 from pathlib import Path
 from unittest.mock import patch
 
@@ -153,3 +155,132 @@ for fault in ("conflict", "moved", "grade", "unknown", "closed", "alias", "valid
     assert sum(event[1] == "X" for event in sim.trace) == int(fault in ("valid", "alias"))
     assert not sim.problems, sim.problems
 print("PASS linked refresh, purchase, triple, same-name reward, elite sale and safety stops")
+
+
+def burst(*, mode="fast", limit=0, keep=None, fault="", click=False, one=False, entry=None):
+    # The server and the visible row run on independent clocks. The first
+    # response is early, the second stalls past the old fixed cooldown.
+    rows = [frame(), frame(cards=("山", "远牙", "阿米娅", "空弦", "银灰", "卡达")),
+            frame(cards=("砾", "山", "远牙", "阿米娅", "空弦", "卡达")),
+            frame(cards=("逻各斯", "砾", "山", "远牙", "阿米娅", "空弦"))]
+    rows = [replace(row, signature=i) for i, row in enumerate(rows)]
+    def packet(i):
+        result = snapshot(rows[i], i+1, **({"op": "refresh"} if i else {}))
+        return dict(result, gear=[""] * 5, blocked=[])
+
+    ctl, sim, feed = setup(rows[0], packet(0), mode)
+    ctl.continuous = not one and keep is None
+    ctl.cfg["limit"] = limit
+    if click:
+        ctl.cfg["refresh_mode"] = "click"
+        sim.refresh_button = lambda size: ("refresh", 1)
+    actions, receipts, frames = [], [], []
+    clock = ctl.clock
+    sleep = ctl.sleep
+    def time_step(seconds):
+        sleep(seconds)
+        i = len(actions)
+        if i == len(receipts) or fault == "noack":
+            return
+        if clock() - actions[-1] >= (.33 if i == 2 else .065):
+            r = packet(i)
+            if fault == "new-match":
+                r["match"] += 1
+            if fault == "skipped":
+                r["version"] += 1
+            if fault == "gear":
+                r["gear"][4] = "盟约之币"
+            if fault == "gold":
+                r["gold"] += 1
+            receipts.append(clock())
+            send(feed, r)
+
+    def trigger(*args, **kwargs):
+        assert len(actions) == len(receipts) and len(actions) < 3, actions
+        if actions:
+            assert frames[-1][0] >= receipts[-1] and frames[-1][1].free >= .9
+        assert args[0] == ("refresh" if click else "D")
+        actions.append(clock())
+        send(feed, {"waiting": True})
+        time_step(.022)
+
+    def grab(rect=None):
+        time_step(.015)
+        i = len(actions)
+        if not i:
+            return rows[0]
+        delta = clock()-actions[-1]
+        if fault == "focus":
+            sim.foreground = False
+        if delta < .105 or fault == "frozen":
+            f = rows[i-1]
+        elif delta < .255:
+            f = replace(rows[i], signature=("上滑", i), aligned=False)
+        else:
+            f = rows[i]
+        if fault == "paid":
+            f = replace(f, free=0)
+        if fault == "disconnect":
+            send(feed, None)
+        frames.append((clock(), f))
+        return f
+
+    sim.key = sim.click = trigger
+    sim.grab = grab
+    ctl.sleep = time_step
+    if entry == "workspace":
+        def stop_at_card(s, i):
+            assert s.aligned and s.cards[i] == "逻各斯"
+            assert len(actions) == 3 and clock() - actions[-1] >= .255
+            return "STOP"
+        ctl.buy = stop_at_card
+        ctl.run("start", until=2)
+        assert len(actions) == 3 and not ctl.continuous
+        assert actions[1] - actions[0] < .255
+        return
+    if entry == "quick":
+        bridge = runpy.run_path(str(Path(__file__).with_name("hub-control.py")))
+        opts = dict(sell=["逻各斯"], keep=list(keep), limit=limit, reserve=0)
+        ctl.cfg = bridge["cycle_config"](opts)
+        ctl.book.actions = {"逻各斯": SELL}
+        guard = bridge["Guard"]()
+        result = bridge["trade"](ctl, opts, guard)
+        assert len(actions) == 2 and actions[1] - actions[0] < .255
+        assert ("保留项" in result) if keep else ("刷新 2 次" in result)
+        return
+    s = ctl.settle()
+    def run():
+        return ctl.refresh(s, keep=keep)
+    if fault in ("focus", "noack", "new-match", "skipped", "frozen", "disconnect"):
+        expect_stop(run)
+        assert len(actions) == 1, (fault, actions)
+        return
+    result = run()
+    assert result.aligned and result.cards == rows[len(actions)].cards
+    assert ctl.stats.attempts == len(ctl.stats.refresh) == len(actions)
+    assert not ctl.in_flight and not ctl.active_refresh
+    if mode == "auto" or fault or one:
+        assert len(actions) == 1
+    elif keep or limit:
+        assert len(actions) == 2
+    else:
+        assert len(actions) == 3 and result.cards[0] == "逻各斯"
+        assert actions[1]-actions[0] < .255
+        assert actions[2] >= receipts[1]
+        assert clock()-actions[2] >= .255
+        assert sum(f.aligned for t, f in frames if t > actions[2]+.25) >= 2
+        print("PASS adaptive refresh (virtual ms)", [round((t-actions[0])*1000) for t in actions])
+
+
+burst()
+burst(click=True)
+burst(one=True)
+burst(mode="auto")
+burst(limit=2)
+burst(keep={"砾"})
+burst(entry="workspace")
+burst(entry="quick", keep={"砾"}, limit=5)
+burst(entry="quick", keep=set(), limit=2)
+for condition in ("noack", "new-match", "skipped", "frozen", "focus", "paid", "disconnect", "gear", "gold"):
+    burst(fault=condition)
+print("PASS single refresh, limits, reserved items, delayed/lost receipts, FREE and focus guards")

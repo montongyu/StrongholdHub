@@ -2,7 +2,7 @@
 
 《明日方舟》卫戍协议的 Windows 桌面工具。在独立窗口里查看实时阵容、回放对局、规划商店和推演站位，游戏画面上不叠加界面。
 
-**[Windows x64 安装包](https://github.com/montongyu/StrongholdHub/releases/download/hub-preview-2/StrongholdHub-Setup-x64.exe)** · [完整便携包](https://github.com/montongyu/StrongholdHub/releases/download/hub-preview-2/StrongholdHub-Windows-x64.zip) · [发布记录与校验值](https://github.com/montongyu/StrongholdHub/releases) · [使用说明](使用说明.md) · [组件、模型和许可](docs/PORTABLE.md)
+**[Windows x64 安装包](https://github.com/montongyu/StrongholdHub/releases/download/hub-preview-3/StrongholdHub-Setup-x64.exe)** · [完整便携包](https://github.com/montongyu/StrongholdHub/releases/download/hub-preview-3/StrongholdHub-Windows-x64.zip) · [发布记录与校验值](https://github.com/montongyu/StrongholdHub/releases) · [使用说明](使用说明.md) · [组件、模型和许可](docs/PORTABLE.md)
 
 ![卫戍终端打开单人示例第 8 回合，显示棋盘、备战席、商店和换人建议](docs/hub-preview.png)
 
@@ -27,7 +27,7 @@
 在 **自动倒转** 页选择识别方式，再进入快捷倒转或完整功能。请用管理员方式启动卫戍终端。完整工作台空闲时可直接切换模式。运行时请先按 F9 停止。监听已同步时，自动和高速模式可以直接读取商店、备战席及可确认的装备格，无需逐格点击。
 
 - **自动** 在启动倒转时优先使用实时商店，未同步时本次使用画面识别。
-- **高速** 需要本人休整商店已同步。共用终端只读监听，仍由前台键鼠操作。买入前核对卡名，卖出前核对格位、干员编号、详情和星级，刷新前检查免费标记。监听中断或回执不符时暂停，请先核对游戏状态。
+- **高速** 需要本人休整商店已同步。共用终端只读监听，仍由前台键鼠操作。连续刷新时按服务器回执和画面响应调整间隔。未命中目标时，确认新一轮免费标记即可继续。命中后等卡片停稳再核对卡名。卖出前核对格位、干员编号、详情和星级。监听中断或回执不符时暂停，请先核对游戏状态。
 - **兼容** 全程使用原版画面识别。回放数据不会用于自动操作。
 
 **自动操作为实验功能。** Ctrl+U 和 Ctrl+I 只打开页面。完整倒转使用独立配置，F8 可在前台游戏中启动或暂停。启动后，即使正在看回放，切回前台官服 PC 游戏也会接管键鼠。按 **F9** 急停，游戏失焦也会停止。自动倒转和 AI 代打互斥。已做离线与模拟验证，尚未完成实机整局验证。识别错误可能造成误买、误卖或合成，请遵守游戏规则并考虑账号风险。

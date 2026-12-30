@@ -239,8 +239,12 @@ def trade(ctl, options, guard):
             if refresh >= options["limit"]:
                 break
             guard.check()
-            ctl.refresh(s)
-            refresh += 1
+            if getattr(ctl, "fast_refresh", False):
+                ctl.refresh(s, keep=keep)
+                refresh = ctl.stats.attempts
+            else:
+                ctl.refresh(s)
+                refresh += 1
             continue
         price, name = s.prices[index], s.cards[index]
         if price is None or s.money is None or price < 0 or s.money - price < options["reserve"]:

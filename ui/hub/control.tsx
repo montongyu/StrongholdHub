@@ -443,7 +443,7 @@ export function AutoCyclePage({ reserve, preview }: { reserve: number; preview: 
                   key === 'auto'
                     ? '启动时优先监听，未同步则使用画面识别'
                     : key === 'fast'
-                      ? '使用实时监听'
+                      ? '按刷新回执调整间隔，命中目标时等待卡片停稳'
                       : '仅使用原版画面识别'
                 }
                 onClick={() => void chooseMode(key)}
