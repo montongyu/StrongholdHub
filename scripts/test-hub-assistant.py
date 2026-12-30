@@ -5,12 +5,49 @@ from pathlib import Path
 import runpy
 import sys
 from tempfile import TemporaryDirectory
+from types import SimpleNamespace
 from unittest.mock import patch
 
 import cv2
 import numpy as np
 
 Workspace = runpy.run_path(str(Path(__file__).with_name("hub-assistant.py")))["Workspace"]
+
+
+def test_free_choices():
+    from app.rules import Ledger, Pause, STACK, settings
+
+    def row(name):
+        return dict(name=name, action=STACK, enabled=True)
+
+    def reward(*names):
+        pad = (None,) * (6 - len(names))
+        return SimpleNamespace(kind="choice", cards=pad + names, prices=pad + (0,) * len(names),
+                               bench=(1, 0, 0, 0, 1, 1, 1, 1, 1, 1))
+
+    for target in ("逻各斯", "锡人", "诗怀雅"):
+        cfg = settings(dict(strategy="gold_99", earn_mode="focus", slots=[1, 2, 3, 4, 5],
+                            locks={"7": "星源"}, targets=[row(target)], earn_targets=[row("诗怀雅")]))
+        book = Ledger(cfg)
+        book.pending[5] = ("诗怀雅", "待卖精锐")
+        assert book.candidates(reward("山", "砾", "空弦"), choice=True) == 3
+        assert book.candidates(reward("山", "诗怀雅", target), choice=True) == 4
+        assert book.candidates(reward("诗怀雅", target), choice=True) == 4
+        assert book.actions == {"诗怀雅": STACK}
+        assert book.pending == {5: ("诗怀雅", "待卖精锐")} and book.locked == {7: "星源"}
+        unclear = reward("山", target, "砾")
+        unclear.prices = (None, None, None, 0, 4, 0)
+        try:
+            book.candidates(unclear, choice=True)
+        except Pause as exc:
+            assert "零费" in str(exc)
+        else:
+            raise AssertionError("unverified reward accepted")
+    mixed = Ledger(settings(dict(earn_mode="mix", slots=[1, 2, 3, 4, 5],
+                                 targets=[row("逻各斯")], earn_targets=[row("诗怀雅")])))
+    # Three open slots leave one stacking slot, reserved for the main target.
+    assert mixed.candidates(reward("诗怀雅", "山", "砾"), choice=True) == 4
+    assert mixed.candidates(reward("诗怀雅", "山", "逻各斯"), choice=True) == 5
 
 
 def request(path, data=None, expected=200):
@@ -30,6 +67,7 @@ with TemporaryDirectory() as profile, patch.dict(sys.modules, {"platform_win": N
         patch("socket.socket.bind", side_effect=AssertionError("unexpected TCP listener")):
     folder = Path(profile)
     workspace = Workspace(folder, True)
+    test_free_choices()
     boot = request("bootstrap")
     assert boot["offline"] and len(boot["operators"]) == 451 and len(boot["items"]) == 88
     for path, payload in [
@@ -79,4 +117,5 @@ with TemporaryDirectory() as profile, patch.dict(sys.modules, {"platform_win": N
     assert any("模拟报告已保存" in line["text"] for line in wait()["logs"])
     workspace.close()
     assert workspace.engine.fail_safe.is_set()
-print("PASS isolated full cycle, three strategies, targets, gear, beacon, OCR, calibration and simulation")
+    assert workspace.engine.command("simulate") == "cancelled"
+print("PASS free choices, isolated full cycle, three strategies, targets, gear, beacon, OCR, calibration and simulation")

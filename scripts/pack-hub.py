@@ -78,7 +78,7 @@ def assemble():
     out.mkdir(exist_ok=False)
     export(root, 'HEAD', hub)
     export(root.parent / ai, '812fcbfd9e1719153bf7d0b659ef758d7c1c674b', stage / ai)
-    export(root.parent / assistant, '703ec5fce8dd01a9885afff951f337241cad9e9c', stage / assistant)
+    export(root.parent / assistant, 'd8a7b2ea7da09493a62da7c3974d37fcf6bed505', stage / assistant)
     install_models(root / 'release/coop-kit', stage / ai / 'stronghold_maa')
     for name, digest in weights.items():
         rel = ai / 'stronghold_maa' / name

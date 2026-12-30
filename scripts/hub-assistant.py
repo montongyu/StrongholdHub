@@ -37,14 +37,16 @@ class Workspace:
                 # Capture generation before the close test. A simultaneous stop
                 # then invalidates this command in the upstream worker guard.
                 kw.setdefault("generation", self.generation)
-                if not closed.is_set():
-                    super().command(mode, config, **kw)
+                if closed.is_set():
+                    return "cancelled"
+                return super().command(mode, config, **kw)
 
         self.engine = engine = Engine(cfg, offline=offline)
         self.state = server.WebState(
             engine, cfg, engine.ops, engine.items,
             avatar_store=AvatarStore(folder / "avatars", offline=True),
             gear_icon_store=make_gear_icon_store(folder / "gear", offline=True))
+        self._cmd_lock = threading.Lock()  # WebAppServer serializes saves and launches.
         self.boot_id = "hub"
         self.is_admin = not offline and bool(ctypes.windll.shell32.IsUserAnAdmin())
         self.updater = self
@@ -88,8 +90,9 @@ class Workspace:
         except Exception:
             self.engine.post(log="按 F8 启动前，请先切回明日方舟官服 PC 窗口。")
             return
-        if not self.closed.is_set():
-            self.engine.command("start", self.state.snapshot()["config"], generation=generation)
+        with self._cmd_lock:
+            if not self.closed.is_set() and generation == self.engine.generation:
+                self.engine.command("start", self.state.snapshot()["config"], generation=generation)
 
     def close(self):
         self.closed.set()
