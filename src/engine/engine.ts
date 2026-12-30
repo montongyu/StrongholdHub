@@ -809,10 +809,10 @@ export class LiveEngine {
   // Only populated for a fully parsed local server frame. Never derive a
   // transaction confirmation from optimistic ViewState or inferred hand slots.
   confirmedShop?: {
-    frame: Frame; gold: number;
+    frame: Frame; gold: number; positions: UnitPos[];
     freeRefreshes: number | null;
     gear: string[] | null; blocked: number[];
-    items: { id: number; name: string; elite: boolean; slot: number; holder: number }[] | null;
+    items: { id: number; name: string; elite: boolean; slot: number; holder: number; queued?: boolean }[] | null;
     offers: { index: number; price: number; name: string; item: boolean }[];
     units: { id: number; name: string; elite: boolean; slot: number }[];
   };
@@ -846,17 +846,25 @@ export class LiveEngine {
     const gear = Array<string>(5).fill('');
     const inventory = [];
     const itemIds = new Set<number>();
+    const barPositions = new Set<number>();
     let complete = true;
     for (const it of items) {
       if (!it.entityId || itemIds.has(it.entityId) || !this.data.itemIds.has(it.chess)) { complete = false; break; }
       itemIds.add(it.entityId);
       const holder = equipped.get(it.entityId) ?? 0;
       const ps = positions.filter(p => p.f === 1 && p.e === it.entityId);
-      const slot = holder ? 0 : ps.length === 1 ? 5 + ps[0].y : 0;
-      if (!holder && (slot < 1 || slot > 5 || gear[slot - 1])) { complete = false; break; }
+      // Muelsyse can add three items to a partially full bar. y=-5 and
+      // beyond are queued, never valid coordinates for a foreground drag.
+      if (!holder && (ps.length !== 1 || ps[0].y > 0 || barPositions.has(ps[0].y))) {
+        complete = false;
+        break;
+      }
+      if (!holder) barPositions.add(ps[0].y);
+      const slot = holder ? 0 : Math.max(0, 5 + ps[0].y);
       const name = this.resolveUnit(this.seatUsed, it.chess).name;
       if (slot) gear[slot - 1] = name;
-      inventory.push({ id: it.entityId, name, elite: isGolden(this.data, it.chess), slot, holder });
+      inventory.push({ id: it.entityId, name, elite: isGolden(this.data, it.chess), slot, holder,
+        ...(!slot && !holder ? { queued: true } : {}) });
     }
     inventory.sort((a, b) => a.id - b.id);
     // Same player header immediately before the shelf in 302, 306 and 354.
@@ -864,7 +872,7 @@ export class LiveEngine {
     const fee = frame.data[offset - 5];
     const count = frame.data[offset - 3];
     const freeRefreshes = fee === 0 && count > 0 ? count : fee === 1 && count === 0 ? 0 : null;
-    this.confirmedShop = { frame, gold, freeRefreshes, offers: shelf, units, blocked,
+    this.confirmedShop = { frame, gold, positions: positions.map(p => ({ ...p })), freeRefreshes, offers: shelf, units, blocked,
       gear: complete ? gear : null, items: complete ? inventory : null };
   }
 

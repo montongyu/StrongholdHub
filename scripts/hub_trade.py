@@ -61,6 +61,23 @@ def acquired(before, after, name):
             and any(it["name"] == name and bar(before).get(i) != it for i, it in bar(after).items()))
 
 
+def remaining_after_coin(before, remaining, coin):
+    # When a bar slot opens the server may move a queued item into it.
+    # Only that promotion may change an existing item, never its identity.
+    old = {it["id"]: it for it in before["items"] if it["id"] != coin["id"]}
+    if old.keys() != remaining.keys():
+        return False
+    for uid, it in old.items():
+        now = remaining[uid]
+        if now == it:
+            continue
+        if not it.get("queued") or not 1 <= now["slot"] <= 5:
+            return False
+        if dict(now, queued=True, slot=0) != it:
+            return False
+    return True
+
+
 def gear_confirmed(before, after, plan):
     kind, item, target = plan
     action = after.get("action") or {}
@@ -79,7 +96,7 @@ def gear_confirmed(before, after, plan):
     if kind == "coin_wait":
         return (old == new and shelf(before) == shelf(after)
                 and after["gold"] == before["gold"] + (2 if item["elite"] else 1)
-                and remaining == {it["id"]: it for it in before["items"] if it != item})
+                and remaining_after_coin(before, remaining, item))
     if kind == "beacon_wait":
         return target not in new and all(new.get(k) == v for k, v in old.items() if k != target)
     if kind == "mimic_wait":
@@ -177,6 +194,9 @@ def inventory(r, audit):
                                                 empty=empty,
                                                 gear=[str(i) for i, n in enumerate(gear, 1) if n],
                                                 uncertain=bool(r.get("blocked")) or r.get("gear") is None))
+    queued = [it["name"] for it in r.get("items") or () if it.get("queued")]
+    if queued:
+        message["log"] += " 暂存装备：" + "、".join(queued) + "。"
     if audit:
         message["audit"] = dict(bench=bench, gear=gear)
     return message
@@ -332,6 +352,8 @@ def linked_controller(base, feed, mode, report=None):
                 if self.clock() >= end:
                     if action:
                         state = "已收到请求，未收到服务器回执" if requested else "未监听到操作请求"
+                        if self.plan and self.plan[0] == "gear" and not requested:
+                            stop(f"{action}：未见使用请求，最后同步时装备仍在原格。请核对拖动落点。")
                         stop(f"{action}：{state}，已暂停，不会重复操作。")
                     stop("未收到本次交易回执，已暂停，不会重复输入。")
                 self.wait(.012)
@@ -415,6 +437,10 @@ def linked_controller(base, feed, mode, report=None):
                 self.last_settled = scene
                 self.last_settled_at = self.clock()
             self.baseline = r
+            if op in ("gear", "buy"):
+                # Inventory updates can precede the Unity drop animation.
+                # Protect only the next drag, without delaying refreshes/sales.
+                self.next_drag_at = self.clock() + (.36 if op == "gear" else .18)
             self.in_flight = False
             self.last_scene = scene
             return scene
@@ -549,6 +575,9 @@ def linked_controller(base, feed, mode, report=None):
             kind = kwargs["wait_key"]
             name = {"coin_wait": COIN_GEAR, "mimic_wait": MIMIC_GEAR,
                     "beacon_wait": BEACON_GEAR, "store_wait": self.gear_names[gear_idx]}[kind]
+            wait = getattr(self, "next_drag_at", 0) - self.clock()
+            if wait > 0:
+                self.wait(wait)
             r = self.current()
             item = bar(r).get(gear_idx)
             unit = next((u for u in r["units"] if u["slot"] == target_slot), None)

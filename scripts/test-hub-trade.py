@@ -289,7 +289,7 @@ for fault in ("valid", "auto", "wrong-target", "wrong-item", "lost", "not-sent",
             if fault == "lost":
                 assert "未收到服务器回执" in str(exc)
             if fault == "not-sent":
-                assert "未监听到操作请求" in str(exc)
+                assert "未见使用请求" in str(exc)
         assert len(sim.trace) == int(fault != "changed"), sim.trace
     assert sim.fast_input
 
@@ -302,6 +302,12 @@ assert not gear_confirmed(store, with_items(stored_reply), ("store_wait", plain,
 merged = with_items(paid, dict(plain, elite=True))
 assert acquired(store, merged, plain["name"]) and acquired(stored_reply, merged, plain["name"])
 assert not acquired(store, store, plain["name"])
+queued = dict(plain, name="变形同构体", id=1318, slot=0, queued=True)
+full = with_items(start_coin, coin, small, queued)
+filled = with_items(paid, small, dict(plain, id=1318, name="变形同构体", slot=5))
+assert gear_confirmed(full, filled, ("coin_wait", coin, 77))
+assert not gear_confirmed(full, with_items(paid, small, plain), ("coin_wait", coin, 77))
+assert "暂存装备" in inventory(full, True)["log"]
 for fault in ("valid", "wrong"):
     listing = frame(cards=("维式重锤", *shop.cards[1:]))
     listed = with_items(snapshot(listing, 1))

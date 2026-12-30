@@ -9,6 +9,40 @@ const { readRecord } = require('../dist/engine/record');
 const { loadChessData } = require('../dist/engine/chess');
 const data = loadChessData('.');
 const status = { phase: 'playing' };
+// Six items before consumption, including a queued orb. A summon shares
+// its owner's ID. No action may use the bar between 306 and 328.
+for (const moved of [false, true]) {
+  const m = new TradeMonitor();
+  const engine = { current: { phase: 'prep', mySeat: 1, round: 14 } };
+  const positions = [[249,0,3,3], [249,3,5,3], [1318,1,-1,-5], [1310,1,0,0]];
+  const packet = (dir, msg, rows, seat) => {
+    const data = Buffer.alloc(3 + rows.length*10 + (msg===328 ? 2 : 0));
+    data[0] = seat;
+    data[2] = rows.length;
+    rows.forEach(([id, kind, x, y], j) => {
+      const off = 3 + j*10;
+      data.writeUInt32BE(id, off);
+      data.writeInt16BE(x, off+4);
+      data.writeInt16BE(y, off+6);
+      data[off+9] = kind;
+    });
+    return {dir, msg, data, t: 100};
+  };
+  const frame = packet('s2c',306,[],1);
+  engine.confirmedShop = {frame, positions: positions.map(([e,f,x,y])=>({e,f,x,y,d:0})),
+    gold: 43, freeRefreshes: 1, units: [], offers: [], blocked: [],
+    gear: ['', '', '', '', '盟约之币'], items: [{id:1318, name:'变形同构体', slot:0, holder:0, queued:true}]};
+  m.push(frame, engine, 1, 100);
+  assert.ok(m.read(status,100,1,100).waiting);
+  const next = positions.map(p=>p.slice());
+  next[2][3] = -3;
+  m.push(packet('c2s',327,next,8), engine,1,100);
+  if (moved) next[0][2]++;
+  m.push(packet('s2c',328,next.reverse(),1), engine,1,100);
+  const r = m.read(status,100,1,100);
+  if (moved) assert.equal(r,null);
+  else assert.equal(r.gear[1],'变形同构体');
+}
 const gearReceipts = [];
 let free = 0, paid = 0;
 for (const name of ['v3_1_1-multi-full', 'v3_1_1-single-full', 'v3_1-multi-no300']) {
