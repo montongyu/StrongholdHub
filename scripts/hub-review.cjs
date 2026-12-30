@@ -527,7 +527,8 @@ module.exports = async (win) => {
     }
     await click('.ai-mode button:first-child');
     assert.equal(await run("document.querySelectorAll('.ai-scopes button').length"), 2);
-    assert.equal(await run("document.querySelector('.ai-scopes button').ariaPressed"), 'true');
+    assert.equal(await run("document.querySelector('.ai-scopes button:nth-child(2)').ariaPressed"), 'true');
+    assert.equal(await run("Array.from(document.querySelectorAll('.ai-page select')).at(-1).value"), 'auto');
     await click('.ai-models button:first-child');
     await shot('hub-ai-restore', 1280, 850, 'light');
   }

@@ -166,6 +166,7 @@ def ai(options, guard):
     from contextlib import ExitStack
     from agent import main as engine
     from hub_models import selection
+    from hub_rounds import round_task
     guard.check()
     with ExitStack() as stack:
         for module, name, value in (
@@ -176,6 +177,7 @@ def ai(options, guard):
             stack.callback(setattr, module, name, getattr(module, name))
             setattr(module, name, value)
         stack.enter_context(adapter)
+        turns = stack.enter_context(round_task(run_live, guard, options, report))
         from hub_bans import ban_sync
         stack.enter_context(ban_sync(run_live, guard.bans, play))
         try:
@@ -187,7 +189,7 @@ def ai(options, guard):
             "auto" if guard.repeat else mode, prefer_device="win32", win32_input="seize",
             play_mode=play, brain_mode="onnx", **profile,
             decision_mode=options["strategy"] if options["model"] == "v8" else "assisted",
-            ui_scale=options["scale"],
+            ui_scale=1.0 if options["scale"] == "auto" else options["scale"],
             auto_next=guard.repeat, allow_model_handoff=False, perception_mode="ocr",
             on_tasker_created=guard.bind)
     guard.check()
@@ -196,7 +198,7 @@ def ai(options, guard):
                     6: "任务中断，请检查游戏画面"}.get(code, "代打未完成"))
     if guard.repeat:
         return "联机连打已结束"
-    return "本轮任务结束，请检查阵容" if mode == "single" else "单局任务结束"
+    return turns.outcome() if mode == "single" else "整局任务结束"
 
 
 def cycle_config(options):

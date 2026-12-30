@@ -59,15 +59,18 @@ const aiModels = [
 ] as const;
 const scopes = [
   ['single', '当前回合'],
-  ['auto', '单局'],
+  ['auto', '整局'],
   ['repeat', '连打'],
 ] as const;
+function gameScale(value: string | null): AiOptions['scale'] {
+  return value === '0.9' ? 0.9 : value === '1' ? 1 : 'auto';
+}
 export function AiPage() {
   const { state, locked, busy, send } = useTask(window.hub.ai);
   const [saved, set] = useState<AiOptions>(() => ({
     model: aiModels.find(([id]) => id === sessionStorage.getItem('ai.model'))?.[0] ?? 'v8',
     playMode: sessionStorage.getItem('ai.playMode') === 'coop' ? 'coop' : 'solo',
-    scale: sessionStorage.getItem('ai.scale') === '0.9' ? 0.9 : 1,
+    scale: gameScale(sessionStorage.getItem('ai.scale')),
     strategy: sessionStorage.getItem('ai.strategy') === 'model' ? 'model' : 'assisted',
     mode: sessionStorage.getItem('ai.mode') === 'auto' ? 'auto' : 'single',
   }));
@@ -91,14 +94,14 @@ export function AiPage() {
           <button
             disabled={busy || !coop}
             aria-pressed={!coop}
-            onClick={() => update({ playMode: 'solo', mode: 'single' })}
+            onClick={() => update({ playMode: 'solo', mode: repeat ? 'auto' : opts.mode })}
           >
             单人
           </button>
           <button
             disabled={busy || coop}
             aria-pressed={coop}
-            onClick={() => update({ playMode: 'coop', mode: 'single' })}
+            onClick={() => update({ playMode: 'coop' })}
           >
             联机
           </button>
@@ -194,8 +197,9 @@ export function AiPage() {
             <b>游戏界面缩放</b>
             <select
               value={opts.scale}
-              onChange={(e) => update({ scale: e.currentTarget.value === '1' ? 1 : 0.9 })}
+              onChange={(e) => update({ scale: gameScale(e.currentTarget.value) })}
             >
+              <option value="auto">自动识别窗口</option>
               <option value="1">100%</option>
               <option value="0.9">90%</option>
             </select>

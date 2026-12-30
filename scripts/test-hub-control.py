@@ -189,6 +189,93 @@ else:
             assert args.kwargs["prefer_device"] == "win32"
     from hub_models import MODELS, selection
     from agent.vision import LiveScreenState, ShopSlotReading
+    from hub_rounds import bench_identity, round_task, window_scale
+    from types import SimpleNamespace
+    from agent import alphaark_live
+
+    live = dict(match=123, round=1, gold=0, items=[], units=[
+        dict(slot=9, id=1, name="霜叶", elite=False), dict(slot=10, id=2, name="陨星", elite=False)])
+    state = SimpleNamespace(round_num=1, money=0, is_rest_phase=True, shop_expanded=True,
+                            is_ready=False, is_battle=False, in_promo_pick=False)
+    def identify(r=live, seen=None, **piece):
+        return bench_identity(r, packet, "coop", state, {8, 9} if seen is None else seen, piece)
+    assert identify(slot=9)["name"] == "陨星" and identify(slot=8)["name"] == "霜叶"
+    assert not identify(slot=8, name="陨星") and not identify(slot=8, elite=True)
+    assert not identify(slot=9, seen={9}) and not identify(cell=[3,1])
+    for bad in [None, {"waiting": True}, dict(live, match=9), dict(live, gold=4),
+                dict(live, round=2), dict(live, items=None), dict(live, blocked=[3])]:
+        assert not identify(bad, slot=9)
+    prev_turn = alphaark_live.AlphaArkTurn
+    opts = dict(model="p2", mode="auto", playMode="coop", scale="auto")
+    messages = []
+    with cooperative_task(run_live, guard, False), round_task(run_live, guard, opts, messages.append) as status:
+        ctrl = run_live.StrongholdAgentController()
+        v = ctrl.vision
+        once = run_live._build_auto_override(False, {}, play_mode="coop")
+        assert once["Stronghold_FlowConfirmInfoOcr"]["expected"] == "确定自选编队"
+        assert not once.get("Stronghold_FlowCoopSearch", {}).get("enabled")
+        assert run_live._register_local_resource(ctrl).override_pipeline(once)
+        img = np.full((720, 1280, 3), 100, dtype=np.uint8)
+        with patch.object(v, "_opening_labels", return_value=[("准备就绪", OcrBox("准备就绪", 1083,661,96,28))]):
+            assert v.opening_ready_point(None, img) is None
+        with patch.object(v, "_opening_labels", side_effect=[
+                [("3/3确定自选编队", OcrBox("3/3确定自选编队", 515,22,200,38))],
+                [("准备就绪", OcrBox("准备就绪", 1083,661,96,28))]]):
+            assert v.opening_ready_point(None, img).x == 1131
+        for rnd, k, width, height in [(1, .9, 1280, 720), (2, 1., 1920, 1080), (3, .9, 1600, 900)]:
+            img = np.full((height,width,3), 100, dtype=np.uint8)
+            buttons = []
+            for title, point in (("刷新", v.geo.refresh_btn(width,height,k)), ("冻结", v.geo.freeze_btn(width,height,k))):
+                buttons.append(OcrBox(title,point.x-20,point.y-11,40,22))
+            with patch.object(v, "_run_ocr", return_value=buttons[:1]):
+                assert window_scale(v, None, img) is None
+            with patch.object(v, "_run_ocr", return_value=buttons), \
+                    patch.object(original, "check_rest_phase", return_value=(True, {"round": rnd})), \
+                    patch.object(original, "execute_rest_turn", return_value=dict(actions=["购买"], gestures=2)) as act:
+                ctrl.check_rest_phase(None, img)
+                ctrl.execute_rest_turn(None, None, {"ui_scale": 1})
+                assert act.call_args.args[2]["ui_scale"] == k and status.completed
+        with patch.object(original, "execute_rest_turn", return_value=dict(gestures=0, actions=["重试"], recovery=True)):
+            ctrl.execute_rest_turn(None, None, {})
+            assert not status.completed and "未确认" in status.outcome()
+        # The disabled refresh button can fool the fast color check. Never change
+        # cameras on that evidence alone, or drag with the old expanded grip.
+        from agent.actions import NativeMaaActions, AutoInputStopped
+        from agent.drag_shop import OcrDragShop
+        v.field_context = object()
+        with patch.object(StrongholdVision, "is_rest_ui_ready_fast", return_value=(True, False)), \
+                patch.object(v, "shop_toggle_expanded", return_value=True), \
+                patch.object(v, "_run_ocr", return_value=buttons):
+            assert v.is_rest_ui_ready_fast(img, .9) == (True, True)
+            assert v.is_rest_ui_ready_fast(img, 1) == (True, False)
+        v.field_context = None
+        actor = NativeMaaActions(None, v.geo, width, height, ui_scale=.9)
+        drawer = OcrDragShop(ctrl, None, state)
+        actor.drag_view = drawer
+        grip = v.geo.bench_slot_point(9, width, height, shop_expanded=True, k=.9)
+        with patch.object(actor, "_sleep"), patch.object(actor, "drag_with_hold") as drag, \
+                patch.object(drawer, "_sample", side_effect=[True, False, False, False, True]):
+            actor.deploy_from_bench(9, 3, 1, "right", shop_expanded=True, grip=grip)
+            assert drag.call_count == 2
+            start, end = drag.call_args_list[0].args
+            assert start != grip and start == v.geo.bench_slot_point(9,width,height,shop_expanded=False,k=.9)
+            assert end == v.geo.deploy_drag_target(3,1,width,height,shop_expanded=False)
+            assert drag.call_args_list[1].args[0] == end
+        with patch.object(actor, "_sleep"), patch.object(actor, "drag_with_hold") as drag, \
+                patch.object(drawer, "_sample", return_value=True):
+            try:
+                actor.deploy_from_bench(9, 3, 1, "right", shop_expanded=True)
+                raise AssertionError("drag without confirmed camera")
+            except AutoInputStopped:
+                drag.assert_not_called()
+        with patch.object(original, "execute_rest_turn", side_effect=RuntimeError("test")):
+            try:
+                ctrl.execute_rest_turn(None, None, {})
+            except RuntimeError:
+                pass
+            assert "中断" in status.outcome()
+    assert alphaark_live.AlphaArkTurn is prev_turn and run_live.StrongholdAgentController is original
+    print("PASS window scale, 3/3 resume, live bench, consecutive rounds and zero-action reports")
     for key in MODELS:
         if not (Path("models") / MODELS[key][0] / "manifest.json").is_file():
             print("SKIP missing native profile", key)

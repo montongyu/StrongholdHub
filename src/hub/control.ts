@@ -19,7 +19,7 @@ export type AiOptions = {
   playMode: 'solo' | 'coop';
   mode: 'single' | 'auto' | 'repeat';
   strategy: 'model' | 'assisted';
-  scale: 1 | 0.9;
+  scale: 'auto' | 1 | 0.9;
 };
 export type CycleOptions = {
   tradeMode?: TradeMode;
@@ -55,7 +55,7 @@ export function validate(
       (playMode === 'solo' || playMode === 'coop') &&
       (mode === 'single' || mode === 'auto' || (playMode === 'coop' && mode === 'repeat')) &&
       (strategy === 'model' || strategy === 'assisted') &&
-      (scale === 1 || scale === 0.9)
+      (scale === 'auto' || scale === 1 || scale === 0.9)
     )
       return { model, playMode, mode, strategy, scale };
     return;
@@ -138,6 +138,7 @@ export function controls(
       (tool !== 'ai' ||
         (!!models?.length &&
           existsSync(join(root, 'scripts', 'hub_bans.py')) &&
+          existsSync(join(root, 'scripts', 'hub_rounds.py')) &&
           existsSync(join(root, 'scripts', 'hub_coop.py')) &&
           existsSync(join(root, 'scripts', 'hub_models.py')))) &&
       existsSync(script) &&
@@ -236,7 +237,7 @@ export function controls(
           running = undefined;
         });
         child.stdin.write(JSON.stringify(initial ? { ...options, bans: initial } : options) + '\n');
-        if ('sell' in options && options.tradeMode !== 'ocr') unsubscribe = streamTrade(child.stdin, trade);
+        if ('playMode' in options || options.tradeMode !== 'ocr') unsubscribe = streamTrade(child.stdin, trade);
       }
     }
     return {

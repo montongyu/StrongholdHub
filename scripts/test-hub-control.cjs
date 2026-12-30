@@ -24,6 +24,8 @@ for (const opt of [
 assert.equal(validateCycle({}, ['远牙']), undefined);
 assert.equal(validate('ai', { ...ai, mode: 'dry' }, catalog, []), undefined);
 assert.deepEqual(validate('ai', { ...ai, script: 'ignore' }, catalog, []), ai);
+assert.equal(validate('ai', { ...ai, scale: 'auto' }, catalog, []).scale, 'auto');
+assert.equal(validate('ai', { ...ai, scale: 1.25 }, catalog, []), undefined);
 const repeat = { ...ai, model: 'p2', playMode: 'coop', mode: 'repeat' };
 for (const invalid of [
   { ...ai, model: '../x' },
@@ -117,6 +119,18 @@ try {
   streaming.stop();
   assert.equal(coop.stdin.read().toString(), 'STOP\n');
   coop.emit('close', 0);
+  const flags = [];
+  const shop = { match: 123, round: 1, gold: 0, units: [] };
+  const linked = controls(resolve('shots/no-real-hub/root'), catalog, () => [], false,
+    () => live, { polling: (enabled) => flags.push(enabled), read: () => shop });
+  linked.handle('ai', 'start', { ...repeat, mode: 'auto', scale: 'auto' });
+  const local = children.at(-1);
+  const [settings, packetLine] = local.stdin.read().toString().trim().split('\n').map(JSON.parse);
+  assert.equal(settings.scale, 'auto');
+  assert.deepEqual(packetLine.trade, shop);
+  linked.stop();
+  local.emit('close', 0);
+  assert.deepEqual(flags, [true, false]);
   console.log('PASS separate starts, exclusive ownership and cancellation');
 } finally {
   mock.restoreAll();
