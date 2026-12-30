@@ -119,7 +119,8 @@ export function consume(state: Benchmark, line: string) {
 
 export function benchmark(root: string) {
   const base = resolve(root, '../Stronghold/AI/arknights-stronghold-ai');
-  const python = join(base, 'stronghold_maa/.venv/Scripts/python.exe');
+  const embedded = join(root, 'runtime/python.exe');
+  const python = existsSync(embedded) ? embedded : join(base, 'stronghold_maa/.venv/Scripts/python.exe');
   const script = join(root, 'scripts/hub-ai.py');
   const ready = () =>
     [

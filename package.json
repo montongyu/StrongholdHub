@@ -4,14 +4,14 @@
   "private": true,
   "license": "GPL-3.0-or-later",
   "author": "arknights-live contributors",
-  "description": "《明日方舟》卫戍协议对局实时覆盖层、旁路记录回放与战前战斗推演助手",
-  "homepage": "https://github.com/c-x-b/arknights-live#readme",
+  "description": "卫戍终端 · StrongholdHub，明日方舟卫戍协议独立桌面工具",
+  "homepage": "https://github.com/montongyu/StrongholdHub#readme",
   "repository": {
     "type": "git",
-    "url": "https://github.com/c-x-b/arknights-live.git"
+    "url": "https://github.com/montongyu/StrongholdHub.git"
   },
   "bugs": {
-    "url": "https://github.com/c-x-b/arknights-live/issues"
+    "url": "https://github.com/montongyu/StrongholdHub/issues"
   },
   "keywords": [
     "arknights",

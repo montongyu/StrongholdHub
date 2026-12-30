@@ -3,6 +3,7 @@ node_modules/
 dist/
 bin/
 release/
+/runtime/
 *.log
 
 # Local personal match recordings, captures, screenshots & exports

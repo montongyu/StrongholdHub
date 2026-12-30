@@ -1,0 +1,129 @@
+"""Build the Windows x64 source + portable release in a new empty staging tree."""
+from hashlib import sha256
+from pathlib import Path
+from shutil import copy2, copytree, ignore_patterns
+from subprocess import run
+from zipfile import ZipFile, ZIP_DEFLATED
+import io
+import sys
+
+root = Path(__file__).resolve().parents[1]
+kit = root / 'release/hub-kit'
+out = root / 'release' / (sys.argv[1] if len(sys.argv) > 1 else 'portable')
+if out.resolve().parent != (root / 'release').resolve():
+    raise ValueError("choose a plain output directory name")
+stage = out / 'StrongholdHub-Windows-x64'
+hub = stage / 'StrongholdHub'
+assistant = Path('Stronghold/Core/stronghold-protocol-assistant')
+ai = Path('Stronghold/AI/arknights-stronghold-ai')
+weights = {
+    'models/local_solo2801.onnx': 'f25e35defad236320f40d2d82325abec729c9a9f3984a780bd7efdfc07c68b78',
+    'models/best.onnx': 'a2e29589b6e928414f84080dd7065675d809eb337c69271a133459dfb9957eb9',
+    'resource/base/model/ocr/det.onnx': 'decf4b48bc8c456ef33545f5aef53e9329ab2d137b7a1f2c81a38fc30ec2f317',
+    'resource/base/model/ocr/rec.onnx': 'f9439bc49866e39c5403dd73f6807cf1d19800a0c25ef014b4786d39c6bc34e2',
+    'resource/base/model/ocr/keys.txt': '769e7fa79bb297b5f18d8dbd149e364a45bc61f2b3f574e5ea836f0b261c23a6',
+}
+
+
+def verify(file, expected):
+    if sha256(file.read_bytes()).hexdigest() != expected:
+        raise ValueError(f'Unexpected file: {file.name}')
+
+
+def export(repo, ref, dest):
+    raw = run(['git', 'archive', '--format=zip', ref], cwd=repo,
+              check=True, capture_output=True).stdout
+    with ZipFile(io.BytesIO(raw)) as archive:
+        for name in archive.namelist():
+            if name != 'stronghold_maa/bin/stronghold_cap.exe':
+                archive.extract(name, dest)
+
+
+def batch(name, lines):
+    (stage / name).write_text('@echo off\nsetlocal\ncd /d "%~dp0StrongholdHub" || exit /b 1\n'
+                              'set "ELECTRON_RUN_AS_NODE="\n' + lines + '\n',
+                              encoding='ascii', newline='\r\n')
+
+
+def assemble():
+    out.mkdir(exist_ok=False)
+    export(root, 'HEAD', hub)
+    export(root.parent / ai, '373e2ecff550a8b768260d30edeab9b58bd12bb9', stage / ai)
+    export(root.parent / assistant, '703ec5fce8dd01a9885afff951f337241cad9e9c', stage / assistant)
+    for name, digest in weights.items():
+        rel = ai / 'stronghold_maa' / name
+        verify(root.parent / rel, digest)
+        (stage / rel).parent.mkdir(parents=True, exist_ok=True)
+        copy2(root.parent / rel, stage / rel)
+    runtime = hub / 'runtime'
+    verify(kit / 'python.zip', '4acbed6dd1c744b0376e3b1cf57ce906f9dc9e95e68824584c8099a63025a3c3')
+    with ZipFile(kit / 'python.zip') as python:
+        python.extractall(runtime)
+    (runtime / 'python312._pth').write_text('python312.zip\n.\nLib/site-packages\n', encoding='ascii')
+    # Isolated embedded Python, no machine-specific pip launchers or Android input binaries.
+    site = runtime / 'Lib/site-packages'
+    for item in (kit / 'site-packages').iterdir():
+        if item.name in ('bin', 'MaaAgentBinary', '__pycache__'):
+            continue
+        if item.is_dir():
+            copytree(item, site / item.name, ignore=ignore_patterns('__pycache__', '*.pyc'))
+        else:
+            copy2(item, site / item.name)
+    for folder in ['node_modules/electron/dist', 'dist/ui']:
+        copytree(root / folder, hub / folder)
+    for ts in (hub / 'src').rglob('*.ts'):
+        if not ts.name.endswith('.d.ts'):
+            js = Path('dist') / ts.relative_to(hub / 'src').with_suffix('.js')
+            (hub / js).parent.mkdir(parents=True, exist_ok=True)
+            copy2(root / js, hub / js)
+    (hub / 'bin').mkdir(exist_ok=True)
+    for name in ['ak-cap.exe', 'ak-win.exe', 'ak-updater.exe']:
+        copy2(root / 'bin' / name, hub / 'bin' / name)
+    for package in ['preact', '@preact/signals', '@preact/signals-core',
+                    'lucide-preact', 'echarts', 'zrender', 'tslib']:
+        dest = hub / 'notices' / package
+        dest.mkdir(parents=True)
+        for file in (root / 'node_modules' / package).iterdir():
+            if file.name.lower().startswith(('license', 'notice', 'copyright')):
+                (copytree if file.is_dir() else copy2)(file, dest / file.name)
+    batch('启动卫戍终端.cmd', r'start "" "node_modules\electron\dist\electron.exe" . --hub')
+    batch('离线自检.cmd', r'''set "STRONGHOLD_TEST_NO_DEVICES=1"
+set "HUB=%CD%"
+pushd "..\Stronghold\Core\stronghold-protocol-assistant" || goto failed
+"%HUB%\runtime\python.exe" -B -s -X utf8 "%HUB%\scripts\test-hub-control.py" cycle || goto failed
+popd
+pushd "..\Stronghold\AI\arknights-stronghold-ai\stronghold_maa" || goto failed
+"%HUB%\runtime\python.exe" -B -s -X utf8 "%HUB%\scripts\test-hub-control.py" ai || goto failed
+popd
+echo PASS - offline checks only
+pause
+exit /b 0
+:failed
+echo FAILED
+pause
+exit /b 1''')
+    copy2(hub / 'docs/PORTABLE.md', stage / '便携版说明.md')
+    commit = run(['git', 'rev-parse', 'HEAD'], cwd=root, check=True,
+                 capture_output=True, text=True).stdout.strip()
+    (stage / 'SOURCE.txt').write_text('https://github.com/montongyu/StrongholdHub/tree/' + commit + '\n')
+    archive = stage.with_suffix('.zip')
+    with ZipFile(archive, 'x', ZIP_DEFLATED, compresslevel=3) as z:
+        for file in sorted(stage.rglob('*')):
+            if not file.is_file():
+                continue
+            rel = file.relative_to(stage)
+            if any(x in rel.parts for x in ['.git', 'local', '.venv', 'shots', 'logs', 'debug',
+                                            'model_library', '__pycache__']) or file.name in ('.env', '.env.release'):
+                raise RuntimeError(f'Unexpected path: {rel}')
+            z.write(file, file.relative_to(out))
+    with archive.open('rb') as fp:
+        h = sha256()
+        for block in iter(lambda: fp.read(1024 * 1024), b''):
+            h.update(block)
+    line = h.hexdigest() + '  ' + archive.name
+    (out / 'SHA256SUMS.txt').write_text(line + '\n', encoding='ascii')
+    print(line)
+
+
+if __name__ == '__main__':
+    assemble()

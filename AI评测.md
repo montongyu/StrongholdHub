@@ -52,7 +52,7 @@
 
 ## 复现
 
-使用本地 [Arknights Stronghold AI](../Stronghold/AI/arknights-stronghold-ai/README.md) 的 `373e2ecff550a8b768260d30edeab9b58bd12bb9`。评测调用 `stronghold_rl_ai/env.py` 和 `rule_policy.py`。采用上游 compact_rollout 单人 20 配置，V8 输入 2119 维、逐格部署、开启升级门槛、首领生命倍率 1、无指定阵营。配置定义在 [hub-ai.py](scripts/hub-ai.py) 的 SETTINGS。
+使用本地 [Arknights Stronghold AI](https://github.com/bluenight258/arknights-stronghold-ai/tree/373e2ecff550a8b768260d30edeab9b58bd12bb9) 的 `373e2ecff550a8b768260d30edeab9b58bd12bb9`。评测调用 `stronghold_rl_ai/env.py` 和 `rule_policy.py`。采用上游 compact_rollout 单人 20 配置，V8 输入 2119 维、逐格部署、开启升级门槛、首领生命倍率 1、无指定阵营。配置定义在 [hub-ai.py](scripts/hub-ai.py) 的 SETTINGS。
 
 本机使用 Python 3.13、ONNX Runtime 1.32.0 CPU 单线程。采用 `stronghold_maa/models/local_solo2801.onnx`，已核对与本地 `generalist_v7_2801.onnx` 内容一致。按模型输出取最大值并检查动作掩码。以下为本次运行的 SHA-256。
 
@@ -70,4 +70,4 @@ $env:PYTHONHASHSEED = '0'
 
 ## 许可与运行范围
 
-离线脚本调用工作区内的 Python 虚拟环境。未捆绑模型、外部训练代码或运行库。外部原创代码为 AGPL-3.0-only，部分上游代码和模型有单独条款，包括非商业限制。参见[上游声明](../Stronghold/AI/arknights-stronghold-ai/NOTICE.md)。本地验证不代表已取得模型分发或商用授权。
+离线脚本调用工作区内的 Python 虚拟环境。便携包内容见[分发说明](docs/PORTABLE.md)。外部原创代码为 AGPL-3.0-only，部分上游代码和模型有单独条款，包括非商业限制。参见[上游声明](https://github.com/bluenight258/arknights-stronghold-ai/blob/373e2ecff550a8b768260d30edeab9b58bd12bb9/NOTICE.md)。本地验证不代表已取得模型分发或商用授权。

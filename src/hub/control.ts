@@ -55,7 +55,8 @@ export function controls(root: string, catalog: SupportCatalog, held: () => stri
   let running: { tool: Tool; stop: () => void } | undefined;
   function handle(tool: Tool, command: unknown, opts?: unknown): ControlStatus {
     const cwd = dirs[tool];
-    const python = join(cwd, '.venv/Scripts/python.exe');
+    const embedded = join(root, 'runtime/python.exe');
+    const python = existsSync(embedded) ? embedded : join(cwd, '.venv/Scripts/python.exe');
     const files =
       tool === 'ai'
         ? ['run_live.py', 'models/local_solo2801.onnx', 'resource/base/model/ocr']

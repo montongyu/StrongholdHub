@@ -70,7 +70,8 @@ for (const [tool, folder, options] of [
   ['ai', '../Stronghold/AI/arknights-stronghold-ai/stronghold_maa', ai],
 ]) {
   const cwd = resolve(folder);
-  const python = resolve(cwd, '.venv/Scripts/python.exe');
+  const embedded = resolve('runtime/python.exe');
+  const python = existsSync(embedded) ? embedded : resolve(cwd, '.venv/Scripts/python.exe');
   const status = handle(tool, 'start', options);
   assert.equal(status.busy, false);
   if (!existsSync(python)) {
