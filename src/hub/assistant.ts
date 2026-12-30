@@ -39,7 +39,7 @@ function launch(
       env: { ...process.env, PYTHONPATH: '', PYTHONHOME: '' },
     },
   );
-  const unsubscribe = streamTrade(child.stdin, offline || mode === 'ocr' ? undefined : source);
+  let unsubscribe = streamTrade(child.stdin, offline || mode === 'ocr' ? undefined : source);
   const portraits = new Map(catalog.portraits);
   const equipment = new Set(catalog.gear.map((g) => g.name));
   const pending = new Map<number, (value: Response) => void>();
@@ -135,7 +135,23 @@ function launch(
       child.stdin.write(JSON.stringify({ id, method: req.method, path: path + url.search, body }) + '\n');
     });
   }
-  return { origin, stop, serve, active: () => !closing };
+  async function switchMode(next: TradeMode) {
+    if (closing || !child.stdin.writable) return false;
+    if (next === mode) return true;
+    if (!offline && mode === 'ocr') unsubscribe = streamTrade(child.stdin, source);
+    const response = await new Promise<Response>((finish) => {
+      const id = ++serial;
+      pending.set(id, finish);
+      child.stdin.write(JSON.stringify({ id, switch: next }) + '\n');
+    });
+    if (response.ok) mode = next;
+    if (mode === 'ocr') {
+      unsubscribe();
+      unsubscribe = () => {};
+    }
+    return response.ok;
+  }
+  return { origin, stop, serve, switchMode, active: () => !closing };
 }
 
 export function installAssistant(
@@ -154,7 +170,7 @@ export function installAssistant(
       return failure('读取倒转资源失败');
     }
   });
-  ipcMain.handle('hub:assistant', (event, command, origin) => {
+  ipcMain.handle('hub:assistant', async (event, command, origin) => {
     const win = owner();
     if (!win || event.sender !== win.webContents || event.senderFrame !== win.webContents.mainFrame) return;
     if (command === 'open' && !session && jobs.available()) {
@@ -180,6 +196,8 @@ export function installAssistant(
         return session.origin;
       }
     }
+    if (session && command === 'mode' && isTradeMode(origin))
+      return (await session.switchMode(origin)) ? origin : '';
     if (session && session.origin === origin) {
       if (command === 'close') session.stop();
       if (command === 'read' && session.active()) return session.origin;

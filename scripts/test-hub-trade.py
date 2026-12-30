@@ -9,7 +9,7 @@ from app.controller import Controller
 from app.rules import Pause, STACK, SELL
 from app.service import catalog
 from app.simulator import ToyShop, VirtualClock, frame
-from hub_trade import TradeFeed, linked_controller, confirmed
+from hub_trade import TradeFeed, linked_controller, confirmed, inventory
 
 
 def unit(uid, slot, elite=False):
@@ -107,7 +107,17 @@ assert not confirmed(third, dict(last, units=[elite]), "sell", 7)
 assert not confirmed(second, dict(third, version=5), "buy", 3)
 assert not confirmed(first, dict(second, units=[unit(7, 8)]), "buy", 5)
 
-for fault in ("conflict", "moved", "grade", "unknown", "valid"):
+audit = inventory(dict(third, gear=["", "", "", "", "盟约之币"], blocked=[1]), True)
+assert audit["audit"]["bench"][0]["state"] == "unknown"
+assert audit["audit"]["bench"][7]["tier"] == "elite"
+assert audit["audit"]["bench"][9]["tier"] == "normal"
+assert audit["equipment"][4] == "盟约之币"
+assert "audit" not in inventory(first, False)
+ctl, sim, feed = setup(start, first)
+ctl._reconcile_startup(ctl.settle())
+assert ctl.book.held == {8: "锏", 10: "锏"} and not sim.trace
+
+for fault in ("conflict", "moved", "grade", "unknown", "closed", "alias", "valid"):
     ctl, sim, feed = setup(start, first, "auto")
     ctl.book.held.update({8: "锏", 10: "锏"})
     sim.taken.update(ctl.book.held)
@@ -127,19 +137,19 @@ for fault in ("conflict", "moved", "grade", "unknown", "valid"):
     assert s.kind == "choice" and ctl.book.pending[8] == ("锏", "待卖精锐")
     s = ctl.buy(s, 3)
     assert s.money == 43 and ctl.book.held[10] == "锏"
-    sim.shop_collapsed = lambda img: bool(sim.selected)
+    sim.shop_collapsed = lambda img: bool(sim.selected) and fault != "closed"
     sim.detail_is_elite = lambda img: fault != "grade"
-    sim.detail = lambda img: ("山" if fault == "conflict" else "铜") if sim.selected else ""
+    sim.detail = lambda img: ("山" if fault == "conflict" else "钧" if fault == "unknown" else "铜") if sim.selected else ""
     if fault == "moved":
         send(feed, dict(third, version=4, units=[unit(7, 10, True), unit(8, 8)]))
-    with patch("hub_trade.narrow_detail", return_value="" if fault == "unknown" else "锏") as retry:
-        if fault == "valid":
+    with patch("hub_trade.narrow_detail", return_value="锏" if fault == "valid" else "") as retry:
+        if fault in ("valid", "alias"):
             done = ctl.sale(s, 8)
             assert done.bench == sold.bench and retry.call_count >= 3
         else:
             expect_stop(lambda: ctl.sale(s, 8))
             if fault == "conflict":
                 retry.assert_not_called()
-    assert sum(event[1] == "X" for event in sim.trace) == int(fault == "valid")
+    assert sum(event[1] == "X" for event in sim.trace) == int(fault in ("valid", "alias"))
     assert not sim.problems, sim.problems
 print("PASS linked refresh, purchase, triple, same-name reward, elite sale and safety stops")

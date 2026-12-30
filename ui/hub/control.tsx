@@ -319,7 +319,7 @@ function CycleWorkspace({ mode }: { mode: TradeMode }) {
       window.removeEventListener('message', onMessage);
       fail();
     };
-  }, [retry, mode]);
+  }, [retry]);
   if (error)
     return (
       <div class="task-action" role="alert">
@@ -361,6 +361,25 @@ function CycleWorkspace({ mode }: { mode: TradeMode }) {
 export function AutoCyclePage({ reserve, preview }: { reserve: number; preview: () => void }) {
   const { state, busy, locked, send } = useTask(window.hub.cycle);
   const [full, setFull] = useState(false);
+  const [switching, setSwitching] = useState(false);
+  const [switchError, setSwitchError] = useState('');
+  async function chooseMode(key: TradeMode) {
+    if (switching || busy || key === mode) return;
+    setSwitchError('');
+    setSwitching(true);
+    try {
+      if (full && (await window.hub.assistant('mode', key)) !== key) {
+        setSwitchError('请等工作台就绪或按 F9 停止任务后再切换。');
+        return;
+      }
+      setMode(key);
+      localStorage.setItem('hub.tradeMode', key);
+    } catch {
+      setSwitchError('切换失败，请检查工作台状态。');
+    } finally {
+      setSwitching(false);
+    }
+  }
   const [mode, setMode] = useState<TradeMode>(() => {
     const saved = localStorage.getItem('hub.tradeMode');
     return saved === 'fast' || saved === 'ocr' ? saved : 'auto';
@@ -405,10 +424,7 @@ export function AutoCyclePage({ reserve, preview }: { reserve: number; preview: 
             完整功能
           </button>
         </div>
-        <div
-          class="trade-mode"
-          title={full ? '退出工作台后可调整识别方式' : '自动优先使用监听，高速要求监听，兼容仅用画面识别'}
-        >
+        <div class="trade-mode" title="自动优先使用监听，高速要求监听，兼容仅用画面识别">
           <span class={'trade-signal' + (mode !== 'ocr' && state?.tradeReady ? ' synced' : '')} role="status">
             {mode === 'ocr'
               ? '画面识别'
@@ -422,20 +438,15 @@ export function AutoCyclePage({ reserve, preview }: { reserve: number; preview: 
             {(Object.keys(tradeModes) as TradeMode[]).map((key) => (
               <button
                 aria-pressed={mode === key}
-                disabled={full || busy}
+                disabled={switching || busy}
                 title={
-                  full
-                    ? '退出工作台后可切换'
-                    : key === 'auto'
-                      ? '启动时优先监听，未同步则使用画面识别'
-                      : key === 'fast'
-                        ? '仅在商店已同步时启动'
-                        : '仅使用原版画面识别'
+                  key === 'auto'
+                    ? '启动时优先监听，未同步则使用画面识别'
+                    : key === 'fast'
+                      ? '使用实时监听'
+                      : '仅使用原版画面识别'
                 }
-                onClick={() => {
-                  setMode(key);
-                  localStorage.setItem('hub.tradeMode', key);
-                }}
+                onClick={() => void chooseMode(key)}
               >
                 {tradeModes[key]}
               </button>
@@ -453,6 +464,7 @@ export function AutoCyclePage({ reserve, preview }: { reserve: number; preview: 
         )}
       </div>
       <p class="cycle-admin-note">请用管理员方式启动</p>
+      {switchError && <div role="alert">{switchError}</div>}
       {full ? (
         <CycleWorkspace mode={mode} />
       ) : (

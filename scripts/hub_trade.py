@@ -85,6 +85,33 @@ def narrow_detail(image, known):
     return hits[0] if len(hits) >= 2 and len(set(hits)) == 1 else ""
 
 
+def inventory(r, audit):
+    """Project a read-only preview or inventory directly into the workbench state."""
+    by_slot = {u["slot"]: u for u in r["units"] if u["slot"]}
+    bench = []
+    for slot in range(1, 11):
+        u = by_slot.get(slot)
+        blocked = slot in r.get("blocked", ())
+        bench.append(dict(slot=slot, name=u["name"] if u else "",
+                          state="unknown" if blocked else "occupied" if u else "empty",
+                          tier="unsure" if blocked else "elite" if u and u["elite"] else "normal"))
+    cards = shelf(r)
+    gear = r.get("gear") or ["待核对"] * 5
+    empty = [str(e["slot"]) for e in bench if e["state"] == "empty"]
+    label = "备战席已同步" if audit else "商店已同步"
+    message = dict(mode="audit" if audit else "preview", status="监听 · " + label,
+                   log=f"监听 · {label}，{r['gold']} 金币，备战席 {len(by_slot)} 人，空位 {len(empty)} 格。",
+                   cards=[cards.get(i, {}).get("name", "") for i in range(6)],
+                   bench=[e["name"] or ("空位" if e["state"] == "empty" else "待核对") for e in bench],
+                   equipment=gear, readout=dict(source="实时监听", kind="choice" if is_choice(cards) else "shop",
+                                                stable=True, money=r["gold"], free=None, empty=empty,
+                                                gear=[str(i) for i, n in enumerate(gear, 1) if n],
+                                                uncertain=bool(r.get("blocked")) or r.get("gear") is None))
+    if audit:
+        message["audit"] = dict(bench=bench, gear=gear)
+    return message
+
+
 class Proxy:
     def __init__(self, wrapped, controller):
         self.wrapped, self.ctl = wrapped, controller
@@ -99,7 +126,10 @@ class CheckedWindow(Proxy):
             self.ctl.arm()
         else:
             self.ctl.current()
-        return self.wrapped.click(*args, **kwargs)
+        result = self.wrapped.click(*args, **kwargs)
+        if self.ctl.plan and self.ctl.plan[0] == "sell" and not self.ctl.in_flight:
+            self.ctl.clicked_sale = tuple(args) == tuple(self.ctl._pt("bench", self.ctl.sale_unit["slot"] - 1))
+        return result
 
     def key(self, key, *args, **kwargs):
         if self.ctl.plan and self.ctl.plan[0] == "sell" and key == self.ctl._sell_key():
@@ -124,7 +154,26 @@ class CheckedVision(Proxy):
         ctl = self.ctl
         if (seen and seen not in ctl.names and seen not in ctl.equip_names and ctl.plan
                 and ctl.plan[0] == "sell" and not ctl.in_flight):
-            return narrow_detail(image, ctl.names) or seen
+            # A pre-existing panel must be dismissed, never treated as the new selection.
+            if not ctl.clicked_sale:
+                return seen
+            ctl.last_image = image
+            unit = ctl.sale_unit
+            if ctl.current()["version"] != ctl.plan[2]["version"]:
+                from app.rules import Pause
+                raise Pause("卖出复核期间持牌已变化，未按卖出键。", fatal=True)
+            short = narrow_detail(image, ctl.names)
+            if short:
+                return short
+            # Restricted alias for this single glyph. The base controller still
+            # requires two consecutive frames, a fresh final frame and exact grade.
+            if (seen == "铜" and unit["name"] == "锏" and self.wrapped.shop_collapsed(image)
+                    and self.wrapped.detail_is_elite(image) is unit["elite"]):
+                if not ctl.alias_logged:
+                    ctl.log(f"监听已确认 {unit['slot']} 号格为锏，详情「铜」按锏复核。")
+                    ctl.alias_logged = True
+                return "锏"
+            return ""  # transient unknown text; retry next frame, final blank still blocks sale
         return seen
 
 
@@ -249,6 +298,8 @@ def linked_controller(base, feed, mode, report=None):
                     stop(f"{target} 号格与待卖「{name}」的姓名或星级不符，未卖出。")
                 if self.pending_ids.get(target, u["id"]) != u["id"]:
                     stop(f"{target} 号格的待卖干员已换位，请重新盘点。")
+                self.sale_unit = u
+                self.alias_logged = self.clicked_sale = False
                 target = u["id"]
                 self.last_selection = None
             self.plan = (op, target, r)
@@ -258,6 +309,38 @@ def linked_controller(base, feed, mode, report=None):
                 stop("输入前商店状态已变化，已取消操作。")
             self.w.check()
             self.in_flight = True
+
+        def discover(self, kind, slot, allowed, s, *, allow_disabled=False):
+            # Only skip a click during startup inventory. Other calls may depend
+            # on the selected panel remaining open for a subsequent action.
+            if self.linked and getattr(self, "checking_bench", False) and kind == "bench":
+                self.book.permit(slot)
+                r = self.current()
+                unit = next((u for u in r["units"] if u["slot"] == slot), None)
+                if (r["version"] != self.baseline["version"] or not unit or unit["name"] not in allowed
+                        or slot in r.get("blocked", ()) or s.bench[slot-1] != 1):
+                    stop(f"{slot} 号格未同步，请重新盘点。")
+                self._last_detail_elite = unit["elite"]
+                self.last_selection = None
+                return unit["name"]
+            return super().discover(kind, slot, allowed, s, allow_disabled=allow_disabled)
+
+        def _reconcile_startup(self, s, *, is_heal=False):
+            if not self.linked:
+                return super()._reconcile_startup(s, is_heal=is_heal)
+            r = self.current()
+            slots = {u["slot"]: u for u in r["units"] if u["slot"]}
+            if not self.baseline or r["version"] != self.baseline["version"]:
+                stop("持牌已变化，请重新盘点。")
+            for slot, name in list(self.book.held.items()):
+                u = slots.get(slot)
+                if u and (u["elite"] or name != u["name"]):
+                    self.book.held.pop(slot)
+            self.checking_bench = True
+            try:
+                return super()._reconcile_startup(s, is_heal=is_heal)
+            finally:
+                self.checking_bench = False
 
         def _trigger_refresh(self, hold_ms=None):
             if self.linked:

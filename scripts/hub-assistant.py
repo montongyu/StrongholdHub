@@ -24,8 +24,10 @@ GAME = {"start", "refresh", "preview", "choice", "learn_floor", "benchmark", "au
 class Workspace:
     def __init__(self, folder, offline, trade_mode="auto"):
         from app import service
-        from hub_trade import TradeFeed, linked_controller
+        from hub_trade import TradeFeed, linked_controller, inventory
         self.trade = TradeFeed()
+        self.trade_mode = trade_mode
+        workspace = self
         if not offline:
             from app.controller import Controller
             service.Controller = linked_controller(Controller, self.trade, trade_mode)
@@ -45,6 +47,18 @@ class Workspace:
                 kw.setdefault("generation", self.generation)
                 if closed.is_set():
                     return "cancelled"
+                if not self.offline and mode in ("audit", "preview"):
+                    with self.guard:
+                        if self._busy:
+                            raise RuntimeError("请先停止当前任务")
+                        if kw["generation"] != self.generation:
+                            return "cancelled"
+                        packet = workspace.trade.read()
+                        if workspace.trade_mode != "ocr" and packet and not packet.get("waiting"):
+                            self.post(**inventory(packet, mode == "audit"))
+                            return "ok"
+                        if workspace.trade_mode == "fast":
+                            raise RuntimeError("高速模式正在等待本局商店同步，请回到自己的休整商店。")
                 return super().command(mode, config, **kw)
 
         self.engine = engine = Engine(cfg, offline=offline)
@@ -82,6 +96,18 @@ class Workspace:
 
     def _touch_client(self):
         pass
+
+    def switch_mode(self, mode):
+        from app import service
+        from app.controller import Controller
+        from hub_trade import linked_controller
+        with self.engine.guard:
+            if self.closed.is_set() or self.engine._busy or mode not in ("auto", "fast", "ocr"):
+                return False
+            if not self.engine.offline:
+                service.Controller = linked_controller(Controller, self.trade, mode)
+            self.trade_mode = mode
+            return True
 
     def toggle(self):
         if self.closed.is_set() or not self.ready:
@@ -178,7 +204,11 @@ def main():
     try:
         while (job := jobs.get()) is not None and not workspace.closed.is_set():
             try:
-                code, mime, result = workspace.request(job["method"], job["path"], job["body"])
+                if "switch" in job:
+                    code = 200 if workspace.switch_mode(job["switch"]) else 409
+                    mime, result = "application/json", b"{}"
+                else:
+                    code, mime, result = workspace.request(job["method"], job["path"], job["body"])
             except Exception as exc:
                 code, mime = 400, "application/json"
                 result = json.dumps({"ok": False, "error": str(exc)}).encode()

@@ -569,7 +569,7 @@ module.exports = async (win) => {
     await click(modes + ':first-child');
     await shows('画面备用');
     await click('.open-workspace');
-    assert.equal(await run('document.querySelectorAll(".trade-mode button:disabled").length'), 3);
+    assert.equal(await run('document.querySelectorAll(".trade-mode button:disabled").length'), 0);
     assert.equal(await adminNote(), '请用管理员方式启动');
     const workspace = () => wc.mainFrame.frames.find((f) => f.url.startsWith('hub-cycle://'));
     const inside = (code) => workspace()?.executeJavaScript(code);
@@ -579,6 +579,12 @@ module.exports = async (win) => {
       assert.ok(overflow <= 1, 'workspace exceeds width by ' + overflow);
     };
     await waitFor(() => run('!!document.querySelector(".cycle-workspace:not([hidden])")'), 'assistant ready');
+    const original = workspace().url;
+    for (const [index, label] of [[2, '等待商店同步'], [3, '画面识别'], [1, '画面备用']]) {
+      await click(modes + ':nth-child(' + index + ')');
+      await shows(label);
+      assert.equal(workspace().url, original);
+    }
     onlyMain();
     assert.equal(await inside('typeof window.hub'), 'undefined');
     assert.equal(await inside('document.getElementById("start-btn").disabled'), true);

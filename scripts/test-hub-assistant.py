@@ -68,6 +68,23 @@ with TemporaryDirectory() as profile, patch.dict(sys.modules, {"platform_win": N
     folder = Path(profile)
     workspace = Workspace(folder, True)
     test_free_choices()
+    assert workspace.switch_mode("fast")
+    assert not workspace.switch_mode("invalid")
+    with patch.object(workspace.engine, "_busy", True):
+        assert not workspace.switch_mode("ocr")
+    assert workspace.trade_mode == "fast"
+    import time
+    packet = dict(gold=33, units=[dict(slot=6, id=9, elite=True, name="锏")],
+                  offers=[dict(index=0, name="山", price=3)], gear=[""]*5)
+    with patch.object(workspace.engine, "offline", False):
+        workspace.trade.receive(dict(sent=time.time()*1000, trade=packet))
+        assert workspace.engine.command("audit") == "ok"
+        synced = request("state")
+        assert synced["audit"]["bench"][5]["name"] == "锏" and synced["audit"]["bench"][5]["tier"] == "elite"
+        assert synced["cards"][-1] == "山"
+        assert workspace.engine.command("preview") == "ok"
+        assert request("state")["readout"]["money"] == 33
+    assert workspace.switch_mode("auto")
     boot = request("bootstrap")
     assert boot["offline"] and len(boot["operators"]) == 451 and len(boot["items"]) == 88
     for path, payload in [

@@ -64,7 +64,7 @@ export class TradeMonitor {
     if (f.msg === 306 && f.data.length && f.data[0] !== v.mySeat) return;
     const snapshot = engine.confirmedShop;
     if (!snapshot || snapshot.frame !== f) return this.invalidate();
-    const { gold, units, offers } = snapshot;
+    const { gold, units, offers, gear, blocked } = snapshot;
     const action = this.pending;
     if (
       action &&
@@ -81,6 +81,8 @@ export class TradeMonitor {
       round: v.round,
       seat: v.mySeat,
       gold,
+      gear,
+      blocked,
       units,
       offers,
     };
