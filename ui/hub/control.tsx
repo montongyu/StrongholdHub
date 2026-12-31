@@ -1,10 +1,11 @@
 import { useState, useEffect, useRef } from 'preact/hooks';
-import { Check, Play, Square, LockKeyhole, X } from 'lucide-preact';
+import { Check, Play, Square, LockKeyhole, X, Maximize2, Minimize2, Power } from 'lucide-preact';
 import type { ControlStatus, Endpoint } from '../../src/hub/control';
 import type { SupportCatalog } from '../../src/hub/market-catalog';
 import type { BenchState, Edition } from '../../src/hub/workbench';
 import { currentPreset } from './keep';
 import { Tier } from './tier';
+import { originals, ModelFinder, type Choice } from './workbench/models';
 import './control.css';
 
 function useTask<T>(endpoint: Endpoint<T>) {
@@ -51,16 +52,11 @@ function Status({ state, other }: { state?: ControlStatus; other: string }) {
   );
 }
 
-const originals = [
-  ['41', '0.8.41', 'AlphaArk 0.4 · 啊噗噜派 · V8 通才'],
-  ['39', '0.8.39', '血狼 P2 · Solo20 · 智能路由'],
-  ['38', '0.8.38', '低换位 · 四策略 · 阿米娅与复奏 V4'],
-  ['82', '8.2', 'P2 超叠 · Tiny3 联机'],
-  ['81', '8.1', '血狼破军 · 变形者专精（单人）'],
-] as const;
-
 export function AiPage() {
   const [status, set] = useState<BenchState>();
+  const frame = useRef<HTMLIFrameElement>(null);
+  const [choice, pick] = useState<Choice>();
+  const [notice, announce] = useState('');
   const [loading, setLoading] = useState(true);
   const [restart, setRestart] = useState(0);
   const wanted = useRef<Edition | undefined>(undefined);
@@ -94,6 +90,33 @@ export function AiPage() {
     return () => { disposed = true; clearTimeout(timer); };
   }, [restart]);
   const changing = !!status && ['boot', 'install', 'closing'].includes(status.phase);
+  useEffect(() => {
+    if (!notice) return;
+    const timer = window.setTimeout(() => announce(''), 4800);
+    return () => clearTimeout(timer);
+  }, [notice]);
+  useEffect(() => {
+    if (!choice) return;
+    if (status?.busy || status?.phase === 'error') {
+      pick(undefined);
+      return;
+    }
+    if (loading || choice.edition !== status?.edition || !status.url || !frame.current) return;
+    const origin = new URL(status.url).origin;
+    function finish(ok: boolean) {
+      pick(undefined);
+      announce(ok ? '已选用 ' + choice!.name : '当前配置不可用，请检查对局模式和模型库');
+    }
+    const onPick = (e: MessageEvent) => {
+      if (e.source === frame.current?.contentWindow && e.origin === origin && e.data?.type === 'hub-picked-model' &&
+          e.data.id === choice.id && e.data.edition === choice.edition) finish(e.data.ok === true);
+    };
+    window.addEventListener('message', onPick);
+    frame.current.contentWindow?.postMessage({type: 'hub-pick-model', ...choice}, origin);
+    const timer = window.setTimeout(() => finish(false), 10000);
+    return () => { window.removeEventListener('message', onPick); clearTimeout(timer); };
+  }, [choice, loading, status?.edition, status?.url, status?.busy, status?.phase]);
+
   async function switchTo(key: Edition) {
     if (status?.busy || changing) return;
     wanted.current = key;
@@ -108,31 +131,44 @@ export function AiPage() {
     <section class="tool-page cycle-full original-ai change-view">
       <div class="tool-title cycle-title">
         <h1>AI 代打</h1>
-        <select aria-label="原版作战台版本" value={edition} disabled={changing || status?.busy}
+        <select aria-label="作战台版本" value={edition} disabled={changing || status?.busy || !!choice}
           onChange={(e) => void switchTo(e.currentTarget.value as Edition)}>
-          {originals.map(([key, name, models]) => <option key={key} value={key}>{name}　{models}</option>)}
+          <button type="button"><selectedcontent /></button>
+          {originals.map(([key, name, models]) => (
+            <option key={key} value={key}><span>版本 {name}</span><span>{models}</span></option>
+          ))}
         </select>
-        {status?.url && <button class="text workbench-view" onClick={() =>
+        <ModelFinder disabled={changing || !!choice || !!status?.busy || !!status?.detached || !status}
+          choose={(item) => {
+            announce('');
+            pick(item);
+            if (item.edition !== status?.edition || !status.url) void switchTo(item.edition);
+          }} />
+        {status?.url && <button class="text workbench-view" disabled={!!choice}
+          aria-label={status.detached ? '嵌回终端' : '独立窗口'} title={status.detached ? '嵌回终端' : '独立窗口'} onClick={() =>
           void window.hub.workbench(status.detached ? 'embed' : 'detach').then(set)}>
-          {status.detached ? '嵌回终端' : '独立窗口'}
+          {status.detached ? <Minimize2 size={17}/> : <Maximize2 size={17}/>}
+          <span>{status.detached ? '嵌回终端' : '独立窗口'}</span>
         </button>}
         {status?.busy ? (
           <button class="task-stop" onClick={() => void window.hub.workbench('stop')}>停止代打　F9</button>
         ) : status?.url && (
-          <button class="task-stop" onClick={() => void window.hub.workbench('close')}>关闭作战台</button>
+          <button class="ai-power" disabled={!!choice} title="关闭作战台" aria-label="关闭作战台" onClick={() => void window.hub.workbench('close')}><Power size={17}/></button>
         )}
       </div>
       {status?.blocked && <div role="status">自动倒转运行中，请先停止倒转再启动代打。</div>}
       <div class="original-body">
         {status?.detached ? <div class="original-state">
           <button class="primary" onClick={() => void window.hub.workbench('detach')}>显示作战台窗口</button>
-        </div> : status?.url && <iframe key={status.url} class="original-frame" src={status.url}
-          title="StrongholdMAA 原版作战台" referrerPolicy="no-referrer"
+        </div> : status?.url && <iframe ref={frame} key={status.url} class="original-frame" src={status.url}
+          title="AI 作战台" referrerPolicy="no-referrer"
           sandbox="allow-scripts allow-same-origin allow-forms allow-downloads allow-modals"
           allow="clipboard-write" onLoad={() => setLoading(false)} />}
+        {notice && <div class="ai-notice" role="status">{notice}</div>}
         {!status?.detached && (!status?.url || loading) && <div class="original-state" role="status">
+          {status?.phase !== 'error' && status?.phase !== 'off' && <div class="ai-spinner" />}
           {status?.phase === 'error' ? status.message
-            : status?.phase === 'install' ? '正在校验并解压原版作战台，首次使用需要一些时间…'
+            : status?.phase === 'install' ? '正在准备首次使用的模型…'
             : status?.phase === 'closing' ? '正在关闭作战台…'
             : status?.phase === 'off' ? '作战台已关闭' : '正在载入作战台…'}
           {(status?.phase === 'error' || status?.phase === 'off') &&

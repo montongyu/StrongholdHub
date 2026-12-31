@@ -482,7 +482,13 @@ module.exports = async (win) => {
     for (const key of editions) {
       await waitFor(() => run("!!document.querySelector('.original-ai select')"), 'version picker');
       const previous = await run("window.hub.workbench('read').then(s => s.edition)");
-      if (previous && previous !== key) {
+      if (key === '81') {
+        await click('.ai-find');
+        await waitFor(() => run("!!document.querySelector('.ai-models[open]')"), 'cross-version model finder');
+        await run("(() => { const q = document.querySelector('.ai-search input'); q.value = '破军'; q.dispatchEvent(new Event('input', { bubbles:true })); })()");
+        await waitFor(() => run("document.querySelectorAll('.ai-result').length===1"), 'filter bloodwolf');
+        await click('.ai-result');
+      } else if (previous && previous !== key) {
         await run(`(() => {const el = document.querySelector('.original-ai select'); el.value='${key}'; el.dispatchEvent(new Event('change',{bubbles:true}))})()`);
       }
       for (let n = 0; n < 1600; n++) {
@@ -502,6 +508,8 @@ module.exports = async (win) => {
       );
       assert.deepEqual(test, { ok: false, message: '离线自检' });
       assert.equal(await aiFrame().executeJavaScript("typeof window.hub"), "undefined");
+      assert.equal(await aiFrame().executeJavaScript("document.documentElement.dataset.edition"), key);
+      assert.equal(await aiFrame().executeJavaScript("getComputedStyle(document.querySelector('.brand')).display"), 'none');
       const expected = {41: 7, 39: 10, 38: 13, 82: 5, 81: 5}[key];
       for (let i = 0; i < 220; i++) {
         if (await aiFrame().executeJavaScript("document.querySelectorAll('#selModel option').length >= " + expected)) break;
@@ -509,11 +517,27 @@ module.exports = async (win) => {
       }
       const models = await aiFrame().executeJavaScript("Array.from(document.querySelectorAll('#selModel option'), o=>o.value)");
       console.log('Workbench models', models);
+      if (models.length < expected) {
+        console.log('Workbench errors', errors);
+        console.log(await aiFrame().executeJavaScript('document.body.innerText.slice(0,480)'));
+      }
       assert.ok(models.length >= expected);
       if (key === '41') {
         assert.ok(models.includes('uabq_gf_split') && models.includes('alphaark_v040'));
         assert.ok(await aiFrame().executeJavaScript("!!document.querySelector('#btnRoiEditor') && !!document.querySelector('#btnPerceptPacket')"));
         await shot('hub-ai-page', 1440, 960, 'light');
+        if (process.argv.includes('--all-workbenches')) {
+          await click('.ai-find');
+          await shot('hub-ai-search', 1280, 850, 'light');
+          await click('.ai-search button');
+          await shot('hub-ai-dark', 1280, 850, 'dark');
+          await aiFrame().executeJavaScript("document.querySelector('.hub-more').click()");
+          await shot('hub-ai-tools', 1180, 805, 'light');
+          await aiFrame().executeJavaScript("document.querySelector('#hub-tools').hidePopover()");
+          await aiFrame().executeJavaScript("document.querySelector('#openSettings').click()");
+          await shot('hub-ai-settings', 1280, 850, 'light');
+          await aiFrame().executeJavaScript("document.querySelector('dialog[open]')?.close()");
+        }
         await shot('hub-coop-small', 400, 800, 'dark');
         if (process.argv.includes('--all-workbenches')) {
           const session = await run("window.hub.workbench('detach')");
@@ -525,7 +549,17 @@ module.exports = async (win) => {
         }
       }
       if (key === '39') assert.ok(models.includes('solo20') && models.includes('alphaark_bloodwolf'));
-      if (key === '81') assert.ok(models.includes('alphaark_damaztic'));
+      if (key === '81') {
+        assert.ok(models.includes('alphaark_damaztic'));
+        await waitFor(() => aiFrame().executeJavaScript("document.querySelector('#selModel').value === 'alphaark_bloodwolf'"), 'select 8.1 Bloodwolf');
+        await waitFor(() => run("document.querySelector('.ai-notice')?.innerText.includes('血狼破军')"), 'confirm Bloodwolf');
+        assert.ok(await aiFrame().executeJavaScript("document.querySelector('#selModel').selectedOptions[0].textContent.includes('血狼破军')"));
+        const config = await aiFrame().executeJavaScript("selectedBrainConfig()");
+        assert.equal(config.brain, 'onnx');
+        assert.equal(config.model_path, 'alphaark_bloodwolf');
+        assert.equal(await run("window.hub.workbench('read').then(s => s.busy)"), false);
+      }
+      if (key !== '41') await shot('hub-ai-' + key, 1320, 885, 'light');
     }
     await run("window.hub.workbench('close')");
     await waitFor(() => run("window.hub.workbench('read').then(r=>r.phase==='off')"), 'workbench shutdown');

@@ -4,6 +4,7 @@ import json
 import secrets
 import sys
 import threading
+from pathlib import Path
 from urllib.parse import urlsplit
 
 from web_ui import StrongholdWebController, create_server
@@ -72,6 +73,7 @@ def main():
     except OSError:
         server = create_server("127.0.0.1", 0, controller=ctrl)
     host = "127.0.0.1:" + str(server.server_address[1])
+    skin = Path(__file__).resolve().parents[1] / "ui/hub/workbench"
 
     class LocalHandler(server.RequestHandlerClass):
         def do_POST(self):
@@ -84,7 +86,18 @@ def main():
         def do_GET(self):
             if self.headers.get("Host") != host:
                 return self.send_error(403)
-            if offline and urlsplit(self.path).path == "/api/devices":
+            path = urlsplit(self.path).path
+            # Keep the distribution (including the files covered by its self-check)
+            # intact. Only the copy served to Hub gets the shared presentation.
+            if path in ("/", "/index.html"):
+                page = (ctrl.ui_dir / "index.html").read_bytes()
+                style = (skin / "theme.css").read_bytes()
+                bridge = (skin / "view.js").read_bytes()
+                page = page.replace(b"</head>", b"<style>" + style + b"</style></head>", 1)
+                tag = b'<script data-edition="' + edition.encode("ascii") + b'">'
+                page = page.replace(b"</body>", tag + bridge + b"</script></body>", 1)
+                return self._send_bytes(page, "text/html; charset=utf-8")
+            if offline and path == "/api/devices":
                 return self._send_json({"windows": [], "adbs": [], "message": "离线自检"})
             return super().do_GET()
 
