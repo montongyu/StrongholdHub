@@ -813,7 +813,7 @@ export class LiveEngine {
     freeRefreshes: number | null;
     gear: string[] | null; blocked: number[];
     items: { id: number; name: string; elite: boolean; slot: number; holder: number; queued?: boolean }[] | null;
-    offers: { index: number; price: number; name: string; item: boolean }[];
+    offers: { index: number; price: number; name: string; item: boolean; chess: number; merge?: number }[];
     units: { id: number; name: string; elite: boolean; slot: number }[];
   };
 
@@ -821,7 +821,7 @@ export class LiveEngine {
                       chars: RosterChar[], positions: UnitPos[], items: RosterItem[]): void {
     if (!offers && frame.data[offset] !== 0) return;
     const shelf = (offers ?? []).map(o => ({
-      index: o.index, price: o.price, name: this.resolveUnit(this.seatUsed, o.chess).name,
+      index: o.index, chess: o.chess, price: o.price, name: this.resolveUnit(this.seatUsed, o.chess).name,
       item: this.data.itemIds.has(o.chess),
     }));
     if (shelf.some(o => o.index > 5 || !o.name) || new Set(shelf.map(o => o.index)).size !== shelf.length) return;

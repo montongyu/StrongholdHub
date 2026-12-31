@@ -99,6 +99,18 @@ try:
     raise AssertionError("quick mode broke a pair")
 except bridge["Halt"] as exc:
     assert "三连" in str(exc) and not sim.trace
+special = frame(cards=("星极", *shop.cards[1:]), occupied=(2,))
+one = snapshot(special, 1, [dict(unit(9, 2),name="星极")])
+one["offers"][0]["merge"] = 2
+ctl, sim, feed = setup(special, one)
+ctl.book.actions = {"星极": SELL}
+try:
+    bridge["trade"](ctl, dict(sell=["星极"], keep=[], limit=5, reserve=0), bridge["Guard"]())
+    raise AssertionError("unexpected special merge")
+except bridge["Halt"] as exc:
+    assert "特殊合成" in str(exc) and not sim.trace
+expect_stop(lambda: ctl.buy(ctl.settle(), 0))
+assert not sim.trace
 ctl, sim, feed = setup(shop, initial)
 s = ctl.settle()
 send(feed, None)

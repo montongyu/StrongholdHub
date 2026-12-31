@@ -36,6 +36,7 @@ export type ControlStatus = {
   models?: AiModel[];
   activeAI?: AiOptions;
   bans?: Bans;
+  heldNames?: string[];
   tradeReady?: boolean;
   tradeWaiting?: 'refill' | 'request';
 };
@@ -247,7 +248,7 @@ export function controls(
     return {
       ready,
       busy: running?.tool === tool,
-      ...(tool === 'cycle' ? { tradeReady: !!shop && !('waiting' in shop),
+      ...(tool === 'cycle' ? { heldNames: held(), tradeReady: !!shop && !('waiting' in shop),
         tradeWaiting: shop && 'waiting' in shop ? shop.reason : undefined } : {}),
       blocked: !!running && running.tool !== tool,
       message: messages[tool],

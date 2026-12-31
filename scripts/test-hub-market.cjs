@@ -196,6 +196,10 @@ for (const [name, size] of Object.entries(catalogSizes)) {
     assert.equal(lookup(diy.name, { ...v, team }).left, 16);
     const special = lookup('星极');
     assert.equal(special.merge, 2);
+    const { mergeCount } = require('../dist/hub/market-catalog');
+    assert.equal(mergeCount(v.gameVersion, special.id),2);
+    assert.equal(mergeCount('V3_1_1', 230),2); // IDs changed from V3_1 (234)
+    assert.equal(mergeCount('V3_1_1', special.id),3);
     const twin = {
       ...v,
       board: [],

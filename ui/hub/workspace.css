@@ -44,5 +44,6 @@ html[data-calm] *,html[data-calm] *::before,html[data-calm] *::after {
 }
 @media(max-width:680px){
   .subtools button,.settings-nav button { padding: .4rem .6rem; font-size:.93rem; }
-  .shell.closed .subtools {margin-left:0; margin-bottom:10px;}
+  .shell.closed .subtools {margin-left:48px; margin-bottom:10px; max-width:calc(100% - 48px);}
+  .shell.closed .subtools button { padding-inline:.45rem; }
 }

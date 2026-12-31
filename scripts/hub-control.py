@@ -254,9 +254,13 @@ def trade(ctl, options, guard):
         price, name = s.prices[index], s.cards[index]
         if price is None or s.money is None or price < 0 or s.money - price < options["reserve"]:
             raise Halt("金币或售价不明，或将低于预留金额")
-        if getattr(ctl, "linked", False) and sum(
-                u["name"] == name and not u["elite"] for u in ctl.baseline["units"]) >= 2:
-            raise Halt(f"购买「{name}」会触发三连，已保留对子。请使用完整功能处理。")
+        if getattr(ctl, "linked", False):
+            from hub_trade import shelf
+            required = shelf(ctl.baseline)[index].get("merge", 3)
+            copies = sum(u["name"] == name and not u["elite"] for u in ctl.baseline["units"])
+            if required not in (2, 3) or copies + 1 >= required:
+                action = "三连" if required == 3 else "特殊合成"
+                raise Halt(f"购买「{name}」会触发{action}，已停止，未买入。")
         slot = ctl.book.landing(s)
         expected = list(original)
         expected[slot - 1] = 1

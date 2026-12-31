@@ -159,7 +159,9 @@ def confirmed(before, after, op, target):
     if unit["name"] != offer["name"]:
         return False
     if unit["elite"]:
-        return len(gone) == 2 and all(not old[k]["elite"] and old[k]["name"] == unit["name"] for k in gone)
+        required = offer.get("merge", 3)
+        return (required in (2, 3) and len(gone) == required - 1
+                and all(not old[k]["elite"] and old[k]["name"] == unit["name"] for k in gone))
     return not gone
 
 
@@ -770,6 +772,14 @@ def linked_controller(base, feed, mode, report=None):
                 stop(str(exc))
 
         def buy(self, s, i):
+            if self.linked and self.baseline:
+                offer = shelf(self.baseline).get(i)
+                if offer and not offer["item"]:
+                    limit = offer.get("merge", 3)
+                    held = sum(u["name"] == offer["name"] and not u["elite"] for u in self.baseline["units"])
+                    # The original Ledger.merge can only reconcile two consumed entities.
+                    if limit != 3 and (limit != 2 or held >= 1):
+                        stop(f"「{offer['name']}」将特殊合成，请手动确认，未购买。")
             return self.perform(super().buy, s, "buy", i, i)
 
         def verify_card(self, s, i):

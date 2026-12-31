@@ -324,6 +324,11 @@ export function AutoCyclePage({ reserve, preview }: { reserve: number; preview: 
   ].map((x) => x.name);
   const invalid = !preset || keep.length !== preset.keep.length;
   const sell = roster.filter((x) => selected.includes(x.name) && !keep.includes(x.name)).map((x) => x.name);
+  const conflicts = sell.filter(n=>state?.heldNames?.includes(n));
+  const reason = invalid ? '请核对保留名单' : !sell.length ? '请点选要倒转的干员' :
+    conflicts.length ? '已持有 '+conflicts.join('、')+'，请从名单移除' :
+    mode !== 'ocr' && state?.tradeWaiting ? '等待本次交易完成' :
+    mode === 'fast' && !state?.tradeReady ? '请先进入本人的休整商店' : '';
   const visible = roster.filter((x) => [x.name, ...x.traits].some((n) => n.includes(query.trim())));
   function save(next: string[]) {
     pick(next);
@@ -422,8 +427,12 @@ export function AutoCyclePage({ reserve, preview }: { reserve: number; preview: 
               </button>
             </div>
             {!!keep.length && <div class="task-tags">{keep.join('、')}</div>}
+            {!!sell.length && <div class="task-tags quick-selection">
+              {sell.map(n=><button key={n} aria-label={'移除'+n} class={conflicts.includes(n)?'conflict':''} disabled={busy} onClick={()=>toggle(n)}>{n}<X/></button>)}
+              <button disabled={busy} onClick={()=>save([])}>清空</button>
+            </div>}
             <div class="task-action">
-              <span>买入并卖出选中的干员。已有同名干员可能触发合成。</span>
+              <span role="status">{busy ? '正在倒转 · F9 急停' : reason || (state?.tradeReady && mode!=='ocr'?'按名单买入并卖回 · 合成前停下':'画面识别 · 请先核对同名持牌')}</span>
               {busy ? (
                 <button class="task-stop" onClick={() => send('stop')}>
                   <Square />
@@ -432,7 +441,7 @@ export function AutoCyclePage({ reserve, preview }: { reserve: number; preview: 
               ) : (
                 <button
                   class="primary start-cycle"
-                  disabled={locked || !sell.length || invalid}
+                  disabled={locked || !!reason}
                   onClick={() => send('start', { sell, keep, reserve, limit, tradeMode: mode })}
                 >
                   <Play />
@@ -452,19 +461,6 @@ export function AutoCyclePage({ reserve, preview }: { reserve: number; preview: 
               onInput={(e) => search(e.currentTarget.value)}
             />
           </div>
-          {!!sell.length && (
-            <div class="task-tags">
-              {sell.map((n) => (
-                <button key={n} disabled={busy} onClick={() => toggle(n)}>
-                  {n}
-                  <X />
-                </button>
-              ))}
-              <button disabled={busy} onClick={() => save([])}>
-                清空
-              </button>
-            </div>
-          )}
           <div class="task-grid" data-scroll-pane key={query}>
             {visible.map((x) => (
               <button

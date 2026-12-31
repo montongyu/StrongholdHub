@@ -1519,6 +1519,9 @@ module.exports = async (win) => {
   wc.sendInputEvent({ type: 'keyDown', keyCode: 'Tab' });
   wc.sendInputEvent({ type: 'keyUp', keyCode: 'Tab' });
   await pause(80);
+  assert.ok(await run('document.activeElement.matches(".subtools [data-page]")'));
+  assert.ok(await run('document.querySelector(".reopen").getBoundingClientRect().right<=document.activeElement.getBoundingClientRect().left'));
+  for(let i=0;i<6 && !(await run('document.activeElement.matches(".piece:not(:disabled)")'));i++) await press('Tab');
   assert.ok(await run('document.activeElement.matches(".piece:not(:disabled)")'));
   await click('[aria-label="切换侧栏"]');
   await click('nav button:first-child');

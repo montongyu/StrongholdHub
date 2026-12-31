@@ -34,6 +34,19 @@ function source(version: string): Source | null {
   const root = '../../vendor/stronghold-sim/data/versions/act3autochess-' + version.toLowerCase();
   return { config: require(root + '/config.json'), pieces: require(root + '/chess.json') };
 }
+const mergeTables = new Map<string, Map<number,number>>();
+export function mergeCount(version: string | null | undefined, id: number) {
+  if (!version) return;
+  if (!mergeTables.has(version)) {
+    const db = source(version);
+    if (!db) return;
+    const counts = new Map<number,number>();
+    for (const piece of Object.values(db.pieces))
+      if (piece.upgradeNum >= 2) counts.set(piece.identifier,piece.upgradeNum);
+    mergeTables.set(version,counts);
+  }
+  return mergeTables.get(version)?.get(id);
+}
 export type Card = {
   id: number;
   elite: number;

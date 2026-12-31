@@ -218,6 +218,8 @@
 @media (prefers-reduced-motion: reduce) {
   .ai-spinner { animation: none; }
 }
+.quick-selection { max-height: 7rem; overflow:auto; }
+.quick-selection button.conflict { color:var(--neg); border:1px solid currentColor; }
 .task-sheet {
   background: var(--pane);
   border: 1px solid var(--line);

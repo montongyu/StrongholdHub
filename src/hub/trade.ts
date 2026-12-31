@@ -1,3 +1,4 @@
+import { mergeCount } from './market-catalog';
 import type { Writable } from 'node:stream';
 import type { Frame, LiveEngine } from '../engine/engine';
 import type { LiveStatus } from '../live/session';
@@ -196,7 +197,7 @@ export class TradeMonitor {
       items,
       blocked,
       units,
-      offers,
+      offers: offers.map(o => o.item ? o : { ...o, merge: mergeCount(v.gameVersion, o.chess) }),
     };
   }
 
