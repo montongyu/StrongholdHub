@@ -26,3 +26,5 @@ AGENTS.md
 .git-backup-*/
 __pycache__/
 *.pyc
+/workbench.zip
+/workbench.sha256

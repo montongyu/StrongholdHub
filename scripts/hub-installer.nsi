@@ -80,7 +80,12 @@ Section "卫戍终端"
     FindClose $0
     SetOutPath "$INSTDIR"
     SetOverwrite off
-    File /r "${PAYLOAD}\*"
+    File /r /x workbench.zip "${PAYLOAD}\*"
+    SetOutPath "$INSTDIR\StrongholdHub"
+    SetCompress off
+    File "${PAYLOAD}\StrongholdHub\workbench.zip"
+    SetCompress auto
+    SetOutPath "$INSTDIR"
     StrCmp $portable 1 finish
     WriteUninstaller "$INSTDIR\Uninstall.exe"
     CreateShortcut "$SMPROGRAMS\${APP}.lnk" "$INSTDIR\${APP}.exe"

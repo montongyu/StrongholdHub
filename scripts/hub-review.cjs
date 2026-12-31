@@ -7,6 +7,9 @@ module.exports = async (win) => {
   const wc = win.webContents,
     errors = [];
   wc.on('console-message', (details) => {
+    // Chromium intentionally leaves focus on the host when a cross-origin
+    // workbench requests autofocus. Verify its selector is usable below.
+    if (details.message === 'Blocked autofocusing on a <select> element in a cross-origin subframe.') return;
     if (details.level === 'error') errors.push(details.message);
   });
   const run = (script) => wc.executeJavaScript(script);
@@ -57,30 +60,6 @@ module.exports = async (win) => {
   }
   if (process.argv.includes('--startup-only')) {
     await reviewStartup();
-    ipcMain.removeHandler('hub:ai');
-    ipcMain.handle('hub:ai', () => ({
-      ready: true,
-      busy: false,
-      blocked: false,
-      models: ['p2', 'v8', 'pojun', 'damaztic'],
-      bans: {
-        source: 'battle',
-        playMode: 'solo',
-        match: 1,
-        core: ['萨尔贡', '维多利亚', '谢拉格', '叙拉古', '卡西米尔'],
-        extra: ['灵巧', '坚守', '助力', '奇迹', '聚合'],
-      },
-    }));
-    await run(
-      "sessionStorage.setItem('ai.model','v8');sessionStorage.setItem('ai.playMode','solo');window.dispatchEvent(new KeyboardEvent('keydown',{ctrlKey:true,code:'KeyI'}))",
-    );
-    await shows('远见可用');
-    assert.equal(await run("document.querySelectorAll('.ban-core span').length"), 5);
-    assert.equal(await run("sessionStorage.getItem('ai.model')"), 'v8');
-    await click('.ban-suggestion button');
-    assert.equal(await run("sessionStorage.getItem('ai.model')"), 'p2');
-    await shot('hub-bans', 1280, 850, 'light');
-    await shot('hub-bans-small', 360, 740, 'dark');
     assert.deepEqual(errors, []);
     return;
   }
@@ -496,45 +475,62 @@ module.exports = async (win) => {
   };
   await press('I', ['control']);
   await shows('AI 代打');
-  assert.ok(await run('!!document.querySelector(".start-ai")&&!document.querySelector(".start-cycle")'));
-  await click('.task-row .segments button:last-child');
-  await shows('开局页');
-  await click('.task-row .segments button:first-child');
-  await shot('hub-ai-page', 1280, 850, 'light');
   await reviewCoop();
   async function reviewCoop() {
-    await waitFor(() => run("!!document.querySelector('.ai-mode')"), 'AI mode');
-    await click('.ai-mode button:last-child');
-    await shows('启动联机代打');
-    assert.equal(await run("document.querySelectorAll('.ai-models button').length"), 4);
-    const native = await run("window.hub.ai('read').then(r=>r.models?.includes('p2'))");
-    if (native) {
-      for (const slot of [3, 4, 2]) {
-        await click('.ai-models button:nth-child(' + slot + ')');
-        assert.equal(await run("document.querySelectorAll('.ai-page select').length"), 1);
+    const aiFrame = () => wc.mainFrame.frames.find((f) => f.url.startsWith('http://127.0.0.1:'));
+    const editions = process.argv.includes('--all-workbenches') ? ['41', '39', '38', '82', '81', '41'] : ['41'];
+    for (const key of editions) {
+      await waitFor(() => run("!!document.querySelector('.original-ai select')"), 'version picker');
+      const previous = await run("window.hub.workbench('read').then(s => s.edition)");
+      if (previous && previous !== key) {
+        await run(`(() => {const el = document.querySelector('.original-ai select'); el.value='${key}'; el.dispatchEvent(new Event('change',{bubbles:true}))})()`);
       }
+      for (let n = 0; n < 1600; n++) {
+        const s = await run("window.hub.workbench('read')");
+        if (s.phase === 'error') throw Error(s.message);
+        if (s.edition === key && s.url && aiFrame()?.url === s.url) break;
+        await pause(150);
+      }
+      assert.ok(aiFrame(), 'original workbench frame ' + key);
+      assert.equal(await run("window.hub.workbench('read').then(s => s.edition)"), key);
+      await waitFor(() => aiFrame().executeJavaScript("document.readyState === 'complete' && !!document.body.innerText.length"), 'workbench body');
+      assert.equal(await run('document.querySelectorAll(".original-ai option").length'), 5);
+      const status = await aiFrame().executeJavaScript("fetch('/api/status').then(r=>r.json())");
+      assert.equal(status.status, 'idle');
+      const test = await aiFrame().executeJavaScript(
+        "fetch('/api/hub-offline-check', {method:'POST'}).then(r=>r.json())"
+      );
+      assert.deepEqual(test, { ok: false, message: '离线自检' });
+      assert.equal(await aiFrame().executeJavaScript("typeof window.hub"), "undefined");
+      const expected = {41: 7, 39: 10, 38: 13, 82: 5, 81: 5}[key];
+      for (let i = 0; i < 220; i++) {
+        if (await aiFrame().executeJavaScript("document.querySelectorAll('#selModel option').length >= " + expected)) break;
+        await pause(200);
+      }
+      const models = await aiFrame().executeJavaScript("Array.from(document.querySelectorAll('#selModel option'), o=>o.value)");
+      console.log('Workbench models', models);
+      assert.ok(models.length >= expected);
+      if (key === '41') {
+        assert.ok(models.includes('uabq_gf_split') && models.includes('alphaark_v040'));
+        assert.ok(await aiFrame().executeJavaScript("!!document.querySelector('#btnRoiEditor') && !!document.querySelector('#btnPerceptPacket')"));
+        await shot('hub-ai-page', 1440, 960, 'light');
+        await shot('hub-coop-small', 400, 800, 'dark');
+        if (process.argv.includes('--all-workbenches')) {
+          const session = await run("window.hub.workbench('detach')");
+          assert.ok(session.detached);
+          const panel = BrowserWindow.getAllWindows().find((w) => w !== win);
+          await waitFor(() => panel.webContents.getURL() === session.url, 'detached workbench');
+          assert.equal((await run("window.hub.workbench('embed')")).url, session.url);
+          await waitFor(() => !!aiFrame(), 'embedded again');
+        }
+      }
+      if (key === '39') assert.ok(models.includes('solo20') && models.includes('alphaark_bloodwolf'));
+      if (key === '81') assert.ok(models.includes('alphaark_damaztic'));
     }
-    await click('.ai-scopes button:nth-child(2)');
-    await shows('结算后停止');
-    await click('.ai-scopes button:last-child');
-    await shows('开始联机连打');
-    assert.equal(await run("sessionStorage.getItem('ai.mode')"), 'auto');
-    await shot('hub-coop', 1280, 850, 'light');
-    await shot('hub-coop-small', 360, 740, 'dark');
-    if (await run('!document.querySelector(".start-ai").disabled')) {
-      await click('.start-ai');
-      await shows('界面检查模式');
-    }
-    await click('.ai-mode button:first-child');
-    assert.equal(await run("document.querySelectorAll('.ai-scopes button').length"), 2);
-    assert.equal(await run("document.querySelector('.ai-scopes button:nth-child(2)').ariaPressed"), 'true');
-    assert.equal(await run("Array.from(document.querySelectorAll('.ai-page select')).at(-1).value"), 'auto');
-    await click('.ai-models button:first-child');
-    await shot('hub-ai-restore', 1280, 850, 'light');
-  }
-  if (await run('!document.querySelector(".start-ai").disabled')) {
-    await click('.start-ai');
-    await shows('界面检查模式');
+    await run("window.hub.workbench('close')");
+    await waitFor(() => run("window.hub.workbench('read').then(r=>r.phase==='off')"), 'workbench shutdown');
+    win.setContentSize(1280,850);
+    await pause(300);
   }
   await press('U', ['control']);
   await shows('自动倒转');
@@ -591,7 +587,7 @@ module.exports = async (win) => {
     assert.equal(await inside('document.getElementById("start-btn").disabled'), true);
     assert.equal(await inside('document.querySelectorAll(".strategy-card").length'), 3);
     assert.equal(await inside('document.querySelectorAll("#bench-grid > *").length'), 10);
-    assert.equal(await run('window.hub.ai("read").then(r=>r.blocked)'), true);
+    assert.equal(await run('window.hub.workbench("read").then(r=>r.blocked)'), true);
     const action = (sel) => inside('document.querySelector(' + JSON.stringify(sel) + ').click()');
     await inside('document.getAnimations().forEach(a=>a.finish())');
     const initial = await inside(`(async()=>{
@@ -693,7 +689,7 @@ module.exports = async (win) => {
     await action('[data-tab="tools"]');
     await checkWidth();
     await click('.cycle-title .task-stop');
-    await waitFor(() => run('window.hub.ai("read").then(r=>!r.blocked)'), 'assistant release');
+    await waitFor(() => run('window.hub.workbench("read").then(r=>!r.blocked)'), 'assistant release');
     win.setContentSize(1280, 850);
     await pause(300);
   }

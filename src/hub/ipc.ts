@@ -14,6 +14,7 @@ import { recentRecords, localKey } from './records';
 import { optimize } from './placement';
 import { supportCatalog } from './market-catalog';
 import { controls } from './control';
+import { installWorkbench } from './workbench';
 import { installAssistant } from './assistant';
 import { arrange } from './manual';
 
@@ -63,7 +64,8 @@ export function installHub(
     ctx.trade,
   );
   installAssistant(root, getWindow, catalog, control, process.argv.includes('--hub-check'), ctx.trade);
-  for (const tool of ['cycle', 'ai'] as const) {
+  installWorkbench(root, getWindow, control, process.argv.includes('--hub-check'));
+  for (const tool of ['cycle'] as const) {
     ipcMain.handle('hub:' + tool, (event, command, options) => {
       const owner = getWindow();
       if (!owner || event.sender !== owner.webContents || event.senderFrame !== owner.webContents.mainFrame)

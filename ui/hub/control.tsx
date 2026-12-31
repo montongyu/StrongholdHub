@@ -1,8 +1,8 @@
 import { useState, useEffect, useRef } from 'preact/hooks';
 import { Check, Play, Square, LockKeyhole, X } from 'lucide-preact';
-import type { AiModel, AiOptions, ControlStatus, Endpoint } from '../../src/hub/control';
+import type { ControlStatus, Endpoint } from '../../src/hub/control';
 import type { SupportCatalog } from '../../src/hub/market-catalog';
-import { suggestModel } from '../../src/hub/bans';
+import type { BenchState, Edition } from '../../src/hub/workbench';
 import { currentPreset } from './keep';
 import { Tier } from './tier';
 import './control.css';
@@ -51,209 +51,94 @@ function Status({ state, other }: { state?: ControlStatus; other: string }) {
   );
 }
 
-const aiModels = [
-  ['v8', 'V8 通才', '通用策略'],
-  ['p2', '血狼 P2 超叠', '速杀 · 999 层'],
-  ['pojun', '血狼破军', '14 种非复奏策略'],
-  ['damaztic', '变形者集群', '锁定变形同构'],
+const originals = [
+  ['41', '0.8.41', 'AlphaArk 0.4 · 啊噗噜派 · V8 通才'],
+  ['39', '0.8.39', '血狼 P2 · Solo20 · 智能路由'],
+  ['38', '0.8.38', '低换位 · 四策略 · 阿米娅与复奏 V4'],
+  ['82', '8.2', 'P2 超叠 · Tiny3 联机'],
+  ['81', '8.1', '血狼破军 · 变形者专精（单人）'],
 ] as const;
-const scopes = [
-  ['single', '当前回合'],
-  ['auto', '整局'],
-  ['repeat', '连打'],
-] as const;
-function gameScale(value: string | null): AiOptions['scale'] {
-  return value === '0.9' ? 0.9 : value === '1' ? 1 : 'auto';
-}
+
 export function AiPage() {
-  const { state, locked, busy, send } = useTask(window.hub.ai);
-  const [saved, set] = useState<AiOptions>(() => ({
-    model: aiModels.find(([id]) => id === sessionStorage.getItem('ai.model'))?.[0] ?? 'v8',
-    playMode: sessionStorage.getItem('ai.playMode') === 'coop' ? 'coop' : 'solo',
-    scale: gameScale(sessionStorage.getItem('ai.scale')),
-    strategy: sessionStorage.getItem('ai.strategy') === 'model' ? 'model' : 'assisted',
-    mode: sessionStorage.getItem('ai.mode') === 'auto' ? 'auto' : 'single',
-  }));
-  const opts = state?.activeAI ?? saved;
-  const coop = opts.playMode === 'coop';
-  const repeat = opts.mode === 'repeat';
-  const bans = state?.bans;
-  const pick = bans && suggestModel(bans, state?.models ?? []);
-  const sameMode = bans?.playMode === opts.playMode;
-  const available = (id: AiModel) => !state?.models || state.models.includes(id);
-  function update(next: Partial<AiOptions>) {
-    for (const [k, v] of Object.entries(next))
-      sessionStorage.setItem('ai.' + k, v === 'repeat' ? 'auto' : String(v));
-    set({ ...opts, ...next });
+  const [status, set] = useState<BenchState>();
+  const [loading, setLoading] = useState(true);
+  const [restart, setRestart] = useState(0);
+  const wanted = useRef<Edition | undefined>(undefined);
+  const [edition, select] = useState<Edition>(() =>
+    originals.find(([key]) => key === localStorage.getItem('hub.original'))?.[0] ?? '41');
+  useEffect(() => {
+    let disposed = false;
+    let timer = 0;
+    async function sync(first = false) {
+      try {
+        let next = await window.hub.workbench('read');
+        if (disposed) return;
+        if (next.phase === 'off' && (first || wanted.current)) {
+          const key = wanted.current ?? edition;
+          wanted.current = undefined;
+          next = await window.hub.workbench('open', key);
+        }
+        if (disposed) return;
+        if (next.edition && !wanted.current) {
+          select(next.edition);
+          localStorage.setItem('hub.original', next.edition);
+        }
+        if (!next.url) setLoading(true);
+        set(next);
+        timer = window.setTimeout(sync, next.phase === 'ready' ? 600 : 300);
+      } catch {
+        if (!disposed) set({ phase: 'error', message: '作战台连接中断' });
+      }
+    }
+    void sync(true);
+    return () => { disposed = true; clearTimeout(timer); };
+  }, [restart]);
+  const changing = !!status && ['boot', 'install', 'closing'].includes(status.phase);
+  async function switchTo(key: Edition) {
+    if (status?.busy || changing) return;
+    wanted.current = key;
+    select(key);
+    setLoading(true);
+    const next = await window.hub.workbench('close');
+    if (next.busy) wanted.current = undefined;
+    set(next);
+    setRestart((n) => n + 1);
   }
   return (
-    <section class="tool-page task-page ai-page change-view">
-      <div class="tool-title">
+    <section class="tool-page cycle-full original-ai change-view">
+      <div class="tool-title cycle-title">
         <h1>AI 代打</h1>
-        <div class="segments ai-mode" role="group" aria-label="对局模式">
-          <button
-            disabled={busy || !coop}
-            aria-pressed={!coop}
-            onClick={() => update({ playMode: 'solo', mode: repeat ? 'auto' : opts.mode })}
-          >
-            单人
-          </button>
-          <button
-            disabled={busy || coop}
-            aria-pressed={coop}
-            onClick={() => update({ playMode: 'coop' })}
-          >
-            联机
-          </button>
-        </div>
-      </div>
-      <div class="task-sheet">
-        <div class="ai-bans">
-          <div class="ban-heading" role="status">
-            <b>本局禁用</b>
-            <span>
-              {bans
-                ? (bans.source === 'ocr'
-                    ? bans.core.length === 5 && bans.extra.length === 5
-                      ? '画面识别'
-                      : '画面识别 · 部分'
-                    : bans.source === 'room'
-                      ? '赛前监听'
-                      : '对局监听') + (sameMode ? '' : bans.playMode === 'coop' ? ' · 联机局' : ' · 单人局')
-                : busy
-                  ? '等待监听或开局画面'
-                  : '等待本局数据'}
-            </span>
-          </div>
-          {bans && (
-            <>
-              <div class="ban-core" aria-label="禁用阵营">
-                {bans.core.map((n) => (
-                  <span key={n}>{n}</span>
-                ))}
-              </div>
-              {bans.extra.length > 0 && (
-                <details>
-                  <summary>附加盟约</summary>
-                  <p>{bans.extra.join('　')}</p>
-                </details>
-              )}
-              {pick && (
-                <div class="ban-suggestion">
-                  <span>
-                    推荐 <strong>{aiModels.find(([id]) => id === pick.model)?.[1]}</strong> · {pick.reason}
-                  </span>
-                  {!busy && sameMode && pick.model !== opts.model && (
-                    <button class="text" onClick={() => update({ model: pick.model })}>
-                      选用
-                    </button>
-                  )}
-                </div>
-              )}
-            </>
-          )}
-        </div>
-        <fieldset disabled={busy}>
-          <div class="ai-models" role="group" aria-label="策略模型">
-            {aiModels.map(([key, name, detail]) => (
-              <button
-                key={key}
-                disabled={!available(key)}
-                aria-pressed={opts.model === key}
-                onClick={() => update({ model: key })}
-              >
-                <b>{name}</b>
-                <span>{available(key) ? detail : '未安装'}</span>
-                {opts.model === key && <Check aria-hidden="true" />}
-              </button>
-            ))}
-          </div>
-          <div class="task-row">
-            <b>接管范围</b>
-            <div class="segments ai-scopes" role="group" aria-label="接管范围">
-              {scopes.map(
-                ([key, name]) =>
-                  (key !== 'repeat' || coop) && (
-                    <button key={key} aria-pressed={opts.mode === key} onClick={() => update({ mode: key })}>
-                      {name}
-                    </button>
-                  ),
-              )}
-            </div>
-          </div>
-          {opts.model === 'v8' && (
-            <label class="task-row">
-              <b>决策方式</b>
-              <select
-                value={opts.strategy}
-                onChange={(e) => update({ strategy: e.currentTarget.value as AiOptions['strategy'] })}
-              >
-                <option value="assisted">模型 + 规则辅助</option>
-                <option value="model">仅模型</option>
-              </select>
-            </label>
-          )}
-          <label class="task-row">
-            <b>游戏界面缩放</b>
-            <select
-              value={opts.scale}
-              onChange={(e) => update({ scale: gameScale(e.currentTarget.value) })}
-            >
-              <option value="auto">自动识别窗口</option>
-              <option value="1">100%</option>
-              <option value="0.9">90%</option>
-            </select>
-          </label>
-        </fieldset>
-        <div class="task-action">
-          <span aria-live="polite">
-            {coop
-              ? opts.mode === 'single'
-                ? '在联机休整期启动，只操作自己的席位，手动确认就绪。'
-                : repeat
-                  ? '沿用游戏内难度和搜寻方式。结算后自动匹配下一局，最多运行 60 分钟。'
-                  : '接管联机对局并自动就绪。大厅启动可能发起匹配，结算后停止。'
-              : opts.mode === 'single'
-                ? '在休整期接管键鼠，就绪由你确认。'
-                : '接管键鼠并自动就绪。开局页会开始一局，结算后停止。'}
-          </span>
-          {busy ? (
-            <button class="task-stop" onClick={() => send('stop')}>
-              <Square />
-              停止代打
-            </button>
-          ) : (
-            <button
-              class="primary start-ai"
-              disabled={locked || !available(opts.model)}
-              onClick={() => send('start', opts)}
-            >
-              <Play />
-              {!available(opts.model)
-                ? '模型未安装'
-                : coop
-                  ? repeat
-                    ? '开始联机连打'
-                    : '启动联机代打'
-                  : '启动 AI 代打'}
-            </button>
-          )}
-        </div>
-        <Status state={state} other="自动倒转" />
-        {coop && (
-          <div class="ai-route" aria-label="联机流程">
-            <b>联机 · 测试版</b>
-            <span>
-              {opts.mode === 'single'
-                ? '休整操作 → 手动就绪'
-                : repeat
-                  ? '搜寻队友 → 轮选与运营 → 结算再匹配'
-                  : '轮选与运营 → 自动就绪 → 结算停止'}
-            </span>
-          </div>
+        <select aria-label="原版作战台版本" value={edition} disabled={changing || status?.busy}
+          onChange={(e) => void switchTo(e.currentTarget.value as Edition)}>
+          {originals.map(([key, name, models]) => <option key={key} value={key}>{name}　{models}</option>)}
+        </select>
+        {status?.url && <button class="text workbench-view" onClick={() =>
+          void window.hub.workbench(status.detached ? 'embed' : 'detach').then(set)}>
+          {status.detached ? '嵌回终端' : '独立窗口'}
+        </button>}
+        {status?.busy ? (
+          <button class="task-stop" onClick={() => void window.hub.workbench('stop')}>停止代打　F9</button>
+        ) : status?.url && (
+          <button class="task-stop" onClick={() => void window.hub.workbench('close')}>关闭作战台</button>
         )}
       </div>
-      <div class="task-warning">自动操作可能误触或影响账号，请按游戏规则使用。</div>
+      {status?.blocked && <div role="status">自动倒转运行中，请先停止倒转再启动代打。</div>}
+      <div class="original-body">
+        {status?.detached ? <div class="original-state">
+          <button class="primary" onClick={() => void window.hub.workbench('detach')}>显示作战台窗口</button>
+        </div> : status?.url && <iframe key={status.url} class="original-frame" src={status.url}
+          title="StrongholdMAA 原版作战台" referrerPolicy="no-referrer"
+          sandbox="allow-scripts allow-same-origin allow-forms allow-downloads allow-modals"
+          allow="clipboard-write" onLoad={() => setLoading(false)} />}
+        {!status?.detached && (!status?.url || loading) && <div class="original-state" role="status">
+          {status?.phase === 'error' ? status.message
+            : status?.phase === 'install' ? '正在校验并解压原版作战台，首次使用需要一些时间…'
+            : status?.phase === 'closing' ? '正在关闭作战台…'
+            : status?.phase === 'off' ? '作战台已关闭' : '正在载入作战台…'}
+          {(status?.phase === 'error' || status?.phase === 'off') &&
+            <button class="primary" onClick={() => void switchTo(edition)}>打开作战台</button>}
+        </div>}
+      </div>
     </section>
   );
 }

@@ -6,13 +6,11 @@
 
 商店规划按本回合各席最后一次完整持牌计算。全队同步建立快照，查看队友时收到的完整清单只更新对应席位。上阵名单不覆盖备战席。缺少完整清单时等待同步。刷新概率基于同步时刻的牌库，队友后续买卖会影响实际结果。
 
-AI 代打优先使用当前监听到的同模式禁用阵营与附加盟约。联机赛前仅采用唯一一组，单人二选一等待确认。监听缺失时由开局画面识别兜底。中途接管若既无本局禁用数据也已错过开局画面，需等待同步。推荐参考远见、维多利亚及开局策略与已安装模型的兼容性，点击「选用」才切换模型。
+按 **Ctrl+I** 打开原版作战台。首次使用默认选 0.8.41。先选设备、用「校准」检查识别区域，再做「画面自检」和「演练预览」。需要实际执行时才选择单回合辅助或自动托管。只打一局请先关闭「自动连打」。手操监听、预设、榜单、自动表情和恢复选项以当前版本界面为准。
 
-窗口模式下，在「AI 代打」选择「整局」和「自动识别窗口」，启动后切回游戏。保持游戏在前台，按 F9 可急停。每次进入休整期，终端根据游戏内容区识别 90% 或 100% 界面缩放。识别不清时沿用同尺寸窗口上次的结果，首次未识别时暂用 100%。也可手动指定游戏内缩放。
+切回终端、切换查看页面或关闭独立窗口不会停止托管。按 **F9** 或点「停止代打」，待任务结束后再切版本。终端会记住版本。点「独立窗口」可以完整显示作战台和原版确认弹窗，关闭该窗口会嵌回终端。终端不主动开启游戏悬浮窗。
 
-从「确定自选编队」接管时，终端会确认当前选择并点击「准备就绪」，不会替你更换自选干员。血狼和变形者模型在对局、回合、余额、备战席占位一致时，可用本人的监听回执确认干员，否则仍会打开详情核对。操作状态和复核原因记录在 AI 目录下的 `stronghold_maa/debug/hub-rounds.log`。
-
-整局和联机连打在完成布阵后会自动就绪。终端分别显示已点击、已发送请求和服务器已确认。只有监听持续正常、未收到本人就绪请求，且重新识别到同一回合的「准备就绪」按钮时，才会补点一次。监听不可用时只点一次。若提示未确认，请手动检查右上角按钮。单回合任务仍由你手动就绪。
+终端自带的实时监听与原版 AI 的感知设置各自独立。原版默认使用 AI 识图，需要抓包时在作战台选择「抓包加速」，按原版提示以管理员身份运行。Ban 位、窗口缩放、策略、就绪和连打按作者实现运行，终端不额外补点、不自动替换模型。请在本机确认识别结果和所选设备，尤其注意联机会影响队友。
 
 ## 自动倒转
 
@@ -26,13 +24,13 @@ AI 代打优先使用当前监听到的同模式禁用阵营与附加盟约。�
 
 ## EXE 安装版
 
-双击 [StrongholdHub-Setup-x64.exe](https://github.com/montongyu/StrongholdHub/releases/download/hub-preview-3/StrongholdHub-Setup-x64.exe)，选择空目录，安装后从桌面或开始菜单打开「卫戍终端」。安装包内置应用、工具、模型和运行环境。安装无需管理员权限。启动后默认自动监听，Windows 可能要求授权。可在「策略偏好」关闭下次启动监听。卸载前请退出应用，卸载时保留个人回放。程序未签名，安装前请核对同目录的 SHA256SUMS.txt。
+双击本次构建的 StrongholdHub-Setup-x64.exe，选择空目录，安装后从桌面或开始菜单打开「卫戍终端」。安装包内置应用、工具、模型和运行环境。安装无需管理员权限。启动后默认自动监听，Windows 可能要求授权。可在「策略偏好」关闭下次启动监听。卸载前请退出应用，卸载时保留个人回放。程序未签名，安装前请核对同目录的 SHA256SUMS.txt。
 
 要直接运行解压目录中的 **卫戍终端.exe**，请保留同级的 StrongholdHub 和 Stronghold 文件夹。也可以用安装程序的静默解压模式。在命令提示符执行 `StrongholdHub-Setup-x64.exe /S /PORTABLE /D=C:\HubOffline`，会将程序写入指定空目录，不写卸载注册表项或创建快捷方式。
 
 ## ZIP 便携版
 
-下载 [StrongholdHub-Windows-x64.zip](https://github.com/montongyu/StrongholdHub/releases/download/hub-preview-3/StrongholdHub-Windows-x64.zip)，在本地完整解压。顶层的「启动卫戍终端.cmd」打开独立窗口。「离线自检.cmd」使用模拟商店和合成图片检查倒转、识别、校位与模型加载。离线自检不启动监听，也不会请求提权。
+取得对应版本的 StrongholdHub-Windows-x64.zip，在本地完整解压。顶层的「启动卫戍终端.cmd」打开独立窗口。「离线自检.cmd」使用模拟商店和合成图片检查倒转、识别、校位与模型加载。离线自检不启动监听，也不会请求提权。
 
 建议使用较短的解压目录，避免 Windows 长路径限制。请保留相邻的两个文件夹。升级时解压到新目录，旧目录中的个人回放请自行备份。若缺少系统运行库，可从 [Microsoft](https://learn.microsoft.com/zh-cn/cpp/windows/latest-supported-vc-redist) 安装 x64 Visual C++ 运行库。
 
@@ -45,6 +43,7 @@ StrongholdHub/
   src/  ui/  scripts/  vendor/  native/  dist/  bin/
   node_modules/electron/dist/
   runtime/python.exe
+  workbench.zip  workbench.sha256
 Stronghold/
   Core/stronghold-protocol-assistant/
   AI/arknights-stronghold-ai/
@@ -57,18 +56,29 @@ Stronghold/
 
 ## 联机与多模型
 
-当前开发版使用 [AI 主分支 812fcbf](https://github.com/bluenight258/arknights-stronghold-ai/tree/812fcbfd9e1719153bf7d0b659ef758d7c1c674b)，含 v0.8.39。Git 克隆版请将该提交置于同级 Stronghold/AI/arknights-stronghold-ai。已有新版完整包可直接使用，早期 hub-preview-1 不含本次联机适配和原生模型。
+工作台按版本使用各自的原版程序、运行库、配置和模型。同名权重也可能不同。表内为初始可选项数，包含路由和不同策略，不能相加作为独立模型数量。
 
-在终端源码根目录用 GitHub CLI、Python 3.11 或更新版本补齐原生模型。打包需要同样的三个上游原始归档。
+| 作战台 | 单人 | 联机 | 代表选项 |
+| --- | ---: | ---: | --- |
+| [0.8.41](https://github.com/bluenight258/arknights-stronghold-ai/releases/tag/v0.8.41-2.8.01) | 7 | 7 | AlphaArk 0.4.0、MetaV3-Split D2、啊噗噜派、幻雨之秋、叙拉古 V23、维多利亚 V1、V8 通才 |
+| [0.8.39](https://github.com/bluenight258/arknights-stronghold-ai/releases/tag/v0.8.39-2.8.01) | 10 | 10 | 血狼 P2、通用条件、MetaV3 上限、兜底 V2、智能路由、Solo20 七套盟约权重 |
+| [0.8.38](https://github.com/bluenight258/arknights-stronghold-ai/releases/tag/v0.8.38-2.8.01) | 13 | 11 | 低换位、四策略、阿米娅与复奏 V4、旧版 MetaV3 兜底 |
+| 8.2 | 5 | 5 | 血狼 P2 超叠、Tiny3 |
+| 8.1 | 5 | — | 血狼破军、变形者集群专精 |
+
+0.8.41 和 0.8.39 的「经济权重」另有 Garrison SP3 和 AlphaStronghold v440 重排器。原版模型库保留导入入口，社区目录中的未适配项目无法直接托管。外部大模型需要自行配置服务和凭据。不要分享含密钥的个人配置。
+
+完整包首次打开某版会校验并解压到 `%APPDATA%\StrongholdHub\AI\original-2\版本编号`，例如 41 表示 0.8.41。版本间分别保存数据，升级前请备份。作战台服务只绑定本机 127.0.0.1。打开「AI 代打」不会启动实战。终端负责启停和与倒转互斥，任务参数交给原版控制器。
+
+从源码构建时，同级 Stronghold/AI/arknights-stronghold-ai 保留 [812fcbf](https://github.com/bluenight258/arknights-stronghold-ai/tree/812fcbfd9e1719153bf7d0b659ef758d7c1c674b) 及上述 V8 文件，供 V8 导入、旧版回归测试与打包使用。将 workbench.zip 和 workbench.sha256 从完整包复制到项目根目录，或在 Windows x64、Python 3.11+ 环境执行以下命令。构建工具会下载缺失的发行包、校验 SHA-256，生成去重归档至 release/coop-kit。打包需要保留原归档。
 
 ```powershell
-foreach ($v in 'v8.1', 'v8.2', 'v0.8.39') {
-  gh release download "$v-2.8.01" -R bluenight258/arknights-stronghold-ai --pattern '*.zip' --dir release/coop-kit --skip-existing
-}
+python -B scripts/bundle-workbench.py --download
 python -B scripts/hub_models.py
+node scripts/start.js --hub --hub-check --coop-only --all-workbenches
 ```
 
-[模型安装与选择代码](../scripts/hub_models.py) 按发布归档摘要、模型清单和上游逐文件校验核对资源。保留原权重和随附许可，运行 v0.8.39 统一 CPU 引擎。两版血狼在上游同名，破军单独安装在 models/hub-pojun/alphaark_bloodwolf，启用旧规则。以下为上游特定版本的配对测试记录，不能作为本终端的联机胜率。
+以下为上游特定版本的配对测试记录，不能作为本终端的联机胜率。
 
 | 来源 | 模型 | 局数 | R14 | R15 |
 | --- | --- | ---: | ---: | ---: |
@@ -76,7 +86,7 @@ python -B scripts/hub_models.py
 | [v8.1](https://github.com/bluenight258/arknights-stronghold-ai/tree/v8.1-2.8.01) | 血狼破军 | 504 | 93.06% | 84.13% |
 | [v8.1](https://github.com/bluenight258/arknights-stronghold-ai/tree/v8.1-2.8.01) | 变形者集群专精 | 512 | 86.52% | 75.39% |
 
-[联机适配](../scripts/hub_coop.py) 参考 [LaCampanella1811 的联机项目](https://github.com/LaCampanella1811/arknights-stronghold-coop-autopilot/tree/5ce3001c49e8515fd1fb49dc2ef40cfffec22ec9) 的大厅识别、队友栏过滤和超时检测（AGPL-3.0-only）。沿用新版的轮选和结算检查，增加按钮复核，卡住时停止。仅接入 PC 前台操作，不包含模拟器触控、自动重启游戏或自动确认限制提示。
+旧版[联机适配](../scripts/hub_coop.py) 参考 [LaCampanella1811 的联机项目](https://github.com/LaCampanella1811/arknights-stronghold-coop-autopilot/tree/5ce3001c49e8515fd1fb49dc2ef40cfffec22ec9) 的大厅识别、队友栏过滤和超时检测（AGPL-3.0-only）。沿用新版的轮选和结算检查，增加按钮复核，卡住时停止。上述旧版逻辑只留作回归对照，当前作战台没有调用。
 
 ## 来源和分发条件
 
@@ -84,7 +94,7 @@ python -B scripts/hub_models.py
 
 - [Arknights Live](https://github.com/c-x-b/arknights-live/tree/94b00b05748eb5ae4c2e958c161e96dd3194e90b) 和本终端按 [GPL-3.0-or-later](../LICENSE) 分发。见 [ASSETS.md](../ASSETS.md)、[StrongholdLab](../vendor/stronghold-lab/NOTICE.md)、[Stronghold-Protocol](../vendor/stronghold-sim/UPSTREAM.json)、[ArkWei](../vendor/arkwei/UPSTREAM.md) 和 [DPS 计算器](../vendor/stronghold-dps/UPSTREAM.md)。
 - [Hidden-Player / 卫戍协议小助手 v2.1.7](https://github.com/Hidden-Player/stronghold-protocol-assistant/tree/d8a7b2ea7da09493a62da7c3974d37fcf6bed505)，MIT。通过独立进程使用原版工作台、识别、窗口控制和交易校验模块。终端从本地文件加载界面，不开启 HTTP 监听，不运行原版独立更新程序。
-- [bluenight258 / Arknights Stronghold AI](https://github.com/bluenight258/arknights-stronghold-ai/tree/812fcbfd9e1719153bf7d0b659ef758d7c1c674b)，原创程序 AGPL-3.0-only，所含其他组件沿用[各自许可](https://github.com/bluenight258/arknights-stronghold-ai/blob/812fcbfd9e1719153bf7d0b659ef758d7c1c674b/NOTICE.md)。随包提供这两套外部工具对应的 Git 源码及许可。终端适配代码在 [hub-control.py](../scripts/hub-control.py)。打包时略去外部 AI 项目的预编译抓包程序，代打采用本地 OCR。
+- [bluenight258 / Arknights Stronghold AI](https://github.com/bluenight258/arknights-stronghold-ai/tree/v0.8.41-2.8.01)，原创程序 AGPL-3.0-only，所含其他组件沿用[各自许可](https://github.com/bluenight258/arknights-stronghold-ai/blob/v0.8.41-2.8.01/NOTICE.md)。原版发行包、[8.3.5.2 可选 Node 后端](https://github.com/bluenight258/arknights-stronghold-ai/releases/tag/v8.3.5.2-2.8.01)、[ArkHarness v0.7.0](https://github.com/ArkStrongholdRL/ArkHarness/releases/tag/v0.7.0) 导入来源和摘要见 [bundle-workbench.py](../scripts/bundle-workbench.py)。终端入口见 [workbench.ts](../src/hub/workbench.ts) 和 [workbench_host.py](../scripts/workbench_host.py)。
 - V8 通才、备用模型及 PP-OCRv4 来自 [bluenight258 发布的 v8.0-2.8.01](https://github.com/bluenight258/arknights-stronghold-ai/releases/tag/v8.0-2.8.01)。按原始 SHA256SUMS.txt 校验，通才文件 generalist_v7_2801.onnx 在本包中命名为 local_solo2801.onnx，内容未经修改。备用 best.onnx 保留原名。模型再利用请核对[上游声明](https://github.com/bluenight258/arknights-stronghold-ai/blob/812fcbfd9e1719153bf7d0b659ef758d7c1c674b/NOTICE.md)和[模型库声明](https://github.com/bluenight258/arknights-stronghold-models/blob/main/NOTICE.md)。对适用 [CC BY-NC 4.0](https://creativecommons.org/licenses/by-nc/4.0/) 的权重须署名、注明改动且仅限非商业用途。
 - [Python 3.12.10](https://www.python.org/downloads/release/python-31210/) 使用 Windows 嵌入版。[Electron 45.3.2](https://github.com/electron/electron/releases/tag/v45.3.2) 运行库附带 LICENSE 及 Chromium 许可。界面依赖的许可在便携版 StrongholdHub/notices 目录。
 - [MaaFramework v6.0.0 源码及构建说明](https://github.com/MaaXYZ/MaaFramework/tree/20a8a4a0729a95d6d4b4347e2c86927eacae4b23)，LGPLv3。运行库以独立文件随 Python 包提供，可替换。仅使用桌面输入组件。OCR 组件来自 [RapidOCR](https://github.com/RapidAI/RapidOCR) 和 [PaddleOCR](https://github.com/PaddlePaddle/PaddleOCR)。Python 组件版本、来源和许可见 runtime/Lib/site-packages 下各 dist-info。

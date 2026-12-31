@@ -1,5 +1,5 @@
 """Build the Windows x64 source + portable release in a new empty staging tree."""
-from hashlib import sha256
+from hashlib import file_digest, sha256
 from pathlib import Path
 from shutil import copy2, copytree, ignore_patterns
 from subprocess import run
@@ -27,8 +27,9 @@ weights = {
 
 
 def verify(file, expected):
-    if sha256(file.read_bytes()).hexdigest() != expected:
-        raise ValueError(f'Unexpected file: {file.name}')
+    with file.open('rb') as stream:
+        if file_digest(stream, 'sha256').hexdigest() != expected:
+            raise ValueError(f'Unexpected file: {file.name}')
 
 
 def export(repo, ref, dest):
@@ -77,6 +78,9 @@ def build_installer(files):
 def assemble():
     out.mkdir(exist_ok=False)
     export(root, 'HEAD', hub)
+    for component in ('workbench.zip', 'workbench.sha256'):
+        copy2(root / 'release/coop-kit' / component, hub / component)
+    verify(hub / 'workbench.zip', (hub / 'workbench.sha256').read_text().strip())
     export(root.parent / ai, '812fcbfd9e1719153bf7d0b659ef758d7c1c674b', stage / ai)
     export(root.parent / assistant, 'd8a7b2ea7da09493a62da7c3974d37fcf6bed505', stage / assistant)
     install_models(root / 'release/coop-kit', stage / ai / 'stronghold_maa')
@@ -119,6 +123,7 @@ def assemble():
     batch('启动卫戍终端.cmd', r'start "" "node_modules\electron\dist\electron.exe" . --hub')
     batch('离线自检.cmd', r'''set "STRONGHOLD_TEST_NO_DEVICES=1"
 set "HUB=%CD%"
+"%HUB%\runtime\python.exe" -I -B -X utf8 "%HUB%\scripts\test-workbench.py" || goto failed
 pushd "..\Stronghold\Core\stronghold-protocol-assistant" || goto failed
 "%HUB%\runtime\python.exe" -B -s -X utf8 "%HUB%\scripts\test-hub-control.py" cycle || goto failed
 "%HUB%\runtime\python.exe" -B -s -X utf8 "%HUB%\scripts\test-hub-trade.py" || goto failed

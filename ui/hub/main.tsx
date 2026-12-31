@@ -60,7 +60,8 @@ import { CyclePage } from './cycle';
 import { QuickKeep } from './quick-keep';
 import type { DpsTarget } from './dps';
 import { AiPage, AutoCyclePage } from './control';
-import type { Endpoint, AiOptions, CycleOptions } from '../../src/hub/control';
+import type { Endpoint, CycleOptions } from '../../src/hub/control';
+import type { BenchState, Edition } from '../../src/hub/workbench';
 import type { SupportCatalog } from '../../src/hub/market-catalog';
 import { Roll, useRail, useScrollHints } from './motion';
 import { unavailable, type Request, type Comparison } from '../../src/hub/simulation';
@@ -74,7 +75,7 @@ type Unit = Position['board'][number] | Position['bench'][number] | Position['sh
 declare global {
   interface Window {
     hub: {
-      ai: Endpoint<AiOptions>;
+      workbench: (command: 'open' | 'read' | 'stop' | 'close' | 'detach' | 'embed', edition?: Edition) => Promise<BenchState>;
       cycle: Endpoint<CycleOptions>;
       assistant: (command: 'open' | 'close' | 'read' | 'mode', origin?: string) => Promise<string>;
       support: () => Promise<SupportCatalog>;
