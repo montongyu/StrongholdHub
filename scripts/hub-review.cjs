@@ -83,6 +83,21 @@ module.exports = async (win) => {
         });
     })()`), 'top right controls are visible, reachable and clear of the window buttons');
   }
+  async function checkCollapsedFocus() {
+    await run('document.querySelector(".reopen").focus()');
+    for (const type of ['keyDown', 'keyUp']) wc.sendInputEvent({ type, keyCode: 'Tab' });
+    await waitFor(() => run('document.activeElement.matches(".subtools [data-page]")'), 'first subpage receives focus');
+    assert.ok(await run(`(() => {
+      const a=document.querySelector('.reopen').getBoundingClientRect();
+      const b=document.activeElement.getBoundingClientRect();
+      return a.bottom<=b.top || a.right<=b.left;
+    })()`), 'drawer button must not obscure the first tab');
+    for(let i=0;i<6 && !(await run('document.activeElement.matches(".piece:not(:disabled)")'));i++) {
+      for (const type of ['keyDown', 'keyUp']) wc.sendInputEvent({ type, keyCode: 'Tab' });
+      await pause(80);
+    }
+    assert.ok(await run('document.activeElement.matches(".piece:not(:disabled)")'));
+  }
   async function checkBoard(selector) {
     const bounds = await run(`(() => {
       const board=document.querySelector('${selector}');
@@ -118,6 +133,7 @@ module.exports = async (win) => {
       await shot('hub-layout-'+name,w,h,theme);
       await checkToolbar();
       await checkBoard('.overview .board');
+      if (name === 'phone') await checkCollapsedFocus();
     }
     await click('[aria-label="设置"]');
     await waitFor(()=>run('!!document.querySelector(".listen-switch")'),'settings in collapsed layout');
@@ -1688,14 +1704,7 @@ module.exports = async (win) => {
   await run('document.documentElement.style.fontSize="24px"');
   await shot('hub-large-text', 750, 800, 'light');
   await run('document.documentElement.style.fontSize=""');
-  await run('document.querySelector(".reopen").focus()');
-  wc.sendInputEvent({ type: 'keyDown', keyCode: 'Tab' });
-  wc.sendInputEvent({ type: 'keyUp', keyCode: 'Tab' });
-  await pause(80);
-  assert.ok(await run('document.activeElement.matches(".subtools [data-page]")'));
-  assert.ok(await run('document.querySelector(".reopen").getBoundingClientRect().right<=document.activeElement.getBoundingClientRect().left'));
-  for(let i=0;i<6 && !(await run('document.activeElement.matches(".piece:not(:disabled)")'));i++) await press('Tab');
-  assert.ok(await run('document.activeElement.matches(".piece:not(:disabled)")'));
+  await checkCollapsedFocus();
   await click('[aria-label="切换侧栏"]');
   await click('nav button:first-child');
   assert.match(await run('document.querySelector("dialog").innerText'), /开始监听/);
