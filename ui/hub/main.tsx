@@ -56,7 +56,7 @@ import { slotName } from '../../src/hub/layouts';
 import { Shelf } from './shelf';
 import { currentPreset } from './keep';
 import { shelfHistory, productKey } from '../../src/hub/shelf';
-import { MarketPage } from './market';
+import { MarketPage, type Cart } from './market';
 import { blocked } from '../../src/hub/market';
 import { SupportPage } from './support';
 import { CyclePage } from './cycle';
@@ -434,6 +434,14 @@ function App() {
       pane.removeEventListener('scroll', fade);
     };
   }, [page, hidden]);
+  const [cart, saveCart] = useState<Cart>();
+  const draft = cart && cart.v === v && cart.reserve === prefsState.reserve && readyMarket ? cart : undefined;
+  useLayoutEffect(() => {
+    if (cart && !draft) saveCart(undefined);
+  }, [cart,draft]);
+  const budgetCost = draft?.picks.reduce((sum,i) => sum + (draft.v.shop.find(u=>u.i===i)?.p ?? 0),0) ?? 0;
+  const banned = source?.analysis?.groups.find(x=>x.confirmed)?.bonds.map(b=>b.name);
+  const missingSeats = v?.team.filter(t=>!t.complete&&!t.eliminated).map(t=>t.seat+'P');
   const [marketTarget, chooseTarget] = useState<{ id: number }>();
   const data = realtime ? live?.analysis : rec?.analysis;
   const main = useRef<HTMLElement>(null);
@@ -1021,6 +1029,11 @@ function App() {
           <nav class="subtools" aria-label={group.title}>
             {group.ids.map((id) => <button data-page={id} key={id} aria-pressed={id === page}
               title={'Ctrl+'+toolKey(id)} onClick={() => navigate(id)}>{pages[id][0]}</button>)}
+            {page===0 && !!banned?.length && (
+              <button class="ban-glance" title={'本局禁用 '+banned.join('、')} onClick={()=>navigate(1)}>
+                禁用 {banned.join(' · ')}
+              </button>
+            )}
           </nav>
         )}
         {error && (
@@ -1063,6 +1076,8 @@ function App() {
             v={v}
             market={realtime ? live?.market : rec?.market}
             target={marketTarget}
+            cart={draft}
+            save={saveCart}
             browse={realtime ? undefined : { catalog, steps, index, jump }}
             reserve={prefsState.reserve}
             changeReserve={(reserve) => config({ ...prefsState, reserve })}
@@ -1244,6 +1259,10 @@ function App() {
                   </button>
                 )}
                 <div class="shelf-access">
+                  {readyMarket && <button class="text plan-shortcut" onClick={()=>navigate(9)}>
+                    {item?.kind === 'char' ? '查 '+item.n : draft?.picks.length ? '已选 '+budgetCost+' 金' : '预算'}
+                    <ChevronRight/>
+                  </button>}
                   {!realtime && (
                     <button
                       class="shelf-open"
@@ -1285,6 +1304,8 @@ function App() {
                   </button>
                 ))}
               </div>
+              {readyMarket?.multi && !!missingSeats?.length &&
+                <button class="text missing-seats" onClick={()=>navigate(9)}>等待 {missingSeats.join('、')} 持牌同步</button>}
               {item && readyMarket && source?.cycle && (
                 <QuickKeep
                   key={[readyMarket.version, item.kind, item.chess, item.i].join('/')}

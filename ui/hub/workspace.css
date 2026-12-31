@@ -20,6 +20,11 @@
 .subtools button[aria-pressed=true],.settings-nav button[aria-pressed=true] {
   color:var(--blue); background:var(--pane); box-shadow:0 1px 4px #1011261c;
 }
+.subtools .ban-glance { color:var(--label); border-left:1px solid var(--line); border-radius:0; font-weight:500; }
+.shop-heading .shelf-access .plan-shortcut { display:flex; gap:2px; padding-inline:6px; width:auto; white-space:nowrap; }
+.plan-shortcut svg {width:15px;}
+.shop-heading {flex-wrap:wrap;}
+@media(max-width:680px){.subtools .ban-glance{border:0;flex-basis:100%; justify-content:flex-start;}}
 .settings-nav { background:var(--ground);padding:4px; border-radius:14px; margin-block:16px; }
 .settings-nav button,.setting-options button { flex:1; white-space:nowrap; }
 .setting-options { margin-block:12px; }

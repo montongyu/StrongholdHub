@@ -831,6 +831,10 @@ module.exports = async (win) => {
   await click('.market-shop button:first-child');
   await shows('目标已加入预算');
   await shows('预选后余 17');
+  await page(1);
+  await waitFor(()=>run('!!document.querySelector(".plan-shortcut")'),'budget link');
+  await click('.plan-shortcut');
+  await shows('预选后余 17');
   assert.equal(await run('document.querySelector(".chances")'), null);
   assert.equal(await run('document.querySelector(".balance b").innerText'), '9');
   await click('[aria-label="增加保留金币"]');

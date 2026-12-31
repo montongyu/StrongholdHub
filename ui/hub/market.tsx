@@ -19,7 +19,10 @@ import { Hunt, type Browse } from './hunt';
 import './market.css';
 import { Roll, useRail } from './motion';
 
+export type Cart = { v: Position; reserve: number; picks: number[] };
 type Props = {
+  cart?: Cart;
+  save: (value: Cart | undefined) => void;
   browse?: Browse;
   v?: Position | null;
   market?: Market | null;
@@ -125,6 +128,7 @@ function Planner({
   browse,
   v,
   target: requested,
+  cart, save,
   reserve,
   changeReserve,
 }: Props & { v: Position; market: Market }) {
@@ -134,10 +138,8 @@ function Planner({
   const [tier, setTier] = useState(0);
   const tierRail = useRail<HTMLDivElement>(tier);
   const [notice, warn] = useState<{ v: Position; text: string }>();
-  const [cart, save] = useState<{ v: Position; reserve: number; picks: number[] }>();
   const picks = cart?.v === v && cart.reserve === reserve ? cart.picks : [];
   useLayoutEffect(() => {
-    save((prior) => (prior?.v === v && prior.reserve === reserve ? prior : undefined));
     warn(undefined);
   }, [v, reserve]);
   const list = useRef<HTMLDivElement>(null),
