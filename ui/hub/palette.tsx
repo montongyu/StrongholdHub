@@ -31,7 +31,11 @@ export function syncFrame(frame: HTMLIFrameElement) {
   )
     return;
   frame.contentWindow?.postMessage(
-    { type: "hub-palette", ...frameColors(active) },
+    {
+      type: "hub-palette", ...frameColors(active),
+      compact: document.documentElement.hasAttribute("data-compact"),
+      calm: document.documentElement.hasAttribute("data-calm"),
+    },
     url.protocol === "hub-cycle:" ? frame.src : url.origin,
   );
 }

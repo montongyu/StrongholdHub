@@ -1,6 +1,6 @@
 import { syncFrame } from './palette';
 import { useState, useEffect, useRef } from 'preact/hooks';
-import { Check, Play, Square, LockKeyhole, X, Maximize2, Minimize2, Power } from 'lucide-preact';
+import { ChevronRight, Search, ShieldCheck, Check, Play, Square, LockKeyhole, X, Maximize2, Minimize2, Power } from 'lucide-preact';
 import type { ControlStatus, Endpoint } from '../../src/hub/control';
 import type { SupportCatalog } from '../../src/hub/market-catalog';
 import type { BenchState, Edition } from '../../src/hub/workbench';
@@ -148,7 +148,7 @@ export function AiPage() {
             <option key={key} value={key}><span>版本 {name}</span><span>{models}</span></option>
           ))}
         </select>
-        <ModelFinder disabled={modelLocked} choose={choose} />
+        <ModelFinder current={edition} disabled={modelLocked} choose={choose} />
         {status?.url && <button class="text workbench-view" disabled={!!choice}
           aria-label={status.detached ? '嵌回终端' : '独立窗口'} title={status.detached ? '嵌回终端' : '独立窗口'} onClick={() =>
           void window.hub.workbench(status.detached ? 'embed' : 'detach').then(set)}>
@@ -329,6 +329,7 @@ export function AutoCyclePage({ reserve, preview }: { reserve: number; preview: 
   });
   const [db, setDB] = useState<SupportCatalog>();
   const [query, search] = useState('');
+  const [filter, setFilter] = useState<number | 'chosen'>(0);
   const [selected, pick] = useState(savedTargets);
   const [limit, change] = useState(() => Number(sessionStorage.getItem('cycle.limit') || 0));
   useEffect(() => {
@@ -347,7 +348,14 @@ export function AutoCyclePage({ reserve, preview }: { reserve: number; preview: 
     conflicts.length ? '已持有 '+conflicts.join('、')+'，请从名单移除' :
     mode !== 'ocr' && state?.tradeWaiting ? '等待本次交易完成' :
     mode === 'fast' && !state?.tradeReady ? '请先进入本人的休整商店' : '';
-  const visible = roster.filter((x) => [x.name, ...x.traits].some((n) => n.includes(query.trim())));
+  const tiers = [...new Set(roster.map(x => x.tier))];
+  const visible = roster.filter(x =>
+    (filter === 'chosen' ? sell.includes(x.name) : !filter || x.tier === filter) &&
+    [x.name, ...x.traits].some(n => n.toLowerCase().includes(query.trim().toLowerCase())));
+  function resetFilters() {
+    search('');
+    setFilter(0);
+  }
   function save(next: string[]) {
     pick(next);
     localStorage.setItem('hub.sell.v3_1_1', JSON.stringify(next));
@@ -413,96 +421,94 @@ export function AutoCyclePage({ reserve, preview }: { reserve: number; preview: 
           </button>
         )}
       </div>
-      <p class="cycle-admin-note">请用管理员方式启动</p>
+      <p class="cycle-admin-note"><ShieldCheck size={16} aria-hidden="true"/>请用管理员方式启动</p>
       {switchError && <div role="alert">{switchError}</div>}
       {full ? (
         <CycleWorkspace mode={mode} />
       ) : (
-        <>
-          <div class="task-sheet">
+        <div class="quick-workspace">
+          <section class="quick-catalog" aria-label="挑选干员">
+            <div class="task-roster-head">
+              <h2>倒转名单 · {sell.length}</h2>
+              <label class="roster-search">
+                <Search size={18} aria-hidden="true"/>
+                <input type="search" aria-label="搜索干员或盟约" placeholder="搜索干员或盟约"
+                  value={query} onInput={e => search(e.currentTarget.value)}/>
+              </label>
+            </div>
+            <div class="roster-filters" role="group" aria-label="筛选干员">
+              <button aria-pressed={filter===0} onClick={()=>setFilter(0)}>全部</button>
+              {tiers.map(t => <button key={t} aria-label={t+' 阶'} aria-pressed={filter===t}
+                onClick={()=>setFilter(t)}><Tier value={t}/></button>)}
+              <button aria-pressed={filter==='chosen'} onClick={()=>setFilter('chosen')}>已选</button>
+            </div>
+            <div class="task-grid" data-scroll-pane key={query + ':' + filter}>
+              {visible.map(x => {
+                const chosen = sell.includes(x.name);
+                const protectedName = keep.includes(x.name);
+                return <button key={x.id} disabled={busy || protectedName} aria-pressed={chosen}
+                  title={[x.name, ...x.traits, ...(protectedName ? ['已保留'] : [])].join(' · ')}
+                  onClick={()=>toggle(x.name)}>
+                  <span class="portrait operator">
+                    <img alt="" src={'../../../assets/operator-avatars/' + encodeURIComponent(x.av) + '.png'}/>
+                    <Tier value={x.tier}/>
+                  </span>
+                  <span>{x.name}</span>
+                  {protectedName ? <LockKeyhole aria-label="已保留"/> : chosen && <Check/>}
+                </button>;
+              })}
+              {db && !visible.length && <div class="roster-empty" role="status">
+                {filter==='chosen' && !sell.length ? '还没选择干员' : '没有匹配的干员'}
+                <button class="text" onClick={resetFilters}>查看全部</button>
+              </div>}
+            </div>
+          </section>
+          <section class="task-sheet" aria-label="倒转设置">
+            <h2>本次倒转</h2>
             <div class="task-row">
-              <label>
-                免费刷新上限　
-                <select
-                  disabled={busy}
-                  value={limit}
-                  onChange={(e) => {
+              <label>免费刷新上限
+                <select disabled={busy} value={limit}
+                  onChange={e => {
                     change(+e.currentTarget.value);
                     sessionStorage.setItem('cycle.limit', e.currentTarget.value);
-                  }}
-                >
-                  {[0, 1, 5, 10].map((n) => (
-                    <option value={n}>{n ? n + ' 次' : '仅当前商店'}</option>
-                  ))}
+                  }}>
+                  {[0, 1, 5, 10].map(n => <option value={n}>{n ? n + ' 次' : '仅当前商店'}</option>)}
                 </select>
               </label>
-              <span>预留 {reserve} 金币</span>
             </div>
-            <div class="task-row">
-              <b>遇到即停</b>
+            <div class="task-row">预留金币<strong>{reserve} 金币</strong></div>
+            <div class="task-row">遇到即停
               <button class="text" onClick={preview}>
                 {invalid ? '请检查保留方案' : preset.name + ' · ' + keep.length + ' 项'}
+                <ChevronRight size={16}/>
               </button>
             </div>
-            {!!keep.length && <div class="task-tags">{keep.join('、')}</div>}
-            {!!sell.length && <div class="task-tags quick-selection">
+            {!!keep.length && <div class="quick-kept" data-scroll-pane>{keep.join('、')}</div>}
+            {!!sell.length && <div class="task-tags quick-selection" data-scroll-pane>
               {sell.map(n=><button key={n} aria-label={'移除'+n} class={conflicts.includes(n)?'conflict':''} disabled={busy} onClick={()=>toggle(n)}>{n}<X/></button>)}
-              <button disabled={busy} onClick={()=>save([])}>清空</button>
+              <button disabled={busy} onClick={()=>{ save([]); if (filter==='chosen') setFilter(0); }}>清空</button>
             </div>}
-            <div class="task-action">
-              <span role="status">{busy ? '正在倒转 · F9 急停' : reason || (state?.tradeReady && mode!=='ocr'?'按名单买入并卖回 · 合成前停下':'画面识别 · 请先核对同名持牌')}</span>
-              {busy ? (
-                <button class="task-stop" onClick={() => send('stop')}>
-                  <Square />
-                  停止倒转
-                </button>
-              ) : (
-                <button
-                  class="primary start-cycle"
-                  disabled={locked || !!reason}
-                  onClick={() => send('start', { sell, keep, reserve, limit, tradeMode: mode })}
-                >
-                  <Play />
-                  启动倒转
-                </button>
-              )}
-            </div>
-            <Status state={state} other="AI 代打" />
-          </div>
-          <div class="task-roster-head">
-            <h2>倒转名单 · {sell.length}</h2>
-            <input
-              type="search"
-              aria-label="搜索干员或盟约"
-              placeholder="搜索干员或盟约"
-              value={query}
-              onInput={(e) => search(e.currentTarget.value)}
-            />
-          </div>
-          <div class="task-grid" data-scroll-pane key={query}>
-            {visible.map((x) => (
-              <button
-                key={x.id}
-                disabled={busy || keep.includes(x.name)}
-                aria-pressed={sell.includes(x.name)}
-                onClick={() => toggle(x.name)}
-              >
-                <span class="portrait operator">
-                  <img alt="" src={'../../../assets/operator-avatars/' + encodeURIComponent(x.av) + '.png'} />
-                  <Tier value={x.tier} />
+            <div class="quick-run">
+              <Status state={state} other="AI 代打" />
+              <div class="task-action">
+                <span role="status" class={conflicts.length ? 'conflict' : ''}>
+                  {busy ? '正在倒转' : reason || (state?.tradeReady && mode!=='ocr'?'按名单买入并卖回 · 合成前停下':'画面识别 · 请先核对同名持牌')}
                 </span>
-                {x.name}
-                {keep.includes(x.name) ? (
-                  <LockKeyhole aria-label="已保留" />
+                {busy ? (
+                  <button class="task-stop" onClick={() => send('stop')}>
+                    <Square />停止倒转
+                  </button>
                 ) : (
-                  sell.includes(x.name) && <Check />
+                  <button class="primary start-cycle" disabled={locked || !!reason}
+                    onClick={() => send('start', { sell, keep, reserve, limit, tradeMode: mode })}>
+                    <Play />启动倒转
+                  </button>
                 )}
-              </button>
-            ))}
-            {db && !visible.length && <span>没有匹配的干员</span>}
-          </div>
-          <div class="task-warning">仅在休整商店使用。自动操作可能误触或影响账号。</div>
-        </>
+              </div>
+              <div class="task-warning">仅在休整商店使用。自动操作可能误触或影响账号。</div>
+            </div>
+          </section>
+        </div>
       )}
     </section>
   );

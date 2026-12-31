@@ -20,6 +20,9 @@ window.addEventListener("message", (event) => {
     size > 20
   )
     return;
+  for (const key of ['compact', 'calm']) {
+    if (typeof value[key] === 'boolean') document.documentElement.toggleAttribute('data-' + key, value[key]);
+  }
   const style = document.documentElement.style;
   style.setProperty("--day", light);
   style.setProperty("--night", dark);

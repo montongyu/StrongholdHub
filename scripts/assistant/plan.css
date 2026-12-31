@@ -44,7 +44,7 @@ summary {
   color: white;
 }
 .btn-primary:not(:disabled):hover {
-  background: #443bc5;
+  background: color-mix(in srgb, var(--action) 89%, black);
   color: white;
 }
 .seg-btn {
@@ -95,7 +95,7 @@ summary {
   animation: none;
 }
 .cockpit-layout {
-  grid-template-columns: minmax(0, 1fr) 284px;
+  grid-template-columns: minmax(0, 1fr) clamp(270px, 26vw, 342px);
 }
 .cockpit-rail {
   top: 62px;
@@ -975,9 +975,71 @@ details[open].bond-drawer summary::before {
 html:root[data-theme] {
   --radius:var(--curve,16px);--radius-sm:max(4px,calc(var(--radius) * .63));
   --accent:var(--day,#005ec5);--action:var(--button,#0064d5);
-  --bg:#f5f6f8;--surface-2:#edf0f5;--border:#dfe4eb;
+  --bg:#f3f5f8;--surface-2:#edf0f5;--border:#dfe4eb;
   --accent-hover:color-mix(in srgb,var(--accent) 88%,var(--ink));
   --accent-soft:color-mix(in srgb,var(--accent) 10%,var(--surface));
   --fs-body:calc(var(--font-base,16px) - 2px);--fs-title:calc(var(--font-base,16px) + 1px);
 }
-html:root[data-theme=dark]{--accent:var(--night,#90c0ff);--surface:#1c2027;--surface-2:#292f38;--bg:#101318;--border:#373e48}
+html:root[data-theme=dark]{--accent:var(--night,#90c0ff);--surface:#1c2027;--surface-2:#292f38;--bg:#111419;--border:#373e48}
+
+/* Shared workspace surfaces. Slot selection and protection never rely on tint alone. */
+html:root[data-theme] {
+  --elevation: 0 0 0 1px light-dark(#1328490b,#ffffff0a), 0 2px 5px #13284906;
+  --ink: light-dark(#181d26,#f4f7fc);
+  --muted: light-dark(#4e596b,#b4c0d2);
+  --fs-body: calc(var(--font-base,16px) - 1px);
+}
+body .nav-tab { background: transparent; color: var(--muted); border-radius: var(--radius-sm); }
+body .nav-tab.active { background: var(--surface); color: var(--accent); box-shadow: var(--elevation); }
+body .nav-tab:hover, body .btn-ghost:hover:enabled { color: var(--accent); }
+body .topbar { padding-block: 3px 10px; }
+body .topbar-actions .btn { border-radius: var(--radius-sm); }
+body .panel:not(.strategy-panel) { border: 0; border-radius: var(--radius); }
+body .strategy-card:not(.is-active) {
+  border-color: transparent;
+  background: linear-gradient(105deg,var(--surface) 28%,color-mix(in srgb,var(--wash) 17%,var(--surface)));
+}
+body .strategy-card:not(.is-active):enabled:hover { border-color: var(--accent); }
+body .strategy-card.is-active { box-shadow: inset 0 0 0 1px var(--accent); border-width: 1px; }
+body .strategy-card-name { letter-spacing: -.02em; }
+body .bench-cell { border-radius: var(--radius-sm); }
+body .bench-cell:not(.is-warn,.is-holder,.is-locked,.is-active,.is-selected) {
+  background: var(--surface-2);
+  border-color: transparent;
+}
+body .bench-cell:not(.is-warn,.is-holder,.is-locked,.is-active) .bench-sub { color: var(--muted); }
+body .bench-cell.is-active:not(.is-warn,.is-holder,.is-locked) {
+  background: var(--accent-soft);
+  border-color: var(--accent);
+}
+body .bench-cell:has(.slot-hit:enabled:hover) { border-color: var(--accent); }
+body .bench-cell:focus-within { outline: 2px solid var(--accent); outline-offset: 1px; }
+body .slot-hit:focus-visible { outline: none; }
+body .plan-line, body .limit-line, body .rail-speed-row { min-height: 48px; font-size: var(--fs-body); }
+body .plan-line { text-decoration: none; }
+body .run-bar { border-radius: var(--radius); }
+body .run-buttons .btn { border-radius: var(--radius-sm); }
+body .btn, body .nav-tab, body .bench-cell, body .seg-btn, body .strategy-card {
+  transition-property: transform, box-shadow;
+}
+html[data-compact] .panel:not(.strategy-panel) { padding: 11px 14px; }
+html[data-compact] .strategy-card { min-height: 68px; }
+html[data-compact] :is(.plan-line,.limit-line,.rail-speed-row) { min-height: 40px; }
+html[data-calm] *, html[data-calm] *::before, html[data-calm] *::after {
+  animation: none !important;
+  transition: none !important;
+  scroll-behavior: auto !important;
+}
+@media (min-width: 740px) {
+  body .strategy-card { min-height: 84px; }
+  body .strategy-card img { width: 36%; mask-image: linear-gradient(to right,transparent,#000 64%); }
+  body .strategy-card-name { font-size: calc(var(--fs-title) + 2px); font-weight: 650; }
+}
+@media (min-width: 900px) and (max-width: 1150px) {
+  body .bench-grid { grid-template-columns: repeat(5,minmax(0,1fr)); }
+  body .bench-cell { min-height: 55px; padding-block: 5px; }
+}
+@media (max-width: 600px) {
+  body .run-bar { padding: 7px 10px; gap: 6px; }
+  body .run-buttons .btn { padding-block: 6px; }
+}

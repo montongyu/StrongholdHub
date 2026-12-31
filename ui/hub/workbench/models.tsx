@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
-import { ChevronRight, Search, X } from 'lucide-preact';
+import { ChevronRight, Search, Star, X } from 'lucide-preact';
 import type { Edition } from '../../../src/hub/workbench';
 
 export const originals = [
@@ -47,12 +47,27 @@ export function recommended(model: 'pojun' | 'p2' | 'damaztic' | 'v8'): Choice {
   return {edition,id,name};
 }
 
-export function ModelFinder({ disabled, choose }: {disabled: boolean; choose: (choice: Choice) => void}) {
+function favoriteModels(): string[] {
+  try {
+    const value = JSON.parse(localStorage.getItem('hub.ai.favorites') || '[]');
+    return Array.isArray(value) ? value.filter(x=>typeof x==='string') : [];
+  } catch { return []; }
+}
+export function ModelFinder({ disabled, choose, current }: {disabled: boolean; current: Edition; choose: (choice: Choice) => void}) {
   const modal = useRef<HTMLDialogElement>(null);
   const input = useRef<HTMLInputElement>(null);
   const [query, setQuery] = useState('');
+  const [filter, select] = useState<'all' | 'here' | 'stars'>('all');
+  const [stars, setStars] = useState(favoriteModels);
+  const mark = (key: Edition, id: string) => key + ':' + id;
+  function toggle(key: string) {
+    const next = stars.includes(key) ? stars.filter(value=>value!==key) : [...stars, key];
+    setStars(next);
+    localStorage.setItem('hub.ai.favorites', JSON.stringify(next));
+  }
   const normal = (text: string) => text.toLowerCase().replace(/\s+/g, '');
   const results = shortcuts.filter(([key, id, name]) =>
+    (filter === 'all' || (filter === 'here' ? key===current : stars.includes(mark(key,id)))) &&
     normal(name + id + originals.find(([v]) => v === key)?.[1]).includes(normal(query)));
   useEffect(() => { if (disabled) modal.current?.close(); }, [disabled]);
   return <>
@@ -60,6 +75,7 @@ export function ModelFinder({ disabled, choose }: {disabled: boolean; choose: (c
       title="查找模型"
       onClick={() => {
         setQuery('');
+        select('all');
         modal.current?.showModal();
         modal.current!.querySelector('.ai-results')!.scrollTop = 0;
         input.current?.focus();
@@ -87,14 +103,25 @@ export function ModelFinder({ disabled, choose }: {disabled: boolean; choose: (c
           value={query} onInput={(e) => {setQuery(e.currentTarget.value); modal.current!.querySelector('.ai-results')!.scrollTop = 0;}} />
         <button aria-label="关闭查找" onClick={() => modal.current?.close()}><X size={18}/></button>
       </div>
+      <div class="ai-scope" role="group" aria-label="模型范围">
+        {(['all','here','stars'] as const).map(k=><button key={k} aria-pressed={filter===k}
+          onClick={()=>{ select(k); modal.current!.querySelector('.ai-results')!.scrollTop = 0; }}>
+          {{all:'全部',here:'当前版本',stars:'收藏'}[k]}
+        </button>)}
+      </div>
       <div class="ai-results" data-scroll-pane>
-        {results.map(([edition, id, name]) => <button key={edition + id} class="ai-result" disabled={disabled}
+        {results.map(([edition, id, name]) => <div class="ai-match" key={mark(edition,id)}>
+          <button class="ai-star" aria-label={'收藏'+name+' '+edition} title={stars.includes(mark(edition,id))?'取消收藏':'收藏模型'}
+            aria-pressed={stars.includes(mark(edition,id))} onClick={()=>toggle(mark(edition,id))}>
+            <Star size={17}/>
+          </button>
+          <button class="ai-result" disabled={disabled}
           onClick={() => { modal.current?.close(); choose({ edition, id, name }); }}>
           <strong>{name}</strong>
           {edition === '81' && <span>仅单人</span>}
           <span>{originals.find(([v]) => v === edition)?.[1]}</span><ChevronRight size={16}/>
-        </button>)}
-        {!results.length && <p role="status">没有匹配的预装模型</p>}
+        </button></div>)}
+        {!results.length && <p role="status">{filter==='stars' && !stars.length ? '点模型旁的星标即可收藏' : '没有匹配的预装模型'}</p>}
       </div>
     </dialog>
   </>;

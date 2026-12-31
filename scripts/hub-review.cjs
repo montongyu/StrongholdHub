@@ -45,11 +45,15 @@ module.exports = async (win) => {
     // A hidden Chromium surface can suspend the compositor between frames.
     await run('document.getAnimations().forEach(a=>a.finish())');
     await wc.capturePage();
-    const frame = wc.mainFrame.frames.find((f) => f.url.startsWith('hub-cycle://'));
+    const frame = wc.mainFrame.frames.find((f) => f.url.startsWith('hub-cycle://') || f.url.startsWith('http://127.0.0.1:'));
     if (frame)
       await frame.executeJavaScript(
         'document.getAnimations().filter(a=>a instanceof CSSTransition).forEach(a=>a.finish())',
       );
+    if (frame) {
+      await pause(340);
+      await wc.capturePage();
+    }
     await pause(160);
     const info = await run(
       `[innerWidth,innerHeight,document.querySelector('main').scrollWidth-document.querySelector('main').clientWidth,Array.from(document.images).filter(i=>!i.naturalWidth).map(i=>i.src)]`,
@@ -201,6 +205,22 @@ module.exports = async (win) => {
   if (process.argv.includes('--assistant-only')) {
     await run("window.dispatchEvent(new KeyboardEvent('keydown',{ctrlKey:true,code:'KeyU'}))");
     await shows('自动倒转');
+    await waitFor(() => run('document.querySelectorAll(".task-grid button").length>100'), 'quick roster ready');
+    await click('.roster-filters button[aria-label="3 阶"]');
+    assert.ok(await run(`document.querySelectorAll('.task-grid button').length>0 &&
+      [...document.querySelectorAll('.task-grid .rank')].every(el=>el.dataset.tier==='3')`));
+    await click('.task-grid button:enabled');
+    await click('.roster-filters button:last-child');
+    assert.equal(await run("document.querySelectorAll('.task-grid button').length"),1);
+    await click('.roster-filters button:first-child');
+    await click('.task-grid button:enabled');
+    await click('.task-grid button:enabled:not([aria-pressed=true])');
+    await shot('hub-quick', 1320, 850, 'light');
+    await shot('hub-quick-narrow', 360, 740, 'dark');
+    await click('.quick-selection button:last-child');
+    await shows('倒转名单 · 0');
+    win.setContentSize(1280,850);
+    await pause(300);
     await reviewAssistant();
     assert.deepEqual(errors, []);
     console.log('PASS embedded cycle workspace');
@@ -702,8 +722,24 @@ module.exports = async (win) => {
         assert.ok(models.includes('uabq_gf_split') && models.includes('alphaark_v040'));
         assert.ok(await aiFrame().executeJavaScript("!!document.querySelector('#btnRoiEditor') && !!document.querySelector('#btnPerceptPacket')"));
         await shot('hub-ai-page', 1440, 960, 'light');
-        if (process.argv.includes('--all-workbenches')) {
+        {
+          const inside = code => aiFrame().executeJavaScript(code);
+          assert.ok(await inside(`document.querySelector('.monitor').getBoundingClientRect().left <
+            document.querySelector('.rail').getBoundingClientRect().left`));
+          await inside("if(!document.querySelector('.hub-preferences').open) document.querySelector('.hub-preferences summary').click()");
+          assert.ok(await inside("!!document.querySelector('.hub-preferences[open] #chkAutoSellMuelsyse')"));
+          await inside("document.querySelector('.hub-preferences summary').click()");
           await click('.ai-find');
+          await click('.ai-scope button:nth-child(2)');
+          assert.ok(await run(`[...document.querySelectorAll('.ai-result')].every(b=>b.innerText.includes('0.8.41'))`));
+          await click('.ai-scope button:first-child');
+          const marked = await run("document.querySelector('.ai-star').getAttribute('aria-pressed')==='true'");
+          if (marked) await click('.ai-star');
+          await click('.ai-match:first-child .ai-star');
+          await click('.ai-scope button:last-child');
+          assert.ok(await run("document.querySelector('.ai-result').innerText.includes('血狼破军')"));
+          if (!marked) await click('.ai-star');
+          await click('.ai-scope button:first-child');
           await shot('hub-ai-search', 1280, 850, 'light');
           await click('.ai-search button');
           await shot('hub-ai-dark', 1280, 850, 'dark');
@@ -737,6 +773,11 @@ module.exports = async (win) => {
         assert.equal(await run("window.hub.workbench('read').then(s => s.busy)"), false);
       }
       if (key !== '41') await shot('hub-ai-' + key, 1320, 885, 'light');
+      if (key !== '41') assert.ok(await aiFrame().executeJavaScript(`(() => {
+        const rail=document.querySelector('.layout > .rail').getBoundingClientRect();
+        const stage=document.querySelector('.layout > :is(.monitor,.stage-col)').getBoundingClientRect();
+        return stage.right<=rail.left && rail.right<=innerWidth+1;
+      })()`), 'right-hand launch controls ' + key);
     }
     await run("window.hub.workbench('close')");
     await waitFor(() => run("window.hub.workbench('read').then(r=>r.phase==='off')"), 'workbench shutdown');
@@ -818,6 +859,13 @@ module.exports = async (win) => {
         `(()=>{const field=document.querySelector('${selector}');field.value='${next}';field.dispatchEvent(new Event('change',{bubbles:true}))})()`,
       );
     await shot('hub-full-cycle', 1280, 850, 'light');
+    assert.equal(await inside(`(()=>{
+      const cells = document.querySelectorAll('#bench-grid .slot-hit');
+      cells[0].focus();
+      cells[0].dispatchEvent(new KeyboardEvent('keydown',{key:'ArrowRight',bubbles:true}));
+      return document.activeElement===cells[1];
+    })()`),true);
+    assert.equal(await value('#jump-slots strong'), '未选择');
     for (const slot of [1, 2, 3]) await action('#bench-grid > :nth-child(' + slot + ') .slot-hit');
     assert.equal(await value('#jump-slots strong'), '3 / 10');
     await action('#manage-slots');

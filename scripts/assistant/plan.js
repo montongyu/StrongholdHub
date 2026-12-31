@@ -96,7 +96,8 @@ function prepareBench() {
 function reveal(el) {
   el.scrollIntoView({
     block: 'nearest',
-    behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth',
+    behavior: document.documentElement.hasAttribute('data-calm') ||
+      matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth',
   });
   el.classList.remove('spotlight');
   void el.offsetWidth;
@@ -435,6 +436,17 @@ export function setupPlan() {
   find('.cockpit-layout').before(find('.strategy-panel'));
   find('.shop-panel').before(find('.board-panel'));
   arrangeBoard();
+  $('bench-grid').addEventListener('keydown', event => {
+    if (event.ctrlKey || event.altKey || event.metaKey || !event.target.matches('.slot-hit')) return;
+    const slots = all('#bench-grid .slot-hit');
+    const index = slots.indexOf(event.target);
+    const columns = getComputedStyle($('bench-grid')).gridTemplateColumns.split(' ').length;
+    const next = { ArrowLeft: index - 1, ArrowRight: index + 1,
+      ArrowUp: index - columns, ArrowDown: index + columns, Home: 0, End: slots.length - 1 }[event.key];
+    if (next === undefined) return;
+    event.preventDefault();
+    slots[next]?.focus();
+  });
   arrangeTargets();
   arrangePicker();
   find('.shop-panel').before(find('.list-area'));

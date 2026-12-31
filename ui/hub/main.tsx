@@ -78,7 +78,7 @@ import { Finder, type Choice } from './finder';
 import './studio.css';
 import './finder.css';
 import './workspace.css';
-import { useLook, PaletteEditor } from './palette';
+import { useLook, PaletteEditor, syncFrame } from './palette';
 import type { Look } from '../../src/hub/palette';
 import './desktop.css';
 
@@ -476,6 +476,7 @@ function App() {
       document.documentElement.toggleAttribute('data-'+key, value);
       localStorage.setItem('hub.'+key, value ? 'yes' : 'no');
     }
+    document.querySelectorAll<HTMLIFrameElement>('iframe').forEach(syncFrame);
   }, [dense,calm]);
   const subRail = useRail<HTMLElement>(page, hidden);
   const pageRail = useRail<HTMLElement>(page, hidden);

@@ -74,6 +74,28 @@
     new MutationObserver(update).observe(button, { attributes: true, attributeFilter: ['class'] });
     update();
   }
+  // Keep the original controls and listeners. Only group optional preferences
+  // where the edition provides a separate manual settings section.
+  const prefs = byId('chkAutoSellMuelsyse')?.closest('#launchSettings .launch-options');
+  const heading = prefs?.querySelector(':scope > .section-title');
+  if (heading && !prefs.querySelector('#modeGrid, #brainZoneSwitch, #selModel, .action-bar')) {
+    const fold = document.createElement('details');
+    fold.className = 'hub-preferences';
+    const roomy = matchMedia('(min-width: 861px) and (min-height: 810px)');
+    const fit = () => { fold.open = roomy.matches; };
+    fit();
+    roomy.addEventListener('change', fit);
+    const summary = document.createElement('summary');
+    summary.textContent = heading.textContent.trim();
+    summary.addEventListener('click', () => roomy.removeEventListener('change', fit), { once: true });
+    heading.replaceWith(fold);
+    fold.append(summary, ...Array.from(prefs.children).filter(child => child !== fold));
+    prefs.classList.add('hub-options');
+    fold.addEventListener('toggle', () => {
+      if (fold.open && fold.matches(':focus-within')) fold.scrollIntoView({block: 'nearest'});
+    });
+  }
+
   const scrolling = new WeakMap();
   document.addEventListener('scroll', (event) => {
     const el = event.target === document ? document.documentElement : event.target;
