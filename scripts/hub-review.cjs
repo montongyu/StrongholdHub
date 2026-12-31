@@ -476,6 +476,95 @@ module.exports = async (win) => {
     console.log('PASS planning, previews, budget, sorting, keyboard and cooperative reports');
     return;
   }
+  if (process.argv.includes('--settings-only')) {
+    const snap = async (name,theme='light',w=1280,h=850) => {
+      await shot('hub-pref-'+name,w,h,theme);
+      const over = await run(`[...document.querySelectorAll('.settings-panel,.settings-nav,.settings-nav button,.pref-content,.pref-group,.pref-columns,.hex-row,.theme-modes,.theme-modes button,.option-row,.color-editor,.color-heading,.tone-unit,.shortcut-page,.settings-links,.settings-panel .actions')].filter(e=>e.scrollWidth>e.clientWidth+1).map(e=>e.className||e.innerText)`);
+      assert.deepEqual(over,[],name+' overflows: '+over);
+      assert.ok(await run(`(()=>{const b=document.querySelector('.settings-panel .primary'),r=b.getBoundingClientRect();return b.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2))})()`));
+    };
+    const tab = n=>click('.settings-nav button:nth-child('+n+')');
+    const input = (s,v)=>run(`(()=>{const field=document.querySelector(${JSON.stringify(s)});field.value=${JSON.stringify(v)};field.dispatchEvent(new Event("input",{bubbles:true}))})()`);
+    const look = ()=>run("JSON.parse(localStorage.getItem('hub.look.v1'))");
+    const storage = ()=>run("['strategy','appearance','hub.calm','hub.compact','hub.autoListen'].map(k=>localStorage.getItem(k))");
+    await click('.preferences-row [aria-label="设置"]');
+    await waitFor(()=>run('!!document.querySelector(".general-page")'),'preferences open');
+    await tab(2);
+    await click('.palette-reset');
+    await click('.settings-panel .primary');
+    await click('.preferences-row [aria-label="设置"]');
+    await snap('general');
+    const original = await storage();
+    await click('.theme-modes [data-mode=dark]');
+    await waitFor(()=>nativeTheme.themeSource==='dark','dark appearance');
+    await click('.pref-switch[aria-label="紧凑布局"]');
+    await click('.pref-switch[aria-label="减少动效"]');
+    await click('.listen-switch');
+    await click('.coin-step button:last-child');
+    await waitFor(()=>run('document.documentElement.hasAttribute("data-calm") && document.documentElement.hasAttribute("data-compact")'),'density and motion');
+    await snap('dark','dark',1080,750);
+    await click('.settings-panel .actions button:nth-child(2)');
+    await pause(180);
+    assert.deepEqual((await storage()).slice(0,4),original.slice(0,4));
+    await click('.theme-modes [data-mode=system]');
+    await waitFor(()=>nativeTheme.themeSource==='system','follow system');
+    await snap('small','light',360,740);
+    await run('document.documentElement.style.fontSize="22px"');
+    await snap('large','dark',390,750);
+    await run('document.documentElement.style.fontSize=""');
+    await tab(3);
+    await snap('links');
+    await tab(4);
+    await snap('keys','dark',1120,770);
+    await input('.shortcut-search input','Ctrl+I');
+    assert.equal(await run('document.querySelectorAll(".key-list>div").length'),1);
+    assert.match(await run('document.querySelector(".key-list").innerText'),/AI 代打/);
+    await click('.shortcut-search button');
+    await snap('keys-small','light',360,720);
+    await tab(5);
+    await snap('about','light',1080,720);
+    await run("localStorage.removeItem('hub.look.v1.saved')");
+    await tab(2);
+    const initial=await look();
+    await input('.custom-color input','#872adc');
+    assert.equal((await look()).color,'#872adc');
+    await click('.palette-reset');
+    await input('.hex-field input','AB');
+    assert.ok(await run('!!document.querySelector(".hex-error")'));
+    assert.deepEqual(await look(), initial);
+    for(const name of ['冰川蓝','暮光橙','鸢尾紫']){
+      await click('.colors [aria-label="'+name+'"]');
+      await click('.color-heading button');
+    }
+    await click('.my-looks [aria-label="重命名主题 1"]');
+    await input('.theme-rename input','日常');
+    await click('.theme-rename [type=submit]');
+    await tab(1);
+    await tab(2);
+    assert.equal(await run('document.querySelector(".my-looks .theme-name").innerText'),'日常');
+    await click('.colors [aria-label="翡翠绿"]');
+    await snap('palette');
+    await snap('palette-dark','dark',1110,740);
+    await run('document.documentElement.style.fontSize="22px"');
+    await snap('palette-large','light',360,740);
+    await run('document.documentElement.style.fontSize=""');
+    await click('.my-looks button[aria-label="删除主题 1"]');
+    assert.equal(await run('document.querySelectorAll(".my-looks>div").length'),2);
+    await click('.undo-theme');
+    assert.equal(await run('document.querySelectorAll(".my-looks>div").length'),3);
+    await click('.my-looks button');
+    assert.deepEqual(await look(),{color:'#007aff',radius:16,opacity:92,size:16});
+    for(let i=0;i<3;i++) await click('.my-looks button[aria-label="删除主题 1"]');
+    await click('.colors [aria-label="石墨黑"]');
+    await tab(1);
+    await tab(2);
+    await click('.settings-panel .actions button:nth-child(2)');
+    assert.deepEqual(await look(),initial);
+    await click('.settings-panel .primary');
+    assert.deepEqual(errors,[]);
+    console.log('PASS settings, appearance, search, filters, reset, saved looks, delete undo and layout');
+    return;
+  }
   if (process.argv.includes('--startup-only')) {
     await reviewStartup();
     assert.deepEqual(errors, []);
@@ -520,7 +609,7 @@ module.exports = async (win) => {
   await click('.colors [aria-label="翡翠绿"]');
   await waitFor(()=>run("JSON.parse(localStorage.getItem('hub.look.v1')).color==='#00896b'"),'green palette');
   await shot('hub-palette',1280,850,'light');
-  await run(`(()=>{const hex=document.querySelector('.hex-row input');hex.value='#ffdd11';hex.dispatchEvent(new Event('input',{bubbles:true}))})()`);
+  await run(`(()=>{const hex=document.querySelector('.hex-field input');hex.value='#ffdd11';hex.dispatchEvent(new Event('input',{bubbles:true}))})()`);
   await waitFor(()=>run("JSON.parse(localStorage.getItem('hub.look.v1')).color==='#ffdd11'"),'custom palette');
   await shot('hub-palette-small',360,720,'dark');
   assert.ok(await run("document.querySelector('dialog').scrollWidth<=document.querySelector('dialog').clientWidth+1"));
@@ -2018,9 +2107,7 @@ module.exports = async (win) => {
       ),
     'open strategy preferences',
   );
-  await run(
-    'const t=document.querySelector("dialog select");t.value="system";t.dispatchEvent(new Event("change",{bubbles:true}))',
-  );
+  await click('.theme-modes [data-mode=system]');
   await waitFor(() => nativeTheme.themeSource === 'system', 'follow system');
   assert.equal(await run('localStorage.getItem("appearance")'), 'system');
   await shot('hub-settings', 850, 695, 'light');

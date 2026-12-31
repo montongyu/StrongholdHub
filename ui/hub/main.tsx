@@ -78,11 +78,13 @@ import { Finder, type Choice } from './finder';
 import './studio.css';
 import './finder.css';
 import './workspace.css';
-import { useLook, PaletteEditor, syncFrame } from './palette';
+import { useLook, syncFrame } from './palette';
+import { SettingsView } from './settings';
 import type { Look } from '../../src/hub/palette';
 import './desktop.css';
 import './planning.css';
 import './tools.css';
+import './settings.css';
 
 const groups = [
   { title: '对局总览', icon: PanelsTopLeft, ids: [0, 1, 2] },
@@ -446,7 +448,7 @@ function App() {
     setReleaseStatus(!latest ? '检查失败，请稍后重试' :
       latest > appPreview ? '可下载预览版 '+latest : '暂无新版本');
   }
-  const [settingTab, settingsTo] = useState(0);
+  const [settingTab, settingsTo] = useState<'通用' | '调色盘'>('通用');
   const [expanded, expand] = useState(false);
   const [terrain, setTerrain] = useState(() => localStorage.getItem('hub.terrain') !== 'off');
   const hasTerrain = v && v.round < 14 && /^act3autochess_m\d\d$/.test(v.mapId ?? '');
@@ -710,7 +712,9 @@ function App() {
               ? '.trend-control'
               : panel === 'library'
                 ? '.library-query input'
-                : '.finder-field input, .line button',
+                : panel === 'settings'
+                  ? '.settings-nav button[aria-pressed="true"]'
+                  : '.finder-field input, .line button',
         )
         ?.focus();
     } else modal.current?.close();
@@ -736,7 +740,7 @@ function App() {
     }
     if (c === 'sidebar') hide(!hidden);
     if (c === 'settings' || c === 'palette') {
-      settingsTo(c === 'palette' ? 4 : 0);
+      settingsTo(c === 'palette' ? '调色盘' : '通用');
       show('settings');
     }
     if (c === 'find') show('find');
@@ -828,7 +832,14 @@ function App() {
         label: '设置',
         keywords: '策略偏好 保留金币 外观 快捷键 监听',
         icon: <Settings2 />,
-        run: () => { settingsTo(0); show('settings'); },
+        run: () => { settingsTo('通用'); show('settings'); },
+      },
+      {
+        id: 'palette',
+        label: '调色盘',
+        keywords: '强调色 颜色 主题 字体 圆角 玻璃',
+        icon: <Palette />,
+        run: () => { settingsTo('调色盘'); show('settings'); },
       },
       {
         id: 'theme',
@@ -1760,117 +1771,26 @@ function App() {
                 }}
               />
             ) : panel === 'settings' ? (
-              <>
-                <div class="settings-nav">
-                  {(['通用','调色盘','操作','快捷键','关于'] as const).map((n,idx) => {
-                    const i=[0,4,1,2,3][idx];
-                    return (
-                    <button key={n} aria-pressed={settingTab === i} onClick={()=>settingsTo(i)}>{n}</button>
-                  )})}
-                </div>
-                {settingTab === 0 && <>
-                <label>
-                  外观
-                  <select aria-label="外观" value={theme} onChange={(e) => setTheme(e.currentTarget.value)}>
-                    <option value="system">跟随系统</option>
-                    <option value="light">浅色</option>
-                    <option value="dark">深色</option>
-                  </select>
-                </label>
-                <div class="setting-options">
-                  <button aria-pressed={dense} onClick={()=>compact(!dense)}>紧凑布局</button>
-                  <button aria-pressed={calm} onClick={()=>reduce(!calm)}>减少动效</button>
-                </div>
-                <label>
-                  推荐偏好
-                  <select
-                    value={prefsState.mode}
-                    onChange={(e) => config({ ...prefsState, mode: e.currentTarget.value })}
-                  >
-                    {modes.map((x) => (
-                      <option>{x}</option>
-                    ))}
-                  </select>
-                </label>
-                <label>
-                  目标盟约
-                  <select
-                    value={prefsState.target}
-                    onChange={(e) => config({ ...prefsState, target: e.currentTarget.value })}
-                  >
-                    <option value="">不限</option>
-                    {targets.map((x) => (
-                      <option>{x}</option>
-                    ))}
-                  </select>
-                </label>
-                <label>
-                  保留金币
-                  <input
-                    type="number"
-                    min="0"
-                    max="99"
-                    value={prefsState.reserve}
-                    onChange={(e) => {
-                      const x = Math.max(0, Math.min(99, Math.floor(+e.currentTarget.value)));
-                      e.currentTarget.value = String(x);
-                      config({ ...prefsState, reserve: x });
-                    }}
-                  />
-                </label>
-                <label>
-                  启动时自动监听
-                  <button
-                    type="button"
-                    class="listen-switch"
-                    role="switch"
-                    aria-label="启动时自动监听"
-                    aria-checked={autoListen}
-                    onClick={() => rememberStartup(!autoListen)}
-                  >
-                    <span />
-                  </button>
-                </label>
-                <p>监听设置下次启动生效。回放保存在本机。</p>
-                </>}
-                {settingTab === 4 && <PaletteEditor {...appearance}/>}
-                {settingTab === 1 && <div class="settings-links">
-                  {([13,12,11,10] as const).map(i => <button onClick={()=>{show('');navigate(i);}}>
-                    {({13:'倒转策略与装备',12:'AI 模型与窗口校准',11:'保留名单',10:'助战档案'})[i]} <ChevronRight/>
-                  </button>)}
-                  <p>进入工具后单独启动。F9 可停止当前自动操作。</p>
-                </div>}
-                {settingTab === 2 && <div class="settings-links">
-                  {[['停止自动操作','F9'],['快捷查找','Ctrl K'],['切换导航','Ctrl B'],['设置','Ctrl ,'],['缩放','Ctrl ＋ / －'],
-                    ...pages.map(([n],i)=>[n,'Ctrl '+toolKey(i)])].map(([n,k])=><div>{n}<kbd>{k}</kbd></div>)}
-                </div>}
-                {settingTab === 3 && <div class="settings-links">
-                  <div>卫戍终端<strong>预览版 {appPreview} · x64</strong></div>
-                  <button disabled={releaseStatus===checking} onClick={checkUpdate}>
-                    检查更新<strong role="status">{releaseStatus}</strong>
-                  </button>
-                  <button onClick={()=>void api.release('open').catch(()=>setReleaseStatus('无法打开浏览器'))}>
-                    在 GitHub 查看发布记录 <span aria-hidden="true">↗</span>
-                  </button>
-                  <div>倒转助手<strong>2.1.8</strong></div>
-                  <div>AI 作战台<strong>5 个版本</strong></div>
-                  <div>实时引擎<strong>Live 0.4.1</strong></div>
-                </div>}
-                <div class="actions">
-                  {settingTab===0 && <button
-                    onClick={() => {
-                      setTheme('system'); compact(false); reduce(false);
-                      config(defaults);
-                      rememberStartup(true);
-                    }}
-                  >
-                    恢复通用默认
-                  </button>}
-                  <button class="primary" onClick={() => show('')}>
-                    完成
-                  </button>
-                </div>
-              </>
+              <SettingsView
+                initial={settingTab}
+                general={{ theme, dense, calm, autoListen, strategy: prefsState }}
+                apply={(next) => {
+                  if (next.theme !== undefined) setTheme(next.theme);
+                  if (next.dense !== undefined) compact(next.dense);
+                  if (next.calm !== undefined) reduce(next.calm);
+                  if (next.autoListen !== undefined) rememberStartup(next.autoListen);
+                  if (next.strategy) config(next.strategy);
+                }}
+                defaults={defaults}
+                appearance={appearance}
+                toolKey={toolKey}
+                status={releaseStatus}
+                checking={releaseStatus === checking}
+                check={checkUpdate}
+                releases={() => void api.release('open').catch(() => setReleaseStatus('无法打开浏览器'))}
+                visit={(i) => { show(''); navigate(i); }}
+                done={() => show('')}
+              />
             ) : (
               <>
                 {panel === 'live' && (

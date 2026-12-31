@@ -756,8 +756,8 @@ dialog label {
   padding: 12px 0;
   border-bottom: 1px solid var(--line);
 }
-dialog button.listen-switch,
-dialog button.listen-switch:not(:disabled):hover {
+dialog button.pref-switch,
+dialog button.pref-switch:not(:disabled):hover {
   justify-content: flex-start;
   width: 46px;
   height: 28px;
@@ -766,11 +766,11 @@ dialog button.listen-switch:not(:disabled):hover {
   border-radius: 18px;
   background: var(--muted);
 }
-dialog button.listen-switch[aria-checked='true'],
-dialog button.listen-switch[aria-checked='true']:not(:disabled):hover {
+dialog button.pref-switch[aria-checked='true'],
+dialog button.pref-switch[aria-checked='true']:not(:disabled):hover {
   background: var(--strong);
 }
-.listen-switch span {
+.pref-switch span {
   display: block;
   width: 22px;
   height: 22px;
@@ -779,7 +779,7 @@ dialog button.listen-switch[aria-checked='true']:not(:disabled):hover {
   box-shadow: 0 1px 4px #0003;
   transition: transform 160ms ease-out;
 }
-.listen-switch[aria-checked='true'] span {
+.pref-switch[aria-checked='true'] span {
   transform: translateX(18px);
 }
 dialog p {
