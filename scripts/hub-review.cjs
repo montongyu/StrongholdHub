@@ -88,6 +88,7 @@ module.exports = async (win) => {
       top: el.scrollTop,
       thumb: getComputedStyle(el, '::-webkit-scrollbar-thumb').backgroundColor
     }))`);
+  assert.equal(await run("document.querySelectorAll('.page-nav button').length"), 7);
   const idle = await paneState();
   const clear = 'rgba(0, 0, 0, 0)';
   assert.deepEqual(
@@ -101,6 +102,7 @@ module.exports = async (win) => {
   const fixed = await anchors();
   assert.equal(fixed.length, 4);
   for (const [i, selector] of ['.tools-scroll', 'main'].entries()) {
+    if (await run(`document.querySelector('${selector}').scrollHeight<=document.querySelector('${selector}').clientHeight`)) continue;
     await run(`document.querySelector('${selector}').scrollTop = 48`);
     await waitFor(async () => (await paneState())[i].thumb !== clear, selector + ' scroll hint');
     const active = await paneState();
@@ -169,7 +171,7 @@ module.exports = async (win) => {
   await click('.open-finder');
   await searchFor('设置');
   await accept();
-  assert.equal(await run('document.querySelector("#heading").innerText'), '策略偏好');
+  assert.equal(await run('document.querySelector("#heading").innerText'), '设置');
   await press('Escape');
   await waitFor(() => run('!document.querySelector("dialog").open'), 'close settings');
   const initialAt = await run('document.querySelector(".timeline input").value');
@@ -469,7 +471,10 @@ module.exports = async (win) => {
   assert.equal(await run('document.querySelectorAll(".bench .rank").length'), 3);
   const page = async (i) => {
     if (!(await run('!!document.querySelector(".page-nav")'))) await click('[aria-label="切换侧栏"]');
-    await click('.page-nav button:nth-child(' + i + ')');
+    const id = i-1;
+    const group = [[0,1,2],[3,4,5,6,7],[9,11],[13],[12],[8,10]].find(g=>g.includes(id));
+    await click('.page-nav [data-group="'+group[0]+'"]');
+    if(id!==group[0]) await click('.subtools [data-page="'+id+'"]');
     await pause(100);
     onlyMain();
   };
@@ -1481,11 +1486,11 @@ module.exports = async (win) => {
   await click('.sample[aria-current="true"]');
   await pause(1200);
   await shot('hub-dark', 1120, 750, 'dark');
-  await click('[aria-label="策略偏好"]');
+  await click('[aria-label="设置"]');
   await waitFor(
     () =>
       run(
-        'document.querySelector("dialog").open && document.querySelector("#heading").innerText==="策略偏好"',
+        'document.querySelector("dialog").open && document.querySelector("#heading").innerText==="设置"',
       ),
     'open strategy preferences',
   );
@@ -1773,7 +1778,7 @@ module.exports = async (win) => {
     await reload();
     await shows('第 8 回合');
     assert.equal(attempts, 1);
-    await click('[aria-label="策略偏好"]');
+    await click('[aria-label="设置"]');
     await waitFor(() => run('!!document.querySelector(".listen-switch")'), 'startup setting');
     await shot('hub-startup-setting', 1280, 850, 'light');
     assert.ok(

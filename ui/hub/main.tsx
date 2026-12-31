@@ -6,6 +6,9 @@ import {
   Radio,
   History,
   Settings2,
+  Settings,
+  PanelsTopLeft,
+  Briefcase,
   PanelLeft,
   ChevronLeft,
   ChevronRight,
@@ -69,6 +72,16 @@ import roster from '../../vendor/stronghold-lab/db.json';
 import { Finder, type Choice } from './finder';
 import './studio.css';
 import './finder.css';
+import './workspace.css';
+
+const groups = [
+  { title: '对局总览', icon: PanelsTopLeft, ids: [0, 1, 2] },
+  { title: '战术分析', icon: Swords, ids: [3, 4, 5, 6, 7] },
+  { title: '商店规划', icon: Store, ids: [9, 11] },
+  { title: '自动倒转', icon: RefreshCw, ids: [13] },
+  { title: 'AI 代打', icon: pages[12][1], ids: [12] },
+  { title: '工具箱', icon: Briefcase, ids: [8, 10] },
+];
 
 import type { Live, Probe } from '../../src/hub/live';
 type Unit = Position['board'][number] | Position['bench'][number] | Position['shop'][number];
@@ -385,6 +398,16 @@ function App() {
     }
   }
   const name = realtime ? '实时对局' : id < 0 ? rec?.name : samples[id][0];
+  const group = groups.find((g) => g.ids.includes(page)) || groups[0];
+  const [settingTab, settingsTo] = useState(0);
+  const [dense, compact] = useState(() => localStorage.getItem('hub.compact') === 'yes');
+  const [calm, reduce] = useState(() => localStorage.getItem('hub.calm') === 'yes');
+  useEffect(() => {
+    for (const [key,value] of [['compact',dense], ['calm',calm]] as const) {
+      document.documentElement.toggleAttribute('data-'+key, value);
+      localStorage.setItem('hub.'+key, value ? 'yes' : 'no');
+    }
+  }, [dense,calm]);
   const pageRail = useRail<HTMLElement>(page, hidden);
   useLayoutEffect(() => {
     const rail = pageRail.current;
@@ -728,8 +751,8 @@ function App() {
     entries.push(
       {
         id: 'settings',
-        label: '策略偏好',
-        keywords: '设置 保留金币',
+        label: '设置',
+        keywords: '策略偏好 保留金币 外观 快捷键 监听',
         icon: <Settings2 />,
         run: () => show('settings'),
       },
@@ -932,18 +955,19 @@ function App() {
               快捷查找<kbd>Ctrl K</kbd>
             </button>
             <nav class="page-nav" ref={pageRail} aria-label="分析工具">
-              {pages.map(([label, Icon], i) => (
-                <button
-                  key={label}
-                  title={label + '　Ctrl+' + toolKey(i)}
-                  class={i === page ? 'active' : ''}
-                  aria-current={i === page ? 'page' : undefined}
-                  onClick={() => navigate(i)}
-                >
-                  <Icon />
-                  {label}
+              {groups.map((g) => (
+                <button key={g.title} data-group={g.ids[0]}
+                  class={g === group ? 'active' : undefined}
+                  aria-current={g === group ? 'page' : undefined}
+                  onClick={() => navigate(g.ids[0])}>
+                  <g.icon />{g.title}
                 </button>
               ))}
+              <button disabled={busy} onClick={() => {
+                if (realtime) switchSource(false);
+                dismiss();
+                show('library');
+              }}><History />历史对局</button>
             </nav>
           </div>
           <div class="library-tools">
@@ -965,9 +989,9 @@ function App() {
               <ChevronRight />
             </button>
             <div class="preferences-row">
-              <button aria-label="策略偏好" onClick={() => command('settings')}>
-                <SlidersHorizontal />
-                策略偏好
+              <button aria-label="设置" title="设置  Ctrl+," onClick={() => {settingsTo(0);command('settings');}}>
+                <Settings />
+                设置
               </button>
               <button
                 class="appearance"
@@ -992,6 +1016,12 @@ function App() {
           >
             <PanelLeft />
           </button>
+        )}
+        {group.ids.length > 1 && (
+          <nav class="subtools" aria-label={group.title}>
+            {group.ids.map((id) => <button data-page={id} key={id} aria-pressed={id === page}
+              title={'Ctrl+'+toolKey(id)} onClick={() => navigate(id)}>{pages[id][0]}</button>)}
+          </nav>
         )}
         {error && (
           <div class="notice" role="alert">
@@ -1534,7 +1564,7 @@ function App() {
                       : panel === 'library'
                         ? '回放库'
                         : panel === 'settings'
-                          ? '策略偏好'
+                          ? '设置'
                           : panel === 'live'
                             ? '连接实时对局'
                             : '停止监听？'}
@@ -1614,6 +1644,12 @@ function App() {
               />
             ) : panel === 'settings' ? (
               <>
+                <div class="settings-nav">
+                  {['通用','操作','快捷键','关于'].map((n,i) => (
+                    <button key={n} aria-pressed={settingTab === i} onClick={()=>settingsTo(i)}>{n}</button>
+                  ))}
+                </div>
+                {settingTab === 0 && <>
                 <label>
                   外观
                   <select aria-label="外观" value={theme} onChange={(e) => setTheme(e.currentTarget.value)}>
@@ -1622,6 +1658,10 @@ function App() {
                     <option value="dark">深色</option>
                   </select>
                 </label>
+                <div class="setting-options">
+                  <button aria-pressed={dense} onClick={()=>compact(!dense)}>紧凑布局</button>
+                  <button aria-pressed={calm} onClick={()=>reduce(!calm)}>减少动效</button>
+                </div>
                 <label>
                   推荐偏好
                   <select
@@ -1672,15 +1712,33 @@ function App() {
                     <span />
                   </button>
                 </label>
-                <p>监听设置下次启动生效。逐局保存回放，不录像、不操作游戏。</p>
+                <p>监听设置下次启动生效。回放保存在本机。</p>
+                </>}
+                {settingTab === 1 && <div class="settings-links">
+                  {([13,12,11,10] as const).map(i => <button onClick={()=>{show('');navigate(i);}}>
+                    {({13:'倒转策略与装备',12:'AI 模型与窗口校准',11:'保留名单',10:'助战档案'})[i]} <ChevronRight/>
+                  </button>)}
+                  <p>进入工具后单独启动。F9 可停止当前自动操作。</p>
+                </div>}
+                {settingTab === 2 && <div class="settings-links">
+                  {[['停止自动操作','F9'],['快捷查找','Ctrl K'],['切换侧栏','Ctrl B'],['设置','Ctrl ,'],['缩放','Ctrl ＋ / －'],
+                    ...pages.map(([n],i)=>[n,'Ctrl '+toolKey(i)])].map(([n,k])=><div>{n}<kbd>{k}</kbd></div>)}
+                </div>}
+                {settingTab === 3 && <div class="settings-links">
+                  <div>卫戍终端<strong>Windows x64</strong></div>
+                  <div>倒转助手<strong>2.1.8</strong></div>
+                  <div>AI 作战台<strong>5 个版本</strong></div>
+                  <div>实时引擎<strong>Live 0.4.1</strong></div>
+                </div>}
                 <div class="actions">
                   <button
                     onClick={() => {
+                      setTheme('system'); compact(false); reduce(false);
                       config(defaults);
                       rememberStartup(true);
                     }}
                   >
-                    恢复默认
+                    恢复通用默认
                   </button>
                   <button class="primary" onClick={() => show('')}>
                     完成
