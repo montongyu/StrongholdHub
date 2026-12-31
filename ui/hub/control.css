@@ -178,6 +178,10 @@
   animation: ai-rotate .8s linear infinite;
 }
 @keyframes ai-rotate { to { transform: rotate(360deg); } }
+.ai-session { display:flex; flex-wrap:wrap; gap:6px 16px; align-items:center; padding:8px 14px; border-radius:14px; background:var(--pane); }
+.ai-session button { margin-left:auto; }
+.ai-session summary { cursor:pointer; color:var(--blue); }
+.ai-session details[open] { flex-basis:100%; line-height:1.7; }
 .original-body {
   flex: 1;
   position: relative;

@@ -41,6 +41,12 @@ const shortcuts: [Edition, string, string][] = [
   ['82', 'models/solo20_tiny3_facing.onnx', 'Tiny3 · 朝向'],
 ];
 
+export function recommended(model: 'pojun' | 'p2' | 'damaztic' | 'v8'): Choice {
+  const name = {pojun:'血狼破军',p2:'血狼 P2 超叠',damaztic:'变形者集群专精',v8:'V8 通才'}[model];
+  const [edition,id] = shortcuts.find(([, ,label])=>label===name)!;
+  return {edition,id,name};
+}
+
 export function ModelFinder({ disabled, choose }: {disabled: boolean; choose: (choice: Choice) => void}) {
   const modal = useRef<HTMLDialogElement>(null);
   const input = useRef<HTMLInputElement>(null);

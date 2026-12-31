@@ -5,7 +5,7 @@ import type { SupportCatalog } from '../../src/hub/market-catalog';
 import type { BenchState, Edition } from '../../src/hub/workbench';
 import { currentPreset } from './keep';
 import { Tier } from './tier';
-import { originals, ModelFinder, type Choice } from './workbench/models';
+import { recommended, originals, ModelFinder, type Choice } from './workbench/models';
 import './control.css';
 
 function useTask<T>(endpoint: Endpoint<T>) {
@@ -117,6 +117,15 @@ export function AiPage() {
     return () => { window.removeEventListener('message', onPick); clearTimeout(timer); };
   }, [choice, loading, status?.edition, status?.url, status?.busy, status?.phase]);
 
+  const session = status?.session;
+  const advice = session?.suggestion;
+  const modelLocked = changing || !!choice || !!status?.busy || !!status?.detached || !status;
+  function choose(item: Choice) {
+    if (modelLocked) return;
+    announce('');
+    pick(item);
+    if (item.edition !== status?.edition || !status.url) void switchTo(item.edition);
+  }
   async function switchTo(key: Edition) {
     if (status?.busy || changing) return;
     wanted.current = key;
@@ -138,12 +147,7 @@ export function AiPage() {
             <option key={key} value={key}><span>版本 {name}</span><span>{models}</span></option>
           ))}
         </select>
-        <ModelFinder disabled={changing || !!choice || !!status?.busy || !!status?.detached || !status}
-          choose={(item) => {
-            announce('');
-            pick(item);
-            if (item.edition !== status?.edition || !status.url) void switchTo(item.edition);
-          }} />
+        <ModelFinder disabled={modelLocked} choose={choose} />
         {status?.url && <button class="text workbench-view" disabled={!!choice}
           aria-label={status.detached ? '嵌回终端' : '独立窗口'} title={status.detached ? '嵌回终端' : '独立窗口'} onClick={() =>
           void window.hub.workbench(status.detached ? 'embed' : 'detach').then(set)}>
@@ -157,6 +161,18 @@ export function AiPage() {
         )}
       </div>
       {status?.blocked && <div role="status">自动倒转运行中，请先停止倒转再启动代打。</div>}
+      {session && (session.round || session.bans || session.waiting) && <div class="ai-session">
+        <strong>实时 · {session.play==='coop'?'联机':session.play==='solo'?'单人':'同步中'}{session.round ? ' R'+session.round : ''}</strong>
+        <span role="status">{session.waiting ? (session.waiting==='refill'?'等待装备补位':'等待交易回执') :
+          session.phase==='battle'?'战斗中':session.ready==='sent'?'就绪已发送':session.ready==='confirmed'?'已就绪':
+          session.ready==='cancelled'?'已取消就绪':session.gold!=null ?
+          session.gold+' 金'+(session.free!=null?' · 免费 '+session.free+' 次':'')+
+          (session.last?' · '+({buy:'买入',sell:'卖出',gear:'装备',refresh:'刷新'})[session.last]+'已确认':''):'等待商店同步'}</span>
+        {session.bans ? <details><summary>{session.bans.source==='room'?'房间预选':'本局禁用'}</summary>
+          <div>{session.bans.core.join(' · ')}<br/>{session.bans.extra.join(' · ')}</div></details> : <span>Ban 待同步</span>}
+        {advice && <button class="text" disabled={modelLocked} title={advice.reason}
+          onClick={()=>choose(recommended(advice.model))}>选用 {recommended(advice.model).name}</button>}
+      </div>}
       <div class="original-body">
         {status?.detached ? <div class="original-state">
           <button class="primary" onClick={() => void window.hub.workbench('detach')}>显示作战台窗口</button>

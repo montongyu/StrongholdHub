@@ -5,6 +5,10 @@ import { join, resolve } from 'node:path';
 import { createInterface } from 'node:readline';
 import type { controls } from './control';
 
+import { aiSession, startConflict } from './ai-session';
+import type { Bans } from './bans';
+import type { TradeSource } from './trade';
+
 export const editions = ['41', '39', '38', '82', '81'] as const;
 export type Edition = typeof editions[number];
 export type BenchState = {
@@ -15,10 +19,13 @@ export type BenchState = {
   blocked?: boolean;
   detached?: boolean;
   message?: string;
+  session?: ReturnType<typeof aiSession>;
 };
 
 export function installWorkbench(root: string, getWindow: () => BrowserWindow | null,
-                                 jobs: ReturnType<typeof controls>, check: boolean) {
+                                 jobs: ReturnType<typeof controls>, check: boolean,
+                                 trade: TradeSource, bans: () => Bans | undefined) {
+  const session = () => aiSession(trade, bans());
   const archive = existsSync(join(root, 'workbench.zip'))
     ? join(root, 'workbench.zip') : join(root, 'release/coop-kit/workbench.zip');
   const model = resolve(root, '../Stronghold/AI/arknights-stronghold-ai/stronghold_maa/models/local_solo2801.onnx');
@@ -100,12 +107,13 @@ export function installWorkbench(root: string, getWindow: () => BrowserWindow | 
         state = { phase: 'ready', edition, url: 'http://127.0.0.1:' + msg.port + '/' };
       }
       if (msg.event === 'claim' && /^[a-f0-9]{24}$/.test(msg.token)) {
-        const granted = !check && state.phase === 'ready' && jobs.available();
+        const reason = startConflict(session(), msg.mode, msg.play);
+        const granted = !reason && !check && state.phase === 'ready' && jobs.available();
         if (granted) {
           jobs.claim(stop);
           lease = msg.token;
         }
-        worker.stdin.write(JSON.stringify({ token: msg.token, granted }) + '\n');
+        worker.stdin.write(JSON.stringify({ token: msg.token, granted, reason }) + '\n');
       } else if (msg.event === 'release' && lease && msg.token === lease) {
         jobs.release(stop);
         lease = '';
@@ -140,6 +148,6 @@ export function installWorkbench(root: string, getWindow: () => BrowserWindow | 
       else close();
     }
     if (action === 'stop') stop();
-    return { ...state, detached: !!panel, busy: !!lease, blocked: !lease && !jobs.available() };
+    return { ...state, session: check ? undefined : session(), detached: !!panel, busy: !!lease, blocked: !lease && !jobs.available() };
   });
 }

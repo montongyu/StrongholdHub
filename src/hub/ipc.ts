@@ -64,7 +64,7 @@ export function installHub(
     ctx.trade,
   );
   installAssistant(root, getWindow, catalog, control, process.argv.includes('--hub-check'), ctx.trade);
-  installWorkbench(root, getWindow, control, process.argv.includes('--hub-check'));
+  installWorkbench(root, getWindow, control, process.argv.includes('--hub-check'), ctx.trade, ctx.bans);
   for (const tool of ['cycle'] as const) {
     ipcMain.handle('hub:' + tool, (event, command, options) => {
       const owner = getWindow();

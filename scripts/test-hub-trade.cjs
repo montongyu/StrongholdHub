@@ -77,6 +77,22 @@ for (const scenario of ['valid', 'moved', 'timeout']) {
   if (moved) assert.equal(r,null);
   else assert.equal(r.gear[1],'变形同构体');
 }
+{
+  const { aiSession, startConflict } = require('../dist/hub/ai-session');
+  const real = {match:8,round:7,seat:1,play:'coop',phase:'prep',state:'idle'};
+  const source = {ready:()=>real,read:()=>({...real,gold:17,freeRefreshes:0})};
+  const bans = {playMode:'coop',match:8,core:['炎','A','B','C','D'],extra:['远见','F','G','H','I'],strategy:'变形同构'};
+  const view = aiSession(source,bans);
+  assert.equal(view.gold,17);
+  assert.equal(view.suggestion.model,'v8');
+  assert.equal(aiSession(source,{...bans,match:7}).bans,undefined);
+  assert.ok(startConflict(view,'auto','solo'));
+  assert.equal(startConflict(view,'auto','coop'),'');
+  assert.equal(startConflict(view,'check','solo'),'');
+  assert.ok(startConflict({...view,waiting:'request'},'auto','coop'));
+  assert.ok(startConflict({...view,ready:'confirmed'},'single','coop'));
+  assert.equal(aiSession({...source,read:()=>({match:7,round:7,seat:1,gold:33})}).gold,undefined);
+}
 const gearReceipts = [];
 let free = 0, paid = 0;
 for (const name of ['v3_1_1-multi-full', 'v3_1_1-single-full', 'v3_1-multi-no300']) {

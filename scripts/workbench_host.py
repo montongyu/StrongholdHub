@@ -35,12 +35,15 @@ def main():
                 token = secrets.token_hex(12)
                 with pending:
                     leases[token] = None
-                    send("claim", token=token)
+                    play = payload.get("play_mode")
+                    if play not in ("solo", "coop"):
+                        play = "coop" if payload.get("coop") is True else None
+                    send("claim", token=token, mode=payload.get("mode"), play=play)
                     pending.wait_for(lambda: leases[token] is not None or closing.is_set(), 4)
-                    granted = leases.pop(token)
-                if not granted or closing.is_set():
+                    reply = leases.pop(token) or {}
+                if not reply.get("granted") or closing.is_set():
                     send("release", token=token)
-                    return False, "请先停止其他自动操作"
+                    return False, reply.get("reason") or "请先停止其他自动操作"
                 try:
                     return super().start_task(payload)
                 finally:
@@ -114,7 +117,7 @@ def main():
             elif isinstance(command, dict):
                 with pending:
                     if command["token"] in leases:
-                        leases[command["token"]] = command["granted"]
+                        leases[command["token"]] = command
                         pending.notify_all()
     finally:
         closing.set()
