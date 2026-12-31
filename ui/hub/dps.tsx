@@ -8,7 +8,7 @@ import { Tier } from './tier';
 import './dps.css';
 
 type Operator = Catalog['operators'][number];
-type Reply = { seq: number; result?: CalcResult; error?: string };
+type Reply = { seq: number; ranking?: {id:string; name:string; dps:number; approx:boolean}[]; result?: CalcResult; error?: string };
 const format = (value: number) =>
   Number.isFinite(value) ? value.toLocaleString('zh-CN', { maximumFractionDigits: 1 }) : '—';
 const portrait = (id: string) => '../../../assets/operator-avatars/' + encodeURIComponent(id) + '.png';
@@ -473,6 +473,13 @@ function Lab({
                     <p>{note}</p>
                   ))}
                 </details>
+                {reply?.ranking && reply.ranking.length>1 && <details class="skill-compare">
+                  <summary>同配置技能对比 · 理论 DPS</summary>
+                  {reply.ranking.map(s=><button key={s.id} aria-pressed={input.skillId===s.id}
+                    onClick={()=>{if(s.id!==input.skillId) update({skillId:s.id})}}>
+                    <span>{s.name}</span><b>{s.approx?'≈ ':''}{format(s.dps)}</b>
+                  </button>)}
+                </details>}
               </>
             )}
           </div>

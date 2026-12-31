@@ -1,3 +1,15 @@
+.turn-picker,.round-peaks { display:flex; gap:6px; flex-wrap:wrap; margin-block:8px; }
+.round-peaks:empty { display:none; }
+.turn-picker button,.round-peaks button,.skill-compare button {
+  min-height:36px; padding:.42rem .75rem; border-radius:11px; color:var(--label);
+  background:color-mix(in srgb,var(--label) 6%,transparent);
+}
+.turn-picker { justify-content:center; }
+.turn-picker button { min-width:44px; font-size:1.2rem; }
+.skill-compare button { width:100%; display:flex; justify-content:space-between; gap:10px; margin-top:6px; }
+:is(.turn-picker,.round-peaks,.skill-compare) button:is(:hover,[aria-pressed=true]) {
+  color:var(--blue); background:color-mix(in srgb,var(--blue) 13%,transparent);
+}
 .sidebar .page-nav { gap: .34rem; }
 .sidebar .page-nav button { min-height: 42px; font-weight: 540; }
 .sidebar .page-nav button:nth-child(6) { margin-top: 10px; }

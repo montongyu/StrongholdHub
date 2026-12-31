@@ -14,8 +14,10 @@ export function ManualBoard({ view, base, rec }: { view: Position; base: Request
   const locks = base.manual!.locks;
   const original = board.map((u) => u.id);
   const initial = base.manual!.targets;
-  const [history, write] = useState(() =>
-    initial.length ? [original, layoutOrder(board, initial)] : [original],
+  type Edit = { order: number[]; turns: Record<number,number> };
+  const start: Edit = { order: original, turns: {} };
+  const [history, write] = useState<Edit[]>(() =>
+    initial.length ? [start, { order: layoutOrder(board, initial), turns: {} }] : [start],
   );
   const [cursor, seek] = useState(history.length - 1);
   const [selected, select] = useState<number>();
@@ -23,11 +25,14 @@ export function ManualBoard({ view, base, rec }: { view: Position; base: Request
   const drag = useRef<number | undefined>(undefined);
   const [request, run] = useState<Request>();
   const [peek, preview] = useState(false);
-  const active = history[cursor];
+  const {order: active, turns} = history[cursor];
+  const facings: Manual['facings'] = board.flatMap(u =>
+    turns[u.id] != null && turns[u.id] !== u.dn ? [[u.id, turns[u.id]]] : []);
   const fixed = (u: (typeof board)[number]) => protectedUnit(u, locks);
   const targets: Manual['targets'] = active.flatMap((id, i) =>
     id !== original[i] ? [[id, original[i]]] : [],
   );
+  const changed = new Set([...targets, ...facings].map(([id])=>id)).size;
   const map = view.mapId?.match(/^act3autochess_(m\d\d)$/)?.[1];
   const image = map ? '../../../assets/maps/tunlab/maps/' + map + '-initial.webp' : '';
   function reset(next: number) {
@@ -47,23 +52,23 @@ export function ManualBoard({ view, base, rec }: { view: Position; base: Request
     const next = active.map((id) => (id === a ? b : id === b ? a : id));
     append(next);
   }
-  function append(next: number[]) {
-    const list = [...history.slice(Math.max(0, cursor - 49), cursor + 1), next];
+  function append(order: number[], changes = turns) {
+    const list = [...history.slice(Math.max(0, cursor - 49), cursor + 1), {order, turns:changes}];
     write(list);
     reset(list.length - 1);
   }
   const picked = board.find((u) => u.id === selected);
   const movable = board.filter((u) => !fixed(u)).length;
   const hint =
-    movable < 2
-      ? '可移动干员不足两名'
+    movable < 1
+      ? '本轮干员均受保护'
       : peek
         ? '原阵站位'
         : picked
-          ? picked.n + ' · 选择交换对象'
-          : targets.length
-            ? '已调整 ' + targets.length + ' 名干员'
-            : '点选两名干员，或拖动交换';
+          ? picked.n + (movable>1 ? ' · 转向或换位' : ' · 转向')
+          : changed
+            ? '已调整 ' + changed + ' 名干员'
+            : '点选转向，拖动或再选一人换位';
   return (
     <>
       <div class="manual-toolbar">
@@ -82,25 +87,36 @@ export function ManualBoard({ view, base, rec }: { view: Position; base: Request
         <button
           aria-label="重置站位"
           title="重置"
-          disabled={!targets.length}
+          disabled={!changed}
           onClick={() => {
-            write([original]);
+            write([start]);
             reset(0);
           }}
         >
           <RotateCcw />
         </button>
       </div>
+      {picked && picked.dn >= 0 && !peek && <div class="turn-picker" role="group" aria-label="干员朝向">
+        {['上','右','下','左'].map((name,dir) => (
+          <button aria-label={'朝'+name} aria-pressed={(turns[picked.id] ?? picked.dn)===dir}
+            onClick={()=>{
+              if ((turns[picked.id] ?? picked.dn)===dir) return;
+              append(active, {...turns, [picked.id]:dir});
+              select(picked.id);
+            }}>{'↑→↓←'[dir]}</button>
+        ))}
+      </div>}
       <div class="board manual-board" aria-label={peek ? '原阵站位' : '手动换位'} role="group">
         {image && <div class="land" style={{ backgroundImage: 'url("' + image + '")' }} />}
         <div class="grid">
           {board.map((u) => {
             const dest = peek ? u : board[active.indexOf(u.id)];
             const frozen = fixed(u);
+            const dir = peek ? u.dn : (turns[u.id] ?? u.dn);
             const label = [
               u.n,
               7 - dest.x + '行' + (dest.y - 1) + '列',
-              u.d,
+              ['朝上','朝右','朝下','朝左'][dir] ?? u.d,
               frozen ? '保护中' : selected === u.id ? '取消选择' : '交换位置',
             ].join(' · ');
             return (
@@ -111,7 +127,7 @@ export function ManualBoard({ view, base, rec }: { view: Position; base: Request
                 aria-label={label}
                 style={{ left: ((dest.y - 1.5) * 100) / 9 + '%', top: (6.5 - dest.x) * 20 + '%' }}
                 aria-pressed={selected === u.id}
-                data-adjusted={dest.id !== u.id}
+                data-adjusted={dest.id !== u.id || dir !== u.dn}
                 data-over={over === u.id}
                 disabled={frozen || peek}
                 draggable={!frozen && !peek}
@@ -151,7 +167,7 @@ export function ManualBoard({ view, base, rec }: { view: Position; base: Request
                   )}
                   <Tier value={u.lv} />
                 </span>
-                {u.dn >= 0 && <i class="dir" style={{ transform: 'rotate(' + u.dn * 90 + 'deg)' }} />}
+                {u.dn >= 0 && <i class="dir" style={{ transform: 'rotate(' + dir * 90 + 'deg)' }} />}
                 {frozen && <b>{u.star ? <ChevronsUp /> : <LockKeyhole />}</b>}
               </button>
             );
@@ -162,7 +178,7 @@ export function ManualBoard({ view, base, rec }: { view: Position; base: Request
         <button
           class="text"
           aria-pressed={peek}
-          disabled={!targets.length}
+          disabled={!changed}
           onClick={() => {
             preview(!peek);
             select(undefined);
@@ -172,17 +188,18 @@ export function ManualBoard({ view, base, rec }: { view: Position; base: Request
         </button>
         <button
           class="primary"
-          disabled={!targets.length || peek}
+          disabled={!changed || peek}
           onClick={() => {
             select(undefined);
-            run(request ? undefined : { ...base, manual: { locks, targets } });
+            run(request ? undefined : { ...base, manual: { locks, targets, facings } });
           }}
         >
           <Swords />
           {request ? '收起推演' : '对比推演'}
         </button>
       </div>
-      {rec && typeof base.step === 'number' && (
+      {!!facings.length && <p>转向仅用于本次推演，恢复原朝向后可保存站位。</p>}
+      {!facings.length && rec && typeof base.step === 'number' && (
         <Layouts
           rec={rec}
           index={base.step}

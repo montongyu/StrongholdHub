@@ -94,6 +94,17 @@ try {
     [72, 30],
   ];
   const manual = (targets, locks = [], before = s) => arrange({ before }, { targets, locks });
+  const facing = s.board.find(u => u.uid === 30).dir;
+  const next = (facing + 1) % 4;
+  const turn = (facings, locks = [], targets = []) => arrange({before:s}, {targets,locks,facings});
+  const turned = turn([[30,next]]);
+  assert.equal(turned.after.board.find(u=>u.uid===30).dir,next);
+  assert.equal(s.board.find(u=>u.uid===30).dir,facing);
+  assert.equal(turn([[30,next]],[],targets).after.board.find(u=>u.uid===30).dir,next);
+  for (const bad of [[[30,next],[30,next]],[[30,4]],[[30,-1]],[[30,facing]],[[99999,0]],null])
+    assert.ok(turn(bad).error);
+  assert.ok(turn([[30,next]],[30]).error);
+  assert.ok((await compare(host,turned,signal)).after);
   const moved = manual(targets);
   const verified = await compare(host, moved, signal);
   assert.equal(verified.before.meanLeaks, r.before.meanLeaks);

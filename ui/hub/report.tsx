@@ -237,6 +237,16 @@ export function Report({ rec, index, marks, jump }: Props) {
           </button>
         ))}
       </div>
+      <div class="round-peaks" role="group" aria-label="重点回合">
+        {([['leaks','漏怪'],['loss','损血'],['balance','结余']] as const).map(([key,title])=>{
+          const best = rows.reduce((i,r,j) => (r[key] ?? 0) > (rows[i]?.[key] ?? 0) ? j : i,-1);
+          if (best<0) return null;
+          return <button aria-pressed={at===best} key={key} onClick={()=>{
+            if(key==='leaks') pick(3);
+            select(best);
+          }}>R{rows[best].round} · 最高{title} {rows[best][key]}</button>
+        })}
+      </div>
       <div class={'trend trend-' + field}>
         <div class="trend-position">
           <button aria-label="查看上一回合" disabled={at === 0} onClick={() => select(at - 1)}>

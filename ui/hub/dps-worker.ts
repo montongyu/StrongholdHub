@@ -38,7 +38,15 @@ self.onmessage = ({ data }: { data: { input: CalcInput; seq: number } }) => {
   try {
     const result = calculate(input);
     if (!Number.isFinite(result.totalDamage.value)) throw Error();
-    postMessage({ seq, result });
+    const op = catalog.operators.find(o => o.id === input.charId);
+    const ranking = (op?.skills ?? []).flatMap(skill => {
+      try {
+        const calc = skill.id === input.skillId ? result : calculate({...input, skillId:skill.id});
+        const dps = calc.totalDamage.value / calc.totalDamage.durationSec;
+        return Number.isFinite(dps) ? [{...skill,dps,approx:calc.accuracy==='approx'}] : [];
+      } catch { return []; }
+    }).sort((a,b)=>b.dps-a.dps);
+    postMessage({ seq, result, ranking });
   } catch {
     postMessage({ seq, error: '该配置无法计算，请更换技能或装备' });
   }

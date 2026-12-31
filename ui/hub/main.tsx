@@ -1031,7 +1031,7 @@ function App() {
               title={'Ctrl+'+toolKey(id)} onClick={() => navigate(id)}>{pages[id][0]}</button>)}
             {page===0 && !!banned?.length && (
               <button class="ban-glance" title={'本局禁用 '+banned.join('、')} onClick={()=>navigate(1)}>
-                禁用 {banned.join(' · ')}
+                禁用 {banned.slice(0, 2).join(' · ')}{banned.length > 2 && ` +${banned.length-2}`}
               </button>
             )}
           </nav>

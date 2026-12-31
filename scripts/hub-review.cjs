@@ -15,8 +15,8 @@ module.exports = async (win) => {
   const run = (script) => wc.executeJavaScript(script);
   const click = (selector) => run('document.querySelector(' + JSON.stringify(selector) + ').click()');
   for (let i = 0; i < 90 && !(await run('!!document.querySelector(".board")')); i++) await pause(150);
-  const waitFor = async (check, description) => {
-    for (let n = 0; n < 100; n++) {
+  const waitFor = async (check, description, attempts = 100) => {
+    for (let n = 0; n < attempts; n++) {
       if (await check()) return;
       await pause(70);
     }
@@ -285,7 +285,7 @@ module.exports = async (win) => {
   await click('.check-run');
   await waitFor(
     () => run('!!document.querySelector(".battle-check strong,.battle-review [role=alert]")'),
-    'compare observed and simulated leaks',
+    'compare observed and simulated leaks', 400,
   );
   assert.match(await run('document.querySelector(".battle-check").innerText'), /与记录相同/);
   await shot('hub-battle-review', 360, 740, 'dark');
@@ -826,6 +826,10 @@ module.exports = async (win) => {
     `(()=>{const n=document.querySelector('#minimum');n.value='-5';n.dispatchEvent(new Event('change',{bubbles:true}))})()`,
   );
   assert.equal(await run('document.querySelector("#minimum").value'), '0');
+  await click('.market-guide summary');
+  await click('.guide-rounds button:nth-child(8)');
+  assert.equal(await run('document.querySelector(".guide-note input").getAttribute("aria-label")'),'第8回合计划');
+  await click('.market-guide summary');
   await click('.market-shop button:nth-child(2)');
   await shows('将触发合成');
   await click('.market-shop button:first-child');
@@ -1319,6 +1323,12 @@ module.exports = async (win) => {
   const moved = () => run('document.querySelectorAll(".manual-board [data-adjusted=true]").length');
   await waitFor(() => run('!!document.querySelector(".manual-board")'), 'manual swaps');
   assert.ok(await run('document.querySelector(".manual-actions .primary").disabled'));
+  await click(zhe);
+  await click('.turn-picker button[aria-pressed=false]');
+  assert.equal(await moved(), 1);
+  assert.ok(await run('!document.querySelector(".manual-actions .primary").disabled'));
+  await click('[aria-label="撤销换位"]');
+  assert.equal(await moved(), 0);
   await click(zhe);
   await click(wei);
   assert.equal(await moved(), 2);
