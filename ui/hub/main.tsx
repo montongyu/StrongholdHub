@@ -3,6 +3,7 @@ import { preview as appPreview } from '../../src/hub/version';
 import { useState, useMemo, useEffect, useLayoutEffect, useRef } from 'preact/hooks';
 import {
   Palette,
+  Route,
   Map as MapIcon,
   Maximize2,
   Minimize2,
@@ -86,6 +87,7 @@ import './planning.css';
 import './tools.css';
 import './settings.css';
 import './overview.css';
+import { Patrol, BoardPath, type Pin } from './patrol-view';
 
 const groups = [
   { title: '对局总览', icon: PanelsTopLeft, ids: [0, 1, 2] },
@@ -187,6 +189,8 @@ function WaitingBoard() {
 
 function Field({
   v,
+  route,
+  unpin,
   locks,
   toggle,
   swap,
@@ -201,6 +205,8 @@ function Field({
   preview?: Plan;
   revert: () => void;
   highlight?: string[];
+  route?: Pin;
+  unpin: () => void;
 }) {
   const previewSlot = preview?.shop
     ? Array.from({ length: 10 }, (_, i) => i).find((i) => !v.bench.some((u) => u.slot === i))
@@ -209,11 +215,12 @@ function Field({
       : undefined;
   const map = v.mapId?.match(/^act3autochess_(m\d\d)$/)?.[1];
   const spectator = !v.mySeat || (v.viewingSeat != null && v.viewingSeat !== v.mySeat);
-  const image = map ? asset('maps/tunlab/maps', map + '-initial', 'webp') : '';
+  const patrol = route && !preview ? route : undefined;
+  const image = map ? asset('maps/tunlab/maps', map + (patrol ? '-boss' : '-initial'), 'webp') : '';
   return (
     <>
       <div class={preview ? 'board simulated' : 'board'} aria-label="当前视角站位示意">
-        {image && v.round < 14 && <div class="land" style={{ backgroundImage: 'url("' + image + '")' }} />}
+        {image && (patrol || v.round < 14) && <div class={patrol ? 'land patrol-crop '+patrol.side : 'land'} style={{ backgroundImage: 'url("' + image + '")' }} />}
         <div class="grid">
           {v.board.map((u) => {
             const replaced = preview?.out.id === u.id;
@@ -256,6 +263,12 @@ function Field({
             );
           })}
         </div>
+        {patrol && <>
+          <BoardPath pin={patrol}/>
+          <button class="route-dismiss" aria-label="隐藏路线" onClick={unpin}>
+            {patrol.manual?'示意 · ':''}{patrol.name}<X/>
+          </button>
+        </>}
         {preview && (
           <button class="exit-preview" onClick={revert}>
             <Undo2 />
@@ -452,8 +465,12 @@ function App() {
   }
   const [settingTab, settingsTo] = useState<'通用' | '调色盘'>('通用');
   const [expanded, expand] = useState(false);
+  const routeContext = [realtime,id,v?.gameVersion,v?.modeId,v?.mapId,v?.round,v?.mySeat,v?.viewingSeat,
+    v?.encounter?.current?.id,v?.encounter?.current?.groups.join('/')].join('|');
+  const [pinned,pin] = useState<Pin>();
+  useLayoutEffect(()=>{pin(undefined);},[routeContext,rec]);
   const [terrain, setTerrain] = useState(() => localStorage.getItem('hub.terrain') !== 'off');
-  const hasTerrain = v && v.round < 14 && /^act3autochess_m\d\d$/.test(v.mapId ?? '');
+  const hasTerrain = v && (pinned || v.round < 14) && /^act3autochess_m\d\d$/.test(v.mapId ?? '');
   const expandButton = useRef<HTMLButtonElement>(null);
   function resizeBoard(value: boolean) {
     expand(value);
@@ -1233,6 +1250,7 @@ function App() {
                   {!!data?.groups.length &&
                     <button class="primary" onClick={() => navigate(1)}>查看赛前 Ban 位</button>}
                   <button onClick={() => switchSource(false)}><History />查看回放</button>
+                  <button class="waiting-patrol" onClick={() => show('patrol')}><Route />Boss 路线</button>
                   <button class="stop-live" onClick={() => show('stop')}>停止监听</button>
                 </div>
               </>
@@ -1293,6 +1311,8 @@ function App() {
                   </span>
                 </div>
                 <div class="board-tools" role="group" aria-label="棋盘视图">
+                  <button class="patrol-open" title="查看 Boss 路线与攻击覆盖" aria-label="Boss 路线"
+                    onClick={() => {compare();show('patrol');}}><Route/><span>路线</span></button>
                   {hasTerrain && <button class="terrain-toggle" aria-label="显示地形" aria-pressed={terrain}
                     title={terrain ? '隐藏地形' : '显示地形'} onClick={() => {
                       localStorage.setItem('hub.terrain', terrain ? 'off' : 'on');
@@ -1307,6 +1327,8 @@ function App() {
               </div>
               <Field
                 v={v}
+                route={pinned}
+                unpin={()=>pin(undefined)}
                 locks={locks}
                 swap={chosen?.out.id}
                 preview={preview}
@@ -1655,6 +1677,7 @@ function App() {
       </main>
       <dialog
         class={
+          panel === 'patrol' ? 'patrol-dialog' :
           panel === 'settings' ? 'settings-panel' :
           panel === 'forecast'
             ? currentRequest?.manual
@@ -1675,7 +1698,10 @@ function App() {
         aria-labelledby="heading"
         onCancel={() => show('')}
       >
-        {panel === 'events' && rec && !realtime ? (
+        {panel === 'patrol' ? (
+          <Patrol key={routeContext} v={v} locks={locks} close={()=>show('')}
+            onPin={route=>{pin(route);show('');}} />
+        ) : panel === 'events' && rec && !realtime ? (
           <Events steps={steps} index={index} jump={returnToBoard} close={() => show('')} />
         ) : panel === 'shelf' && rec && !realtime ? (
           <Shelf

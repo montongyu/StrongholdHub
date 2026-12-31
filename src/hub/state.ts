@@ -25,6 +25,13 @@ export function project(v: ViewState) {
     decision,
   } = v;
   return {
+    encounter: {
+      normal: v.plannedBosses?.normal?.id ?? null,
+      hidden: v.plannedBosses?.hidden?.id ?? null,
+      current: v.boss?.round === round
+        ? { id: v.boss.id, hidden: v.boss.hidden, groups: v.boss.groups.map(g => [...g.seats]) }
+        : null,
+    },
     upgrade: v.price,
     selecting: !!v.options,
     gear: v.beq.map(({ slot, id, c, full, gold, lv }) => ({ slot, id, c, full, gold, lv })),

@@ -130,6 +130,75 @@ module.exports = async (win) => {
         'unit center '+cx+','+cy);
     }
   }
+  if (process.argv.includes('--patrol-only')) {
+    const snap = async (name,width=1280,height=850,theme='light') => {
+      await shot('hub-patrol-'+name,width,height,theme);
+      assert.deepEqual(await run(`[...document.querySelectorAll('.patrol-dialog,.patrol,.patrol-stage,.patrol-analysis,.patrol-player')].filter(e=>e.scrollWidth>e.clientWidth+1).map(e=>e.className)`),[]);
+      assert.ok(await run("document.querySelector('.patrol-land')?.naturalWidth>0"));
+    };
+    await click('.patrol-open');
+    await waitFor(()=>run("document.querySelector('dialog[open] #heading')?.innerText==='Boss 路线'"),'Boss route dialog');
+    await snap('auto');
+    assert.ok(await run("!!document.querySelector('.patrol-static')"));
+    assert.equal(await run("document.querySelector('[aria-label=路线首领]').value"),'boss_11');
+    await click('[data-boss="boss_2"]');
+    await snap('single');
+    assert.equal(await run('document.querySelectorAll(".patrol-node").length'),3);
+    await click('.patrol-rate');
+    await click('[aria-label="播放路线"]');
+    await waitFor(()=>run("!!document.querySelector('.patrol-dot')"),'animated route');
+    await click('[aria-label="暂停路线"]');
+    await run(`(()=>{const bar=document.querySelector(".patrol-player input");bar.value='18';bar.dispatchEvent(new Event('input',{bubbles:true}))})()`);
+    assert.ok(await run("document.querySelector('.patrol-player time').innerText.includes('18.0')"));
+    await click('.patrol-turn button:nth-child(2)');
+    assert.ok(await run("document.querySelector('.patrol-turn button:nth-child(2)').getAttribute('aria-pressed')==='true'"));
+    await click('.patrol-apply');
+    assert.ok(await run("document.querySelector('.patrol-apply').getAttribute('aria-pressed')==='true'"));
+    await snap('plan',1002,720,'dark');
+    await click('.patrol-choices > button');
+    await click('.patrol-hide');
+    assert.equal(await run("document.querySelectorAll('.patrol-unit').length"),0);
+    await snap('double',1280,850,'dark');
+    await click('.patrol-hide');
+    assert.ok(await run("document.querySelectorAll('.patrol-unit').length>0"));
+    assert.equal(await run('document.querySelectorAll(".patrol-node").length'),5);
+    await click('.patrol-choices .segments button:nth-child(2)');
+    await snap('right',360,740);
+    await click('.patrol-reset');
+    await click('[data-boss="boss_17"]');
+    await run("document.documentElement.style.fontSize='20px'");
+    await snap('font',360,740,'dark');
+    await run("document.documentElement.style.fontSize=''");
+    await click('[aria-label="关闭路线"]');
+    assert.ok(await run("!document.querySelector('dialog[open]')"));
+    await checkBoard('.overview .board');
+    assert.ok(await run("document.querySelector('.patrol-open').offsetWidth>0"));
+    await click('.patrol-open');
+    await click('[data-boss="boss_2"]');
+    await click('.patrol-pin');
+    await shot('hub-patrol-pin',1280,850,'light');
+    assert.ok(await run(`(()=>{
+      const board=document.querySelector('.overview .grid').getBoundingClientRect();
+      const points=[...document.querySelectorAll('.board-path .patrol-node circle')];
+      return points.length===3 && points.every((p,i)=>{
+        const r=p.getBoundingClientRect();
+        return Math.abs(r.x+r.width/2-board.x-[8.5,7.5,1.5][i]*board.width/9)<.6 &&
+          Math.abs(r.y+r.height/2-board.y-[3.5,4.5,4.5][i]*board.height/5)<.6;
+      });
+    })()`),'pinned Boss waypoints align with the board grid');
+    await click('.route-dismiss');
+    assert.ok(await run("!document.querySelector('.board-path')"));
+    await checkBoard('.overview .board');
+    await click('.patrol-open');
+    await click('.patrol-pin');
+    await click('[aria-label="下一回合"]');
+    await waitFor(async()=>await state()==='第 9 回合','following round');
+    assert.ok(await run("!document.querySelector('.board-path')"));
+    onlyMain();
+    assert.deepEqual(errors,[]);
+    console.log('PASS Boss route source, animation, scrub, directions, plan, full map and narrow layout');
+    return;
+  }
   if (process.argv.includes('--overview-only')) {
     const tab = n => click('.subtools [data-page="' + n + '"]');
     const snap = async (name, width = 1280, height = 850, theme = 'light') => {
@@ -2470,6 +2539,15 @@ module.exports = async (win) => {
     assert.equal(await run('!!document.querySelector(".board")'), false);
     assert.equal(await run("document.querySelector('.sidebar').innerText.includes('同步详情')"), false);
     await shot('hub-autostart', 1280, 850, 'light');
+    await click('.waiting-patrol');
+    await waitFor(()=>run("!!document.querySelector('.patrol-empty')"),'offline Boss catalog');
+    await run(`(()=>{const map=document.querySelector('[aria-label=路线地图]');map.value='m04';
+      map.dispatchEvent(new Event('change',{bubbles:true}))})()`);
+    await click('[data-boss="boss_2"]');
+    assert.equal(await run("document.querySelectorAll('.patrol-node').length"),3);
+    assert.ok(await run("!document.querySelector('.patrol-pin')"));
+    await click('[aria-label="关闭路线"]');
+    assert.ok(active);
     await checkToolbar();
     const livePositions = await navPositions();
     assert.equal(await run('document.querySelector(".open-library").getClientRects().length'),0);

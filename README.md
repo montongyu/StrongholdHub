@@ -2,13 +2,13 @@
 
 《明日方舟》卫戍协议的 Windows 桌面工具。在独立窗口里查看实时阵容、回放对局、规划商店和推演站位，游戏画面上不叠加界面。
 
-> 当前源码版支持放大棋盘、切换地形、点选禁用盟约和键盘浏览商店。调色盘、明暗切换和设置在右上角。下方截图来自源码版，预览版 5 安装包的界面略有不同。
+> 当前源码版支持预演 Boss 路线、放大棋盘、切换地形、点选禁用盟约和键盘浏览商店。调色盘、明暗切换和设置在右上角。下方截图来自源码版，预览版 5 安装包的界面略有不同。
 
 **[Windows x64 下载与校验](https://github.com/montongyu/StrongholdHub/releases)** · [使用说明](使用说明.md) · [组件、模型和许可](docs/PORTABLE.md)
 
 ![卫戍终端打开单人示例第 8 回合，显示棋盘、备战席、商店和换人建议](docs/hub-preview.png)
 
-[查看深色模式](docs/hub-dark.png) · [Ban 位检测](docs/hub-bans.png) · [招募组合](docs/hub-combos.png) · [通用设置](docs/hub-settings.png) · [调色盘](docs/hub-palette.png) · [快捷倒转](docs/hub-quick.png) · [完整倒转](docs/hub-full.png) · [AI 代打](docs/hub-ai.png) · [战术分析](docs/hub-tactics.png) · [商店规划](docs/hub-market.png) · [DPS 计算器](docs/hub-dps.png) · [助战档案](docs/hub-support.png) · [历史对局](docs/hub-library.png)
+[查看深色模式](docs/hub-dark.png) · [Boss 路线与攻击覆盖](docs/hub-patrol.png) · [双侧全场](docs/hub-patrol-wide.png) · [Ban 位检测](docs/hub-bans.png) · [招募组合](docs/hub-combos.png) · [通用设置](docs/hub-settings.png) · [调色盘](docs/hub-palette.png) · [快捷倒转](docs/hub-quick.png) · [完整倒转](docs/hub-full.png) · [AI 代打](docs/hub-ai.png) · [战术分析](docs/hub-tactics.png) · [商店规划](docs/hub-market.png) · [DPS 计算器](docs/hub-dps.png) · [助战档案](docs/hub-support.png) · [历史对局](docs/hub-library.png)
 
 历史对局截图使用模拟文件名，展示结果筛选和续看进度。
 
@@ -25,6 +25,7 @@
 | 设置 | Ctrl+, | 外观、调色盘、自动监听、策略、快捷键和手动检查更新 |
 | 快捷查找 | Ctrl+K | 搜索工具、干员和回合 |
 | 阵容建议 | Ctrl+1 | 预览换人、查看盟约成员、把商店干员加入预算 |
+| Boss 路线 | 棋盘右上角「路线」 | 预演一圈巡逻、比较攻击覆盖、在总览棋盘显示路线 |
 | Ban 位检测 | Ctrl+2 | 对照可招募和已移出卡池的干员 |
 | 招募组合 | Ctrl+3 | 按道具、商店等级、携带者、招募目标或盟约查找组合 |
 | 盟约叠层 | Ctrl+5 | 按激活状态和增量筛选，展开查看来源 |
