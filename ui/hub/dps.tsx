@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { Pin, RotateCcw, X, ChevronDown } from 'lucide-preact';
+import { browseRow } from './motion';
 import { Picker } from './finder';
 import type { Catalog } from './dps-worker';
 import type { CalcInput, CalcResult } from '../../vendor/stronghold-dps/engine/types';
@@ -8,7 +9,12 @@ import { Tier } from './tier';
 import './dps.css';
 
 type Operator = Catalog['operators'][number];
-type Reply = { seq: number; ranking?: {id:string; name:string; dps:number; approx:boolean}[]; result?: CalcResult; error?: string };
+type Reply = {
+  seq: number;
+  ranking?: { id: string; name: string; dps: number; approx: boolean }[];
+  result?: CalcResult;
+  error?: string;
+};
 const format = (value: number) =>
   Number.isFinite(value) ? value.toLocaleString('zh-CN', { maximumFractionDigits: 1 }) : '—';
 const portrait = (id: string) => '../../../assets/operator-avatars/' + encodeURIComponent(id) + '.png';
@@ -88,7 +94,7 @@ function Lab({
     operators.find((o) => o.id === v?.board[0]?.av) ??
     operators.find((o) => o.name === '陨星')!;
   const [input, set] = useState<CalcInput>(() => defaults(initial));
-  const [pin, save] = useState<{ dps: number; name: string; target: string }>();
+  const [pin, save] = useState<{ dps: number; name: string; target: string; config: CalcInput }>();
   const [reply, receive] = useState<Reply>();
   const seq = useRef(0);
   const report = useRef<HTMLDivElement>(null);
@@ -104,6 +110,7 @@ function Lab({
   const boss = bosses.find((b) => b.id === input.bossId)!;
   const target = [boss.id, input.modeId, input.durationSec].join('/');
   const result = reply?.result;
+  const ranking = reply?.ranking ?? [];
   const dps = result ? result.totalDamage.value / result.totalDamage.durationSec : 0;
   function update(p: Partial<CalcInput>) {
     if (p.bossId || p.modeId || p.durationSec || p.bossMechanics) save(undefined);
@@ -124,6 +131,8 @@ function Lab({
   const issues = result
     ? [...new Set([...(result.assumptions ?? []), ...result.notes, ...result.caveats])]
     : [];
+  const showPin = pin && pin.target === target;
+  const delta = pin ? dps - pin.dps : 0;
   const skill = op.skills.find((s) => s.id === input.skillId)!;
   const setTier = (tier: 'a' | 'b') => update({ tier, equips: input.equips.slice(0, op.slots[tier]) });
   const patchBond = (id: string, p: Partial<CalcInput['bonds'][number]>) =>
@@ -144,24 +153,6 @@ function Lab({
           重置参数
         </button>
       </div>
-      {field.length > 0 && (
-        <div class="dps-picker">
-          <b>场上干员</b>
-          <div class="shortcuts" data-scroll-pane>
-            {field.map((o) => (
-              <button
-                key={o.id}
-                aria-pressed={op === o}
-                title={o.name}
-                aria-label={o.name}
-                onClick={() => select(o)}
-              >
-                <Face op={o} />
-              </button>
-            ))}
-          </div>
-        </div>
-      )}
       <button
         class="quick-result"
         onClick={() =>
@@ -176,27 +167,55 @@ function Lab({
       </button>
       <div class="lab-grid">
         <div class="lab-input">
-          <div class="op-choice">
-            <Face op={op} tier={op.diy ? input.diyShopLevel : op.tier} />
-            <Picker
-              label="干员"
-              value={op.id}
-              items={names.map((o) => ({
-                id: o.id,
-                label: o.name,
-                keywords: o.id,
-                icon: <Face op={o} />,
-                hint: field.includes(o) ? <b>场上</b> : null,
-                run: () => select(o),
-              }))}
-            />
-          </div>
-          <div class="segments">
-            {(['a', 'b'] as const).map((t) => (
-              <button aria-pressed={input.tier === t} onClick={() => setTier(t)}>
-                {t === 'a' ? '普通' : '精锐'}
-              </button>
-            ))}
+          {field.length > 0 && (
+            <div class="dps-picker">
+              <b>场上干员</b>
+              <div
+                class="shortcuts"
+                role="group"
+                aria-label="场上干员"
+                onKeyDown={browseRow}
+                data-scroll-pane
+              >
+                {field.map((o) => (
+                  <button
+                    key={o.id}
+                    aria-pressed={op === o}
+                    title={o.name}
+                    aria-label={o.name}
+                    onClick={() => {
+                      if (o !== op) select(o);
+                    }}
+                  >
+                    <Face op={o} />
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
+          <div class="build-row">
+            <div class="op-choice">
+              <Face op={op} tier={op.diy ? input.diyShopLevel : op.tier} />
+              <Picker
+                label="干员"
+                value={op.id}
+                items={names.map((o) => ({
+                  id: o.id,
+                  label: o.name,
+                  keywords: o.id,
+                  icon: <Face op={o} />,
+                  hint: field.includes(o) ? <b>场上</b> : null,
+                  run: () => select(o),
+                }))}
+              />
+            </div>
+            <div class="segments" role="group" aria-label="干员状态" onKeyDown={browseRow}>
+              {(['a', 'b'] as const).map((t) => (
+                <button aria-pressed={input.tier === t} onClick={() => setTier(t)}>
+                  {t === 'a' ? '普通' : '精锐'}
+                </button>
+              ))}
+            </div>
           </div>
           <label>
             技能
@@ -232,25 +251,28 @@ function Lab({
               </select>
             </label>
           )}
-          <label>
-            练度
-            <select
-              value={input.cultivation}
-              onChange={(e) => update({ cultivation: +e.currentTarget.value })}
-            >
-              {['未精英化', '精一', '精二', '精二 60 级'].map((n, i) => (
-                <option value={[1, 1001, 2001, 2060][i]}>{n}</option>
-              ))}
-            </select>
-          </label>
-          <label>
-            潜能
-            <select value={input.potential} onChange={(e) => update({ potential: +e.currentTarget.value })}>
-              {Array.from({ length: 6 }, (_, i) => (
-                <option value={i}>{i + 1} 潜</option>
-              ))}
-            </select>
-          </label>
+          <div class="cultivation-row">
+            <label>
+              练度
+              <select
+                value={input.cultivation}
+                onChange={(e) => update({ cultivation: +e.currentTarget.value })}
+              >
+                {['未精英化', '精一', '精二', '精二 60 级'].map((n, i) => (
+                  <option value={[1, 1001, 2001, 2060][i]}>{n}</option>
+                ))}
+              </select>
+            </label>
+            <label>
+              潜能
+              <select value={input.potential} onChange={(e) => update({ potential: +e.currentTarget.value })}>
+                {Array.from({ length: 6 }, (_, i) => (
+                  <option value={i}>{i + 1} 潜</option>
+                ))}
+              </select>
+            </label>
+          </div>
+          <h2>装备与盟约</h2>
           {Array.from({ length: op.slots[input.tier] }, (_, i) => (
             <div class="gear-choice" key={i}>
               装备 {i + 1}
@@ -346,22 +368,24 @@ function Lab({
         </div>
         <div class="lab-output">
           <div class="lab-target">
-            <label>
-              目标
-              <select value={input.bossId} onChange={(e) => update({ bossId: e.currentTarget.value })}>
-                {bosses.map((b) => (
-                  <option value={b.id}>{b.name}</option>
-                ))}
-              </select>
-            </label>
-            <label>
-              规程
-              <select value={input.modeId} onChange={(e) => update({ modeId: e.currentTarget.value })}>
-                {modes.map((m) => (
-                  <option value={m.modeId}>{m.name}</option>
-                ))}
-              </select>
-            </label>
+            <div class="enemy-controls">
+              <label>
+                目标
+                <select value={input.bossId} onChange={(e) => update({ bossId: e.currentTarget.value })}>
+                  {bosses.map((b) => (
+                    <option value={b.id}>{b.name}</option>
+                  ))}
+                </select>
+              </label>
+              <label>
+                规程
+                <select value={input.modeId} onChange={(e) => update({ modeId: e.currentTarget.value })}>
+                  {modes.map((m) => (
+                    <option value={m.modeId}>{m.name}</option>
+                  ))}
+                </select>
+              </label>
+            </div>
             {boss.mechanics.length > 0 && (
               <div class="mechanics">
                 {boss.mechanics.map((m) => (
@@ -389,7 +413,7 @@ function Lab({
             </div>
           </div>
           <div class="lab-report" ref={report}>
-            <div class="segments" aria-label="时长">
+            <div class="segments" role="group" aria-label="时长" onKeyDown={browseRow}>
               {[30, 60, 120, 180].map((sec) => (
                 <button aria-pressed={input.durationSec === sec} onClick={() => update({ durationSec: sec })}>
                   {sec} 秒
@@ -406,21 +430,51 @@ function Lab({
               <button
                 class="text"
                 disabled={!result}
-                onClick={() => save(pin ? undefined : { dps, name: op.name + ' · ' + skill.name, target })}
+                onClick={() =>
+                  save(
+                    pin
+                      ? undefined
+                      : {
+                          dps,
+                          name: op.name + ' · ' + skill.name + (input.tier === 'b' ? ' · 精锐' : ' · 普通'),
+                          target,
+                          config: input,
+                        },
+                  )
+                }
               >
                 <Pin />
                 {pin ? '取消对比' : '固定对比'}
               </button>
             </div>
-            {pin && pin.target === target && (
+            {showPin && (
               <div class="pinned">
-                {pin.name} · {format(pin.dps)}{' '}
+                <span>
+                  {pin.name}
+                  <b>{format(pin.dps)}</b>
+                </span>
                 {result && (
-                  <b>
-                    {dps > pin.dps ? '+' : ''}
-                    {format(dps - pin.dps)}
-                  </b>
+                  <strong class={delta < 0 ? 'lower' : delta > 0 ? 'higher' : ''}>
+                    {delta > 0 ? '+' : ''}
+                    {format(delta)}
+                    {pin.dps > 0 && (
+                      <span>
+                        （{delta > 0 ? '+' : ''}
+                        {format((delta * 100) / pin.dps)}%）
+                      </span>
+                    )}
+                  </strong>
                 )}
+                <button
+                  disabled={pin.config === input}
+                  onClick={() => {
+                    receive(undefined);
+                    set(pin.config);
+                  }}
+                >
+                  <RotateCcw />
+                  恢复参数
+                </button>
               </div>
             )}
             {reply?.error && <p role="alert">{reply.error}</p>}
@@ -459,6 +513,35 @@ function Lab({
                       </div>
                     ),
                 )}
+                {ranking.length > 1 && (
+                  <section class="skill-compare" aria-label="同配置技能对比">
+                    <h2>
+                      技能对比<span>理论 DPS</span>
+                    </h2>
+                    {ranking.map((s) => (
+                      <button
+                        key={s.id}
+                        aria-pressed={input.skillId === s.id}
+                        onClick={() => {
+                          if (s.id !== input.skillId) update({ skillId: s.id });
+                        }}
+                      >
+                        <span>{s.name}</span>
+                        <span class="bar">
+                          <i
+                            style={{
+                              width: Math.max(0, (100 * s.dps) / Math.max(1, ranking[0].dps)) + '%',
+                            }}
+                          />
+                        </span>
+                        <b>
+                          {s.approx ? '≈ ' : ''}
+                          {format(s.dps)}
+                        </b>
+                      </button>
+                    ))}
+                  </section>
+                )}
                 <details>
                   <summary>{result.accuracy === 'approx' ? '近似计算' : '计算条件'} · V3_1_1</summary>
                   <p>
@@ -473,13 +556,6 @@ function Lab({
                     <p>{note}</p>
                   ))}
                 </details>
-                {reply?.ranking && reply.ranking.length>1 && <details class="skill-compare">
-                  <summary>同配置技能对比 · 理论 DPS</summary>
-                  {reply.ranking.map(s=><button key={s.id} aria-pressed={input.skillId===s.id}
-                    onClick={()=>{if(s.id!==input.skillId) update({skillId:s.id})}}>
-                    <span>{s.name}</span><b>{s.approx?'≈ ':''}{format(s.dps)}</b>
-                  </button>)}
-                </details>}
               </>
             )}
           </div>

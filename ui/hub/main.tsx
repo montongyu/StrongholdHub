@@ -82,6 +82,7 @@ import { useLook, PaletteEditor, syncFrame } from './palette';
 import type { Look } from '../../src/hub/palette';
 import './desktop.css';
 import './planning.css';
+import './tools.css';
 
 const groups = [
   { title: '对局总览', icon: PanelsTopLeft, ids: [0, 1, 2] },
@@ -553,7 +554,8 @@ function App() {
     if (i >= 0) jump(i);
   }
   async function open(i: number | string, resume?: Progress, returning = false) {
-    if (!returning && (realtime || (panel && panel !== 'library'))) return;
+    if (!returning && panel !== 'library' && (realtime || panel)) return;
+    const fromLive = !returning && realtime && panel === 'library';
     show('');
     const ticket = ++generation.current;
     load(true);
@@ -563,6 +565,7 @@ function App() {
     try {
       const data = await api.record(i);
       if (ticket !== generation.current || !data) return;
+      if (fromLive) switchSource(false, true);
       setRec(data);
       chooseDps(undefined);
       chooseTarget(undefined);
@@ -572,7 +575,7 @@ function App() {
       lock([]);
       const at = resume ? resumeAt(data, resume) : -1;
       if (resume && at < 0) warn('回放已变化，已打开默认位置。');
-      if (at >= 0) navigate(0);
+      if (at >= 0 || fromLive) navigate(0);
       jump(
         at >= 0
           ? at
@@ -592,7 +595,7 @@ function App() {
       if (ticket === generation.current) load(false);
     }
   }
-  function switchSource(toLive: boolean) {
+  function switchSource(toLive: boolean, openingRecord = false) {
     show('');
     warn('');
     play(false);
@@ -605,7 +608,7 @@ function App() {
     pick(0);
     setLive(null);
     watch(toLive);
-    if (!toLive && !rec) void open(0, undefined, true);
+    if (!toLive && !rec && !openingRecord) void open(0, undefined, true);
   }
   async function connect() {
     show('');
@@ -838,14 +841,13 @@ function App() {
         },
       },
     );
-    if (!realtime)
-      entries.push({
-        id: 'library',
-        label: '回放库',
-        keywords: '导入 历史',
-        icon: <History />,
-        run: () => show('library'),
-      });
+    entries.push({
+      id: 'library',
+      label: '历史对局',
+      keywords: '导入 回放库 历史',
+      icon: <History />,
+      run: () => show('library'),
+    });
     if (!realtime && rec) {
       entries.push({
         id: 'shelf',
@@ -1040,7 +1042,6 @@ function App() {
                 </button>
               ))}
               <button disabled={busy} onClick={() => {
-                if (realtime) switchSource(false);
                 dismiss();
                 show('library');
               }}><History />历史对局</button>
@@ -1677,7 +1678,7 @@ function App() {
                         round +
                         ' 回合'
                       : panel === 'library'
-                        ? '回放库'
+                        ? '历史对局'
                         : panel === 'settings'
                           ? '设置'
                           : panel === 'live'
@@ -1748,10 +1749,11 @@ function App() {
             ) : panel === 'library' ? (
               <Library
                 rec={rec}
-                busy={busy || realtime}
+                busy={busy}
                 open={open}
                 restore={(saved) => {
                   if (!rec) return;
+                  if (realtime) switchSource(false, true);
                   const at = saved ? resumeAt(rec, saved) : index;
                   if (at < 0) warn('上次位置已失效。');
                   returnToBoard(at < 0 ? index : at);

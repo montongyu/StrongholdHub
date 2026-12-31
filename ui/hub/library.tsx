@@ -1,5 +1,6 @@
 import { useLayoutEffect, useState, useRef, useEffect, useMemo } from 'preact/hooks';
 import { History, User, Users, Pin, FolderOpen, Search, Play, X } from 'lucide-preact';
+import { browseRow, useRail } from './motion';
 import { stamp } from '../../src/hub/bookmarks';
 import {
   capture,
@@ -52,6 +53,7 @@ type Entry = {
   detail: string;
   section: string;
   date?: string;
+  outcome?: string;
 };
 type Props = {
   rec: Recording | null;
@@ -69,15 +71,32 @@ const localDate = new Intl.DateTimeFormat('zh-CN', {
   hourCycle: 'h23',
 });
 function localRow({ key, file, time }: LocalEntry): Entry {
-  const named = file.match(/^(\d{4})-(\d\d)-(\d\d)_(\d\d)-(\d\d)-(\d\d)/);
-  const title = named
-    ? named[1] + '/' + named[2] + '/' + named[3] + ' ' + named.slice(4).join(':')
-    : file.replace(/\.jsonl$/i, '');
-  return { id: file, key, title, date: localDate.format(time), detail: file, section: '本地回放' };
+  // The recorder already writes the strategy and outcome in the filename.
+  // Preserve all other names without opening or guessing the contents of a replay.
+  const base = file.replace(/\.jsonl$/i, '');
+  const named = /^(\d{4}-\d\d-\d\d)_(\d\d-\d\d-\d\d)(?:_(.+))?$/.exec(base);
+  const date = named
+    ? named[1].replaceAll('-', '/') + ' ' + named[2].replaceAll('-', ':')
+    : localDate.format(time);
+  const parts = named?.[3]?.split('_') ?? [];
+  const last = parts.at(-1);
+  if (last && /^\d+$/.test(last) && parts.length > 1) parts.pop();
+  const outcome = /^(通关|未开局|R\d+(止步|未判定))$/.test(parts.at(-1) ?? '') ? parts.pop() : undefined;
+  const title =
+    named && outcome
+      ? (parts.join(' · ') || '对局记录') + (last !== outcome ? ' #' + last : '')
+      : named?.[3] || (named ? '对局记录' : base);
+  return { id: file, key, title, date, outcome, detail: file, section: '本地回放' };
 }
+const scopes = ['全部', '本地', '置顶', '可续看', '示例'] as const;
+type Scope = (typeof scopes)[number];
 export function Library({ rec, busy, open, restore }: Props) {
   const [local, setLocal] = useState<LocalEntry[]>();
   const [query, type] = useState('');
+  const [scope, filter] = useState<Scope>('全部');
+  const rail = useRail<HTMLDivElement>(scopes.indexOf(scope));
+  const [outcome, resultFilter] = useState('');
+  const [oldest, reverse] = useState(false);
   const [limit, expand] = useState(20);
   const [revision, refresh] = useState(0);
   const [error, warn] = useState('');
@@ -102,7 +121,9 @@ export function Library({ rec, busy, open, restore }: Props) {
   }, []);
   const rows = useMemo(() => {
     const data: Entry[] = [
-      ...(local ?? []).map(localRow),
+      ...(local ?? [])
+        .map(localRow)
+        .sort((a, b) => (oldest ? 1 : -1) * (a.date ?? '').localeCompare(b.date ?? '')),
       ...samples.map(([title, detail], i) => ({
         id: i,
         key: 'sample.' + i,
@@ -129,13 +150,30 @@ export function Library({ rec, busy, open, restore }: Props) {
         return { ...item, pinned, saved, section, keywords };
       })
       .sort((a, b) => Number(b.pinned) - Number(a.pinned));
-  }, [local, revision, rec]);
-  const matches = rows.filter((item) => searchLibrary(item.keywords, query));
+  }, [local, revision, rec, oldest]);
+  const filters: Record<Scope, (item: (typeof rows)[number]) => boolean> = {
+    全部: () => true,
+    本地: (item) => typeof item.id === 'string',
+    置顶: (item) => item.pinned,
+    可续看: (item) => !!item.saved,
+    示例: (item) => typeof item.id === 'number' && item.id >= 0,
+  };
+  const matches = rows.filter(
+    (item) =>
+      filters[scope](item) &&
+      (!outcome || item.outcome?.endsWith(outcome)) &&
+      searchLibrary(item.keywords, query),
+  );
   const visible = matches.filter((item, i) => i < limit || item.section === '示例回放');
   function search(q: string) {
     type(q);
     expand(20);
     pane.current?.scrollTo(0, 0);
+  }
+  function chooseScope(value: Scope) {
+    filter(value);
+    resultFilter('');
+    search(query);
   }
   function toggle(key: string) {
     try {
@@ -143,11 +181,11 @@ export function Library({ rec, busy, open, restore }: Props) {
       if (read(k) === '1') localStorage.removeItem(k);
       else localStorage.setItem(k, '1');
       refresh((n) => n + 1);
-      requestAnimationFrame(() =>
-        pane.current
-          ?.querySelector<HTMLButtonElement>('[data-key="' + key + '"] .pin')
-          ?.scrollIntoView({ block: 'nearest' }),
-      );
+      requestAnimationFrame(() => {
+        const next = pane.current?.querySelector<HTMLButtonElement>('[data-key="' + key + '"] .pin');
+        if (next) next.focus();
+        else input.current?.focus();
+      });
     } catch {
       warn('置顶保存失败');
     }
@@ -167,11 +205,16 @@ export function Library({ rec, busy, open, restore }: Props) {
           <input
             ref={input}
             aria-label="搜索回放"
-            placeholder="日期、文件名或回合"
+            placeholder="日期、阵容或结果"
             value={query}
             onInput={(e) => search(e.currentTarget.value)}
             onKeyDown={(e) => {
-              if (e.key === 'Enter' && !e.isComposing && query.trim() && matches[0] && !busy && local) {
+              if (e.isComposing || busy || !local) return;
+              if (e.key === 'ArrowDown') {
+                e.preventDefault();
+                pane.current?.querySelector<HTMLButtonElement>('.sample')?.focus();
+              }
+              if (e.key === 'Enter' && query.trim() && matches[0]) {
                 e.preventDefault();
                 start(matches[0]);
               }
@@ -194,8 +237,81 @@ export function Library({ rec, busy, open, restore }: Props) {
           导入
         </button>
       </div>
+      <div class="history-filters">
+        <div ref={rail} class="segments" role="group" aria-label="筛选回放" onKeyDown={browseRow}>
+          {scopes.map((name) => (
+            <button key={name} aria-pressed={scope === name} onClick={() => chooseScope(name)}>
+              {name}
+            </button>
+          ))}
+        </div>
+        <span role="status">{local ? matches.length + ' 份' : '读取中'}</span>
+        {scope !== '示例' && (
+          <>
+            <select
+              class="history-outcome"
+              aria-label="按对局结果筛选"
+              value={outcome}
+              onChange={(e) => {
+                resultFilter(e.currentTarget.value);
+                search(query);
+              }}
+            >
+              <option value="">全部结果</option>
+              {['通关', '止步', '未判定', '未开局'].map((result) => (
+                <option key={result} value={result}>
+                  {result}
+                </option>
+              ))}
+            </select>
+            <select
+              aria-label="本地回放排序"
+              value={oldest ? 'old' : 'new'}
+              onChange={(e) => {
+                reverse(e.currentTarget.value === 'old');
+                search(query);
+              }}
+            >
+              <option value="new">最新在前</option>
+              <option value="old">最早在前</option>
+            </select>
+          </>
+        )}
+      </div>
       {error && <div role="alert">{error}</div>}
-      <div class="library" data-scroll-pane ref={pane} aria-busy={!local}>
+      <div
+        class="library"
+        data-scroll-pane
+        ref={pane}
+        aria-busy={!local}
+        onKeyDown={(e) => {
+          if (!(e.target instanceof HTMLButtonElement) || e.altKey || e.ctrlKey || e.metaKey || e.shiftKey)
+            return;
+          const row = e.target.closest('.library-row');
+          if (!row) return;
+          const controls = Array.from(row.querySelectorAll<HTMLButtonElement>('button:enabled'));
+          const buttons = Array.from(e.currentTarget.querySelectorAll<HTMLButtonElement>('.sample:enabled'));
+          const at = buttons.indexOf(controls[0]);
+          const target =
+            e.key === 'ArrowDown'
+              ? buttons[at + 1]
+              : e.key === 'ArrowUp'
+                ? (buttons[at - 1] ?? input.current)
+                : e.key === 'Home'
+                  ? buttons[0]
+                  : e.key === 'End'
+                    ? buttons.at(-1)
+                    : e.key === 'ArrowRight'
+                      ? controls[controls.indexOf(e.target) + 1]
+                      : e.key === 'ArrowLeft'
+                        ? controls[controls.indexOf(e.target) - 1]
+                        : undefined;
+          if (target) {
+            e.preventDefault();
+            target.focus();
+          }
+        }}
+      >
         {!local && (
           <div class="mark-blank" role="status">
             正在读取回放目录…
@@ -216,12 +332,24 @@ export function Library({ rec, busy, open, restore }: Props) {
                   aria-current={current ? 'true' : undefined}
                   onClick={() => start(item)}
                 >
-                  <Icon />
-                  <span>{title}</span>
+                  <span class="history-icon">
+                    <Icon />
+                  </span>
+                  <span class="history-name">
+                    <b>{title}</b>
+                    {item.date && <time>{item.date}</time>}
+                  </span>
+                  {current && <span class="history-current">当前</span>}
+                  {(item.outcome || (typeof id === 'number' && id >= 0)) && (
+                    <span class="history-result" data-win={item.outcome === '通关'}>
+                      {item.outcome || detail}
+                    </span>
+                  )}
                 </button>
                 {saved && (
                   <button
                     class="continue"
+                    data-time={stamp(saved.time)}
                     aria-label={'继续 ' + title + ' 第 ' + saved.round + ' 回合 ' + stamp(saved.time)}
                     title={'继续 · ' + stamp(saved.time)}
                     disabled={busy}
@@ -252,7 +380,24 @@ export function Library({ rec, busy, open, restore }: Props) {
         })}
         {local && !matches.length && (
           <div class="mark-blank" role="status">
-            没有匹配的回放
+            {query || outcome
+              ? '没有匹配的回放'
+              : scope === '置顶'
+                ? '点图钉，常用对局就会显示在这里'
+                : scope === '可续看'
+                  ? '还没有保存的回放进度'
+                  : '暂无回放'}
+            <button
+              class="text"
+              onClick={() => {
+                filter('全部');
+                resultFilter('');
+                search('');
+                input.current?.focus();
+              }}
+            >
+              查看全部
+            </button>
           </div>
         )}
       </div>

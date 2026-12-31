@@ -10,7 +10,7 @@ import {
   type Profile,
 } from '../../src/hub/support';
 import { Tier } from './tier';
-import { Roll, useRail } from './motion';
+import { Roll, browseRow, useRail } from './motion';
 import './support.css';
 
 const key = 'hub.support.V3_1_1.v1';
@@ -57,6 +57,7 @@ function Editor({ initial, market }: { initial: RecordState; market?: Market | n
   const [bond, group] = useState('');
   const [tier, setTier] = useState(0);
   const [scope, restrict] = useState(false);
+  const [onlyGaps, gaps] = useState(false);
   const [eligible, limit] = useState(false);
   const rail = useRail<HTMLDivElement>(tier);
   const grid = useRef<HTMLDivElement>(null);
@@ -77,7 +78,37 @@ function Editor({ initial, market }: { initial: RecordState; market?: Market | n
   const additions = visible.filter(
     (o) => o.eligible && draft.missing.includes(o.av) && !draft.borrow.includes(o.av),
   );
+  const pending = roster.filter(
+    (o) => o.eligible && draft.missing.includes(o.av) && !draft.borrow.includes(o.av),
+  );
+  const displayed = onlyGaps ? groups.filter((row) => row.unfilled > 0 || row.name === selected) : groups;
   const counts = [catalog.roster.length, draft.missing.length, draft.borrow.length];
+  function reveal(item?: HTMLElement | null) {
+    item?.focus({ preventScroll: true });
+    item?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+  }
+  function moveFocus(e: KeyboardEvent & { currentTarget: HTMLDivElement }, selector: string) {
+    if (
+      !(e.target instanceof HTMLButtonElement) ||
+      !e.target.matches(selector) ||
+      e.ctrlKey ||
+      e.altKey ||
+      e.metaKey ||
+      e.shiftKey ||
+      !e.key.startsWith('Arrow')
+    )
+      return;
+    const items = Array.from(e.currentTarget.querySelectorAll<HTMLButtonElement>(selector));
+    const columns = getComputedStyle(e.currentTarget).gridTemplateColumns.split(' ').length;
+    const step =
+      e.key === 'ArrowLeft' ? -1 : e.key === 'ArrowRight' ? 1 : e.key === 'ArrowUp' ? -columns : columns;
+    let i = items.indexOf(e.target) + step;
+    while (items[i]?.disabled) i += step;
+    e.preventDefault();
+    if (items[i]) reveal(items[i]);
+    else if (e.key === 'ArrowUp' && selector === '.support-person')
+      reveal(grid.current?.querySelector('input'));
+  }
   function resetFilters() {
     search('');
     group('');
@@ -142,6 +173,7 @@ function Editor({ initial, market }: { initial: RecordState; market?: Market | n
       <div class="tool-title">
         <h1>助战档案</h1>
         <div class="support-actions">
+          {dirty && <span class="draft-status">未保存</span>}
           <button
             class={'text support-revert' + (phase === '已还原' ? ' finished' : '')}
             onClick={revert}
@@ -213,6 +245,14 @@ function Editor({ initial, market }: { initial: RecordState; market?: Market | n
                 aria-label="搜索档案"
                 value={query}
                 onInput={(e) => search(e.currentTarget.value)}
+                onKeyDown={(e) => {
+                  if (e.key !== 'ArrowDown' || e.isComposing) return;
+                  const first = grid.current?.querySelector<HTMLButtonElement>('.support-person:enabled');
+                  if (first) {
+                    e.preventDefault();
+                    reveal(first);
+                  }
+                }}
               />
             </label>
             <button
@@ -232,7 +272,7 @@ function Editor({ initial, market }: { initial: RecordState; market?: Market | n
               </button>
             )}
           </div>
-          <div class="market-tiers" role="group" aria-label="筛选阶数" ref={rail}>
+          <div class="market-tiers" onKeyDown={browseRow} role="group" aria-label="筛选阶数" ref={rail}>
             {[0, 1, 2, 3, 4, 5, 6].map((n) => (
               <button
                 aria-pressed={tier === n}
@@ -288,6 +328,7 @@ function Editor({ initial, market }: { initial: RecordState; market?: Market | n
           )}
           <div
             class={'support-grid view-' + tab}
+            onKeyDown={(e) => moveFocus(e, '.support-person')}
             data-scroll-pane
             key={[tab, tier, selected, local, eligible, query].join('|')}
           >
@@ -383,24 +424,78 @@ function Editor({ initial, market }: { initial: RecordState; market?: Market | n
           </div>
         </section>
         <section class="support-bonds">
+          <div class="support-queue">
+            <div class="planning-heading">
+              <h2>
+                {local ? '本局待补' : '待补助战'}
+                <span class="figure">{pending.length} 名</span>
+              </h2>
+              <button
+                class="text"
+                title="查看助战池"
+                aria-label={'查看助战池，已固定 ' + draft.pinned.length + ' 名'}
+                onClick={() => {
+                  pickTab(2);
+                  resetFilters();
+                }}
+              >
+                已固定 {draft.pinned.length} <ChevronRight />
+              </button>
+            </div>
+            {pending.length > 0 ? (
+              <div
+                class="pending-ops"
+                data-scroll-pane
+                role="group"
+                aria-label="待补助战"
+                onKeyDown={(e) => moveFocus(e, 'button')}
+              >
+                {pending.map((o) => (
+                  <button
+                    key={o.av}
+                    title={'加入助战 · ' + o.name}
+                    aria-label={'加入助战 · ' + o.name}
+                    disabled={draft.borrow.length >= catalog.limit}
+                    onClick={() => edit('borrow', [o.av])}
+                  >
+                    <span class="face">
+                      <img
+                        src={'../../../assets/operator-avatars/' + encodeURIComponent(o.av) + '.png'}
+                        alt=""
+                      />
+                      <Plus />
+                    </span>
+                    {o.name}
+                  </button>
+                ))}
+              </div>
+            ) : (
+              <p>{draft.missing.length ? '当前范围没有待补助战' : '标记缺卡后，可在这里直接加入助战。'}</p>
+            )}
+            {pending.length > 0 && draft.borrow.length >= catalog.limit && <p>助战池已满</p>}
+          </div>
           <div class="support-heading">
             <h2>盟约缺口</h2>
-            <span>待补 / 缺卡</span>
+            <button class="gap-filter" aria-pressed={onlyGaps} onClick={() => gaps(!onlyGaps)}>
+              只看待补
+            </button>
           </div>
           <div class="support-bond-list" data-scroll-pane>
-            {groups.map((row) => (
+            {!displayed.length && <p>没有待补的盟约</p>}
+            {displayed.map((row) => (
               <button
                 key={row.name}
+                title={row.name + ' · 缺卡 ' + row.missing + ' 名 · 可补 ' + row.unfilled + ' 名'}
                 aria-pressed={selected === row.name}
                 onClick={() => selectBond(row.name)}
               >
                 <span>{row.name}</span>
-                <span class="support-meter">
-                  <i style={{ width: (100 * (row.total - row.missing)) / row.total + '%' }} />
+                <span class="support-meter" aria-hidden="true">
                   <i style={{ width: (100 * row.unfilled) / row.total + '%' }} />
+                  <i style={{ width: (100 * (row.missing - row.unfilled)) / row.total + '%' }} />
                 </span>
-                <b>
-                  {row.unfilled} / {row.missing}
+                <b class={row.unfilled ? 'outstanding' : ''}>
+                  {row.unfilled ? '待补 ' + row.unfilled : row.missing ? '缺 ' + row.missing : '齐全'}
                 </b>
               </button>
             ))}

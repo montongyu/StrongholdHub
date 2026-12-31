@@ -8,7 +8,9 @@
 
 ![卫戍终端打开单人示例第 8 回合，显示棋盘、备战席、商店和换人建议](docs/hub-preview.png)
 
-[查看深色模式](docs/hub-dark.png) · [查看调色盘](docs/hub-palette.png) · [快捷倒转](docs/hub-quick.png) · [完整倒转](docs/hub-full.png) · [AI 代打](docs/hub-ai.png) · [战术分析](docs/hub-tactics.png) · [商店规划](docs/hub-market.png)
+[查看深色模式](docs/hub-dark.png) · [查看调色盘](docs/hub-palette.png) · [快捷倒转](docs/hub-quick.png) · [完整倒转](docs/hub-full.png) · [AI 代打](docs/hub-ai.png) · [战术分析](docs/hub-tactics.png) · [商店规划](docs/hub-market.png) · [DPS 计算器](docs/hub-dps.png) · [助战档案](docs/hub-support.png) · [历史对局](docs/hub-library.png)
+
+历史对局截图使用模拟文件名，展示结果筛选和续看进度。
 
 ## 第一次使用
 
