@@ -369,9 +369,16 @@ h3 {
 }
 .land {
   position: absolute;
-  inset: 0;
-  background-size: 150% 170%;
-  background-position: 61% 21%;
+  /* Tunlab initial maps: 9 × 5 tiles (col 2..10, row 6..2), 168 px per tile.
+     Crop the 2268 × 1428 artwork to the field starting at (462, 126).
+     Both the map and the pieces use the board as their containing block. */
+  left: calc(-100% * 462 / 1512);
+  top: calc(-100% * 126 / 840);
+  width: calc(100% * 2268 / 1512);
+  height: calc(100% * 1428 / 840);
+  background-size: 100% 100%;
+  background-repeat: no-repeat;
+  pointer-events: none;
   filter: grayscale(1);
   mix-blend-mode: luminosity;
   opacity: 0.4;

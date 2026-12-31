@@ -65,6 +65,110 @@ module.exports = async (win) => {
       name + ' sidebar width',
     );
   }
+  const navPositions = () => run(`[...document.querySelectorAll(
+    '.page-nav button,.open-finder,.source-nav,.source-nav button,.preferences-row button'
+  )].map(el => { const r=el.getBoundingClientRect();return [r.x,r.y,r.width,r.height]; })`);
+  async function checkToolbar() {
+    assert.ok(await run(`(() => {
+      const buttons = [...document.querySelectorAll('.preferences-row button')];
+      const last = buttons.at(-1).getBoundingClientRect();
+      const controls = navigator.windowControlsOverlay?.getTitlebarAreaRect();
+      const right = controls?.width || innerWidth - 140;
+      const source = document.querySelector('.source-nav')?.getBoundingClientRect();
+      return last.top >= 0 && last.bottom <= 60 && last.right <= right &&
+        (!source || source.right <= buttons[0].getBoundingClientRect().left) &&
+        buttons.every(b => {
+          const r=b.getBoundingClientRect();
+          return b.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2));
+        });
+    })()`), 'top right controls are visible, reachable and clear of the window buttons');
+  }
+  async function checkBoard(selector) {
+    const bounds = await run(`(() => {
+      const board=document.querySelector('${selector}');
+      const box=el=>{ const {x,y,width,height}=el.getBoundingClientRect(); return {x,y,width,height}; };
+      return {art: box(board.querySelector('.land')),grid: box(board.querySelector('.grid')),
+        units: [...board.querySelectorAll('.piece')].map(box)};
+    })()`);
+    const {art,grid,units} = bounds;
+    assert.ok(grid.width>0 && grid.height>0 && units.length>0);
+    const maps = 'assets/maps/tunlab/maps/';
+    const files = fs.readdirSync(maps).filter(f => /^m\d\d-initial\.json$/.test(f));
+    assert.ok(files.length >= 10);
+    for (const file of files) {
+      const {image,cells} = JSON.parse(fs.readFileSync(maps+file,'utf8'));
+      const field = cells.filter(({col,row})=> col>=2 && col<=10 && row>=2 && row<=6);
+      assert.equal(field.length,45);
+      for(const {px,py,row,col} of field) {
+        const dx = art.x+art.width*px/image.w - (grid.x+grid.width*(col-1.5)/9);
+        const dy = art.y+art.height*py/image.h - (grid.y+grid.height*(6.5-row)/5);
+        assert.ok(Math.max(Math.abs(dx), Math.abs(dy)) < .6, file+' tile '+col+','+row+' offset '+dx+','+dy);
+      }
+    }
+    for (const {x,y,width,height} of units) {
+      const cx = (x+width/2-grid.x)*9/grid.width-.5, cy = (y+height/2-grid.y)*5/grid.height-.5;
+      assert.ok(Math.abs(cx-Math.round(cx)) * grid.width/9 < .7 && Math.abs(cy-Math.round(cy)) * grid.height/5 < .7,
+        'unit center '+cx+','+cy);
+    }
+  }
+  if (process.argv.includes('--layout-only')) {
+    for (const [name,w,h,theme] of [
+      ['desktop',1280,850,'light'], ['compact',1002,720,'dark'], ['tablet',860,840,'light'], ['phone',360,720,'dark']
+    ]) {
+      await shot('hub-layout-'+name,w,h,theme);
+      await checkToolbar();
+      await checkBoard('.overview .board');
+    }
+    await click('[aria-label="设置"]');
+    await waitFor(()=>run('!!document.querySelector(".listen-switch")'),'settings in collapsed layout');
+    await click('dialog [aria-label="关闭"]');
+    await run("document.documentElement.style.fontSize='20px'");
+    for(const [w,h] of [[1002,720],[1222,800],[1440,960]]) {
+      await shot('hub-layout-font-'+w,w,h,'light');
+      await checkToolbar();
+      await checkBoard('.overview .board');
+    }
+    await run("document.documentElement.style.fontSize=''");
+    wc.setZoomFactor(1.25);
+    await shot('hub-layout-zoom',1360,900,'light');
+    await checkToolbar();
+    await checkBoard('.overview .board');
+    wc.setZoomFactor(1);
+    await click('.board-expand');
+    await shot('hub-layout-focus',1280,850,'dark');
+    await checkBoard('.overview .board');
+    assert.ok(await run("document.querySelector('.store').getClientRects().length===0"));
+    assert.ok(await run("document.querySelector('.transport').getBoundingClientRect().bottom <= innerHeight"),'expanded view keeps replay controls in reach');
+    await click('.terrain-toggle');
+    await shot('hub-layout-grid',1280,850,'dark');
+    assert.equal(await run("getComputedStyle(document.querySelector('.land')).opacity"), '0');
+    await click('.terrain-toggle');
+    await run("window.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape'}))");
+    assert.ok(await run("document.querySelector('.store').getClientRects().length>0"));
+    await run("document.querySelector('.shop button').focus()");
+    for(const type of ['keyDown','keyUp']) wc.sendInputEvent({type,keyCode:'Right'});
+    await waitFor(()=>run('document.activeElement.matches(".shop button:nth-child(2)")'),'shop keyboard focus');
+    await click('.shop button:nth-child(2)');
+    assert.ok(await run("!!document.querySelector('.shop button[aria-pressed=true]')"));
+    await click('.shop button:nth-child(2)');
+    assert.ok(await run("!document.querySelector('.shop button[aria-pressed=true]')"));
+    await click('.manual-open');
+    await shot('hub-layout-manual',1280,850,'light');
+    await checkBoard('.manual-board');
+    await click('dialog [aria-label="关闭"]');
+    assert.ok(await run("[...document.querySelectorAll('.ban-icon img')].every(el => el.naturalWidth && getComputedStyle(el).backgroundColor!=='rgba(0, 0, 0, 0)')"), 'ban icons have a contrasting backing');
+    const faction = await run("document.querySelectorAll('.ban-icon')[1].title.split(' · ')[0]");
+    await click('.ban-glance .ban-icon:nth-child(3)');
+    await shot('hub-layout-bans',1280,850,'light');
+    assert.equal(await run('document.querySelector(".bond-heading h2").innerText'),faction);
+    for (const [group,name] of [[3,'tactics'],[9,'market'],[8,'tools']]) {
+      await click('.page-nav [data-group="'+group+'"]');
+      await shot('hub-layout-'+name,1280,850,'light');
+    }
+    assert.deepEqual(errors,[]);
+    console.log('PASS terrain, piece centers, zoom, toolbar, manual, focus mode, keyboard and navigation');
+    return;
+  }
   if (process.argv.includes('--startup-only')) {
     await reviewStartup();
     assert.deepEqual(errors, []);
@@ -1834,9 +1938,20 @@ module.exports = async (win) => {
     assert.equal(await run('!!document.querySelector(".board")'), false);
     assert.equal(await run("document.querySelector('.sidebar').innerText.includes('同步详情')"), false);
     await shot('hub-autostart', 1280, 850, 'light');
-    await click('.source-nav button:last-child');
+    await checkToolbar();
+    const livePositions = await navPositions();
+    assert.equal(await run('document.querySelector(".open-library").getClientRects().length'),0);
+    assert.ok(await run('document.querySelector(".stop-live").getClientRects().length'));
+    await click('.waiting-actions button:first-child');
     await shows('第 8 回合');
     assert.ok(active);
+    assert.deepEqual(await navPositions(), livePositions, 'going to replay leaves the toolbar in place');
+    await click('.source-nav button:first-child');
+    await shows(message);
+    assert.deepEqual(await navPositions(), livePositions, 'going live leaves the toolbar in place');
+    await click('.source-nav button:last-child');
+    await shows('第 8 回合');
+    assert.deepEqual(await navPositions(), livePositions);
     await click('.source-nav button:first-child');
     await shows(message);
     assert.ok(active);

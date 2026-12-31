@@ -224,8 +224,8 @@ function Roster({
     </section>
   );
 }
-function Bans({ group }: { group: Group }) {
-  const [chosen, select] = useState(''),
+function Bans({ group, initial }: { group: Group; initial?: string }) {
+  const [chosen, select] = useState(initial ?? ''),
     [query, setQuery] = useState('');
   const filtered = group.bonds.filter((b) =>
     [b.name, ...b.survivors.map((x) => x.name), ...b.banned.map((x) => x.name)].some((n) =>
@@ -343,7 +343,7 @@ function Combos({ group, term }: { group: Group; term?: number | null }) {
     </>
   );
 }
-function Pool({ data, term, combos }: { data: Analysis; term?: number | null; combos: boolean }) {
+function Pool({ data, term, combos, initial }: { data: Analysis; term?: number | null; combos: boolean; initial?: string }) {
   const [choice, set] = useState(0);
   const g = data.groups[choice] ?? data.groups[0];
   if (!g) return <Blank text="没有收到赛前或开局的 Ban 位数据。请在匹配前开启监听，或选择包含开局的回放。" />;
@@ -370,7 +370,7 @@ function Pool({ data, term, combos }: { data: Analysis; term?: number | null; co
           />
         )}
       </div>
-      {combos ? <Combos group={g} term={term} /> : <Bans group={g} />}
+      {combos ? <Combos group={g} term={term} /> : <Bans group={g} initial={initial} />}
     </>
   );
 }
@@ -381,10 +381,12 @@ function Waves({ v, data }: { v: Position; data: Analysis }) {
   const wave = v.wave?.round === r ? v.wave : plan;
   return (
     <>
-      <div class="rounds">
+      <div class="rounds" role="group" aria-label="预览各回合敌情">
         {data.waves.map((w) => (
           <button
             aria-pressed={r === w.round}
+            aria-current={w.round === v.round ? 'step' : undefined}
+            title={(w.round === v.round ? '当前回合 · ' : '') + (w.boss?.name || w.enemyTypeName || '敌情') + ' · ' + w.total + ' 只'}
             aria-label={'第 ' + w.round + ' 回合敌情'}
             onClick={() => select(w.round === v.round ? 0 : w.round)}
           >
@@ -392,54 +394,57 @@ function Waves({ v, data }: { v: Position; data: Analysis }) {
           </button>
         ))}
       </div>
-      {wave ? (
-        <div class="change-view" key={r}>
-          <h2>
-            第 {r} 回合 ·{' '}
-            {wave.boss?.name || plan?.boss?.name || wave.enemyTypeName || plan?.enemyTypeName || '本波敌人'}
-            <span class="figure">
-              {wave.scope === 'team' ? '全队 ' : ''}共 {wave.total} 只
-            </span>
-          </h2>
-          {wave.enemies.map((e) => (
-            <div class="record-row">
-              <Icon name={e.name} id={e.id} kind="enemy" />
-              <b>{e.name}</b>
-              <strong>× {e.count}</strong>
-            </div>
-          ))}
-          {r === v.round &&
-            v.extras.map((e) => (
+      <div class="wave-columns">
+        {wave ? (
+          <div class="wave-list change-view" key={r}>
+            <h2>
+              第 {r} 回合 ·{' '}
+              {wave.boss?.name || plan?.boss?.name || wave.enemyTypeName || plan?.enemyTypeName || '本波敌人'}
+              <span class="figure">
+                {wave.scope === 'team' ? '全队 ' : ''}共 {wave.total} 只
+              </span>
+            </h2>
+            {wave.enemies.map((e) => (
               <div class="record-row">
                 <Icon name={e.name} id={e.id} kind="enemy" />
                 <b>{e.name}</b>
-                <span class="figure">{e.kind === 'duck' ? '神秘顾客' : '悬赏'}</span>
                 <strong>× {e.count}</strong>
               </div>
             ))}
-        </div>
-      ) : (
-        <Blank text="尚未同步本波敌情。" />
-      )}
-      {!!v.quota?.types.length && (
-        <>
-          <h2>
-            出怪额度
-            <span class="figure">
-              截至第 {v.round} 回合{!v.quota.fromStart ? ' · 部分记录' : ''}
-            </span>
-          </h2>
-          {v.quota.types.map((t) => (
-            <div class="record-row">
-              <b>{t.name}</b>
-              <span class="figure">{t.rounds.map((n) => 'R' + n).join(' · ')}</span>
-              <strong>
-                {t.used} / {t.max ?? '—'}
-              </strong>
-            </div>
-          ))}
-        </>
-      )}
+            {r === v.round &&
+              v.extras.map((e) => (
+                <div class="record-row">
+                  <Icon name={e.name} id={e.id} kind="enemy" />
+                  <b>{e.name}</b>
+                  <span class="figure">{e.kind === 'duck' ? '神秘顾客' : '悬赏'}</span>
+                  <strong>× {e.count}</strong>
+                </div>
+              ))}
+          </div>
+        ) : (
+          <Blank text="尚未同步本波敌情。" />
+        )}
+        {!!v.quota?.types.length && (
+          <section class="wave-quota">
+            <h2>
+              出怪额度
+              <span class="figure">
+                截至第 {v.round} 回合{!v.quota.fromStart ? ' · 部分记录' : ''}
+              </span>
+            </h2>
+            {v.quota.types.map((t) => (
+              <div class="record-row">
+                <b>{t.name}</b>
+                <span class="figure">{t.rounds.map((n) => 'R' + n).join(' · ')}</span>
+                {t.max != null && t.max > 0 && <progress aria-label={t.name + '已用额度'} value={t.used} max={t.max} />}
+                <strong>
+                  {t.used} / {t.max ?? '—'}
+                </strong>
+              </div>
+            ))}
+          </section>
+        )}
+      </div>
     </>
   );
 }
@@ -749,6 +754,7 @@ function Reports({ data, boss }: { data: Analysis; boss: boolean }) {
 }
 export function ToolPage({
   links,
+  banTarget,
   dpsTarget,
   page,
   data,
@@ -759,6 +765,7 @@ export function ToolPage({
 }: {
   page: number;
   links: Links;
+  banTarget?: string;
   dpsTarget?: DpsTarget;
   data?: Analysis | null;
   v?: Position | null;
@@ -784,7 +791,7 @@ export function ToolPage({
       </div>
       {data && pool ? (
         <PoolLinks.Provider value={links}>
-          <Pool data={data} term={v?.term} combos={page === 2} key={String(data.groups[0]?.confirmed)} />
+          <Pool initial={banTarget} data={data} term={v?.term} combos={page === 2} key={String(data.groups[0]?.confirmed)} />
         </PoolLinks.Provider>
       ) : !data || !v ? (
         <Blank text={realtime ? '等待对局数据同步。' : '请选择回放。'} />

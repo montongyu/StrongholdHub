@@ -3,6 +3,9 @@ import { preview as appPreview } from '../../src/hub/version';
 import { useState, useMemo, useEffect, useLayoutEffect, useRef } from 'preact/hooks';
 import {
   Palette,
+  Map as MapIcon,
+  Maximize2,
+  Minimize2,
   Sun,
   Moon,
   Radio,
@@ -166,6 +169,32 @@ function Avatar({ u }: { u: Unit }) {
     </span>
   );
 }
+// Move focus without activating a purchase preview, a page, or a filter.
+function browseRow(e: KeyboardEvent) {
+  if (!(e.currentTarget instanceof HTMLElement) || e.defaultPrevented) return;
+  if (e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return;
+  const buttons = Array.from(e.currentTarget.querySelectorAll<HTMLButtonElement>(':scope > button:enabled'))
+    .filter(button => button.getClientRects().length);
+  const i = buttons.indexOf(e.target as HTMLButtonElement);
+  if (i < 0) return;
+  const next = e.key === 'ArrowRight' ? i + 1 : e.key === 'ArrowLeft' ? i - 1
+    : e.key === 'Home' ? 0 : e.key === 'End' ? buttons.length - 1 : null;
+  if (next === null) return;
+  e.preventDefault();
+  buttons[(next + buttons.length) % buttons.length].focus();
+}
+
+function WaitingBoard() {
+  return (
+    <svg class="waiting-board" viewBox="0 0 180 100" aria-hidden="true">
+      {Array.from({ length: 45 }, (_, i) => (
+        <rect key={i} x={i % 9 * 20 + 1} y={Math.floor(i / 9) * 20 + 1} width="18" height="18" rx="4"
+          class={[12, 14, 21, 22, 23, 31].includes(i) ? 'occupied' : undefined} />
+      ))}
+    </svg>
+  );
+}
+
 function Field({
   v,
   locks,
@@ -220,6 +249,9 @@ function Field({
                   (highlight?.length ? (highlight.includes(u.n) ? ' related' : ' muted') : '')
                 }
                 key={u.id}
+                data-name={replaced ? preview.unit.n : u.n}
+                data-side={u.y === 2 ? 'left' : u.y === 10 ? 'right' : undefined}
+                data-edge={u.x === 6 ? 'top' : undefined}
                 style={{ gridRow: 7 - u.x, gridColumn: u.y - 1 }}
                 title={replaced ? preview.unit.n + ' · 退出预览' : info}
                 aria-label={replaced ? preview.unit.n + ' · 退出预览' : info}
@@ -371,11 +403,18 @@ function App() {
     (!realtime || (live?.listening && !live.stale && !live.warning))
       ? source.market
       : null;
+  const [banTarget, chooseBan] = useState<string>();
   const [dpsTarget, chooseDps] = useState<DpsTarget>();
   const [cycleTarget, chooseCycle] = useState<{ state: Position; i: number }>();
   const [shelfKey, chooseShelf] = useState<string>();
   const [savedFirst, filterShelf] = useState(false);
   const [page, setPage] = useState(0);
+  useEffect(() => {
+    const stacked = matchMedia('(width < 865px)');
+    const reset = () => { if (stacked.matches) expand(false); };
+    stacked.addEventListener('change', reset);
+    return () => stacked.removeEventListener('change', reset);
+  }, []);
   const needShelf = !!rec && !realtime && (page === 9 || panel === 'find' || panel === 'shelf');
   const catalog = useMemo(
     () => (needShelf && rec ? shelfHistory(rec.steps, prefsState.reserve) : []),
@@ -421,6 +460,15 @@ function App() {
       latest > appPreview ? '可下载预览版 '+latest : '暂无新版本');
   }
   const [settingTab, settingsTo] = useState(0);
+  const [expanded, expand] = useState(false);
+  const [terrain, setTerrain] = useState(() => localStorage.getItem('hub.terrain') !== 'off');
+  const hasTerrain = v && v.round < 14 && /^act3autochess_m\d\d$/.test(v.mapId ?? '');
+  const expandButton = useRef<HTMLButtonElement>(null);
+  function resizeBoard(value: boolean) {
+    expand(value);
+    main.current?.scrollTo(0, 0);
+    expandButton.current?.focus({ preventScroll: true });
+  }
   const [dense, compact] = useState(() => localStorage.getItem('hub.compact') === 'yes');
   const [calm, reduce] = useState(() => localStorage.getItem('hub.calm') === 'yes');
   useEffect(() => {
@@ -462,7 +510,7 @@ function App() {
     if (cart && !draft) saveCart(undefined);
   }, [cart,draft]);
   const budgetCost = draft?.picks.reduce((sum,i) => sum + (draft.v.shop.find(u=>u.i===i)?.p ?? 0),0) ?? 0;
-  const banned = source?.analysis?.groups.find(x=>x.confirmed)?.bonds.map(b=>b.name);
+  const banned = source?.analysis?.groups.find(x=>x.confirmed)?.bonds;
   const missingSeats = v?.team.filter(t=>!t.complete&&!t.eliminated).map(t=>t.seat+'P');
   const [marketTarget, chooseTarget] = useState<{ id: number }>();
   const data = realtime ? live?.analysis : rec?.analysis;
@@ -470,8 +518,10 @@ function App() {
   useScrollHints();
   useEffect(() => {
     main.current?.scrollTo(0, 0);
+    expand(false);
   }, [page, rec, realtime]);
   const navigate = (i: number, requested?: number) => {
+    if (i !== 1) chooseBan(undefined);
     if (i !== 8) chooseDps(undefined);
     if (i !== page) chooseCycle(i === 11 && item && v ? { state: v, i: item.i } : undefined);
     if (i === 9 && (page !== 9 || requested != null)) {
@@ -683,6 +733,7 @@ function App() {
   function command(c: string) {
     if (panel || busy) return;
     if (c === 'escape') {
+      if (expanded && (hidden || !narrow)) resizeBoard(false);
       setTrial(undefined);
       setFocus(undefined);
       glanceAt(undefined);
@@ -694,7 +745,10 @@ function App() {
       play(!playing);
     }
     if (c === 'sidebar') hide(!hidden);
-    if (c === 'settings') show('settings');
+    if (c === 'settings' || c === 'palette') {
+      settingsTo(c === 'palette' ? 4 : 0);
+      show('settings');
+    }
     if (c === 'find') show('find');
     if (realtime) return;
     if (c === 'notes' && rec) show('notes');
@@ -784,7 +838,7 @@ function App() {
         label: '设置',
         keywords: '策略偏好 保留金币 外观 快捷键 监听',
         icon: <Settings2 />,
-        run: () => show('settings'),
+        run: () => { settingsTo(0); show('settings'); },
       },
       {
         id: 'theme',
@@ -939,7 +993,9 @@ function App() {
   }
   return (
     <div class={'shell' + (hidden ? ' closed' : '')} data-source={realtime ? 'live' : 'replay'}>
-      <div class="drag-area" aria-hidden="true" />
+      <div class="drag-area" aria-hidden="true">
+        {hidden && <span>{group.title}</span>}
+      </div>
       {!hidden && narrow && <button class="scrim" aria-label="关闭侧栏" onClick={() => hide(true)} />}
       {!hidden && (
         <aside class="sidebar" aria-label="主导航">
@@ -949,7 +1005,7 @@ function App() {
               {narrow ? <X /> : <PanelLeft />}
             </button>
           </div>
-          <nav aria-label="数据来源" class="source-nav">
+          <nav aria-label="数据来源" class="source-nav" onKeyDown={browseRow}>
             <button
               aria-pressed={realtime} aria-label="实时"
               title={listening && !realtime ? '后台监听中，返回实时对局' : '实时'}
@@ -984,7 +1040,7 @@ function App() {
               <Search />
               <span>快捷查找</span><kbd>Ctrl K</kbd>
             </button>
-            <nav class="page-nav" ref={pageRail} aria-label="分析工具">
+            <nav class="page-nav" onKeyDown={browseRow} ref={pageRail} aria-label="分析工具">
               {groups.map((g) => (
                 <button key={g.title} data-group={g.ids[0]}
                   data-activity={g.ids[0] === occupied ? activity : undefined}
@@ -1021,44 +1077,51 @@ function App() {
               </span>
               <ChevronRight />
             </button>
-            <div class="preferences-row">
-              <button class="palette-button" title="调色盘" aria-label="调色盘" onClick={()=>{settingsTo(4);command('settings');}}><Palette/></button>
-              <button aria-label="设置" title="设置  Ctrl+," onClick={() => {settingsTo(0);command('settings');}}>
-                <Settings />
-                <span>设置</span>
-              </button>
-              <button
-                class="appearance"
-                aria-label={themeAction}
-                title={themeAction}
-                onClick={() => setTheme(dark ? 'light' : 'dark')}
-              >
-                {dark ? <Sun /> : <Moon />}
-              </button>
-            </div>
           </div>
         </aside>
       )}
+      <div class="preferences-row" role="group" aria-label="外观与设置" inert={narrow && !hidden}>
+        <button class="palette-button" title="调色盘" aria-label="调色盘" onClick={() => command('palette')}>
+          <Palette />
+        </button>
+        <button class="appearance" aria-label={themeAction} title={themeAction}
+          onClick={() => setTheme(dark ? 'light' : 'dark')}>
+          {dark ? <Sun /> : <Moon />}
+        </button>
+        <button aria-label="设置" title="设置  Ctrl+," aria-keyshortcuts="Control+," onClick={() => command('settings')}>
+          <Settings />
+        </button>
+      </div>
+      {hidden && (
+        <button
+          class="reopen"
+          title="切换侧栏  Ctrl+B"
+          aria-label="切换侧栏"
+          aria-expanded={false}
+          onClick={() => command('sidebar')}
+        >
+          <PanelLeft />
+        </button>
+      )}
       <main ref={main} inert={narrow && !hidden} data-scroll-pane>
-        {hidden && (
-          <button
-            class="reopen"
-            title="切换侧栏  Ctrl+B"
-            aria-label="切换侧栏"
-            aria-expanded={false}
-            onClick={() => command('sidebar')}
-          >
-            <PanelLeft />
-          </button>
-        )}
         {group.ids.length > 1 && (
-          <nav ref={subRail} class="subtools" aria-label={group.title}>
+          <nav ref={subRail} onKeyDown={browseRow} class="subtools" aria-label={group.title}>
             {group.ids.map((id) => <button data-page={id} key={id} aria-pressed={id === page}
               title={'Ctrl+'+toolKey(id)} onClick={() => navigate(id)}>{pages[id][0]}</button>)}
-            {page===0 && !!banned?.length && (
-              <button class="ban-glance" title={'本局禁用 '+banned.join('、')} onClick={()=>navigate(1)}>
-                禁用 {banned.slice(0, 2).join(' · ')}{banned.length > 2 && ` +${banned.length-2}`}
-              </button>
+            {page === 0 && !!banned?.length && (
+              <div class="ban-glance" role="group" aria-label="本局禁用" onKeyDown={browseRow}>
+                <button title={banned.map(b => b.name).join('、')} onClick={() => navigate(1)}>
+                  本局禁用<b>{banned.length}</b><ChevronRight />
+                </button>
+                {banned.map(b => (
+                  <button key={b.id} class="ban-icon" aria-label={'查看' + b.name + '禁用详情'}
+                    title={b.name + ' · 剩余 ' + b.survivors.length + ' / ' + b.total}
+                    onClick={() => { chooseBan(b.id); navigate(1); }}>
+                    <img alt="" src={asset('covenant-icons', b.id)}
+                      onError={e => { e.currentTarget.hidden = true; }} />
+                  </button>
+                ))}
+              </div>
             )}
           </nav>
         )}
@@ -1070,7 +1133,7 @@ function App() {
             </button>
           </div>
         )}
-        {realtime && !v && (
+        {realtime && page !== 0 && !v?.round && (
           <div class="connection" role="status">
             <Radio />
             <strong>{live?.message ?? '正在连接监听服务'}</strong>
@@ -1116,6 +1179,7 @@ function App() {
           />
         ) : !busy && page !== 0 ? (
           <ToolPage
+            banTarget={banTarget}
             dpsTarget={dpsTarget}
             links={{
               market: readyMarket,
@@ -1140,26 +1204,30 @@ function App() {
             go={go}
           />
         ) : busy || !v || !v.round ? (
-          <div class="empty" role="status">
-            <ScanLine />
-            {!busy && realtime && data?.groups.length ? (
-              <button class="primary" onClick={() => navigate(1)}>
-                查看赛前 Ban 位
-              </button>
-            ) : busy ? (
-              '正在读取对局…'
-            ) : realtime ? (
-              live?.stale || live?.warning ? (
-                '数据恢复后将自动更新'
-              ) : (
-                '进入休整期后，这里会显示棋盘和换人建议'
-              )
+          <div class="empty waiting" role="status">
+            {realtime && !busy ? (
+              <>
+                <WaitingBoard />
+                <h1>{live?.message || '正在连接监听服务'}</h1>
+                {live?.stale || live?.warning ? <p>数据恢复后自动更新</p> : !data?.groups.length &&
+                  <p>进入休整期后自动显示棋盘和换人建议</p>}
+                <div class="waiting-actions">
+                  {!!data?.groups.length &&
+                    <button class="primary" onClick={() => navigate(1)}>查看赛前 Ban 位</button>}
+                  <button onClick={() => switchSource(false)}><History />查看回放</button>
+                  <button class="stop-live" onClick={() => show('stop')}>停止监听</button>
+                </div>
+              </>
             ) : (
-              '请导入回放或选择示例'
+              <>
+                <ScanLine />
+                {busy ? '正在读取对局…' : '请导入回放或选择示例'}
+              </>
             )}
           </div>
         ) : (
-          <div class={'content change-view' + (preview ? ' comparing' : '')}>
+          <div class={'content change-view' + (preview ? ' comparing' : '') + (expanded ? ' expanded' : '')}
+            data-terrain={terrain ? 'on' : 'off'}>
             <section class="overview">
               <div class="title">
                 <h1 key={v.round} class="change-view">
@@ -1205,6 +1273,18 @@ function App() {
                     <span class="sr">商店等级</span>
                     {v.term ?? '—'} 本
                   </span>
+                </div>
+                <div class="board-tools" role="group" aria-label="棋盘视图">
+                  {hasTerrain && <button class="terrain-toggle" aria-label="显示地形" aria-pressed={terrain}
+                    title={terrain ? '隐藏地形' : '显示地形'} onClick={() => {
+                      localStorage.setItem('hub.terrain', terrain ? 'off' : 'on');
+                      setTerrain(!terrain);
+                    }}><MapIcon /></button>}
+                  <button class="board-expand" ref={expandButton} aria-pressed={expanded}
+                    aria-label={expanded ? '还原棋盘' : '放大棋盘'} title={expanded ? '还原棋盘  Esc' : '放大棋盘'}
+                    onClick={() => resizeBoard(!expanded)}>
+                    {expanded ? <Minimize2 /> : <Maximize2 />}
+                  </button>
                 </div>
               </div>
               <Field
@@ -1305,12 +1385,13 @@ function App() {
                   </button>
                 </div>
               </div>
-              <div class="shop">
+              <div class="shop" role="group" aria-label="当前商店" onKeyDown={browseRow}>
                 {v.shop.map((u) => (
                   <button
                     key={u.i}
                     {...inspect({ state: v, item: u.i })}
                     aria-pressed={item === u}
+                    title={u.n + ' · ' + u.p + ' 金 · ' + (item === u ? '取消选中' : '查看关联盟约')}
                     onClick={() => {
                       compare();
                       if (item !== u) setFocus({ state: v, item: u.i });
@@ -1478,7 +1559,7 @@ function App() {
                       show('forecast');
                     }}
                   >
-                    手动换位
+                    <PanelsTopLeft />手动换位
                   </button>
                 </div>
               )}
