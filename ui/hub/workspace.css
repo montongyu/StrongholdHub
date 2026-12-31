@@ -17,11 +17,11 @@
   display: flex; flex-wrap: wrap; gap: 4px; align-items: center;
 }
 .subtools {
-  margin: 0 0 16px; width: fit-content;
+  margin: 0 var(--pad) 16px; width: fit-content;
   border-radius: 14px; padding: 4px;
   background: color-mix(in srgb,var(--label) 5%,transparent);
 }
-.shell.closed .subtools { margin-left: 46px; }
+.shell.closed .subtools { margin-left: 58px; }
 .subtools button,.settings-nav button,.setting-options button {
   display:flex; justify-content:center; min-height: 34px; border-radius:10px;
   background: transparent; color:var(--muted); padding: .42rem .85rem; font-weight:560;
@@ -50,12 +50,12 @@
 .settings-links>button:hover { color:var(--blue);background:var(--selection); }
 html[data-compact] .sidebar .page-nav button { min-height:34px; height:34px; }
 html[data-compact] .subtools { margin-bottom:8px; }
-html[data-compact] .shell>main { padding-inline:14px; }
+html[data-compact] .shell>main { --pad:14px; }
 html[data-calm] *,html[data-calm] *::before,html[data-calm] *::after {
   animation-duration:.01ms!important;transition-duration:.01ms!important;scroll-behavior:auto!important;
 }
 @media(max-width:680px){
   .subtools button,.settings-nav button { padding: .4rem .6rem; font-size:.93rem; }
-  .shell.closed .subtools {margin-left:48px; margin-bottom:10px; max-width:calc(100% - 48px);}
+  .shell.closed .subtools {margin-left:56px; margin-right:8px; margin-bottom:10px; max-width:calc(100% - 64px);}
   .shell.closed .subtools button { padding-inline:.45rem; }
 }

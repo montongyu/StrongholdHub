@@ -37,7 +37,10 @@ def main():
                     leases[token] = None
                     play = payload.get("play_mode")
                     if play not in ("solo", "coop"):
-                        play = "coop" if payload.get("coop") is True else None
+                        # 8.1 is the single-player distribution. Its UI omits play_mode.
+                        play = "coop" if payload.get("coop") is True else (
+                            "solo" if edition == "81" or payload.get("coop") is False else None
+                        )
                     send("claim", token=token, mode=payload.get("mode"), play=play)
                     pending.wait_for(lambda: leases[token] is not None or closing.is_set(), 4)
                     reply = leases.pop(token) or {}

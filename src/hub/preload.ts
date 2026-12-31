@@ -1,6 +1,7 @@
 import { contextBridge, ipcRenderer } from 'electron';
 import type { Request } from './simulation';
 contextBridge.exposeInMainWorld('hub', {
+  release: (action: 'check' | 'open') => ipcRenderer.invoke('hub:release', action),
   assistant: (command: string, origin?: string) => ipcRenderer.invoke('hub:assistant', command, origin),
   workbench: (action: string, edition?: string) => ipcRenderer.invoke('hub:workbench', action, edition),
   cycle: (command: string, options?: unknown) => ipcRenderer.invoke('hub:cycle', command, options),

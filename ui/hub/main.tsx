@@ -1,4 +1,5 @@
 import { render } from 'preact';
+import { preview as appPreview } from '../../src/hub/version';
 import { useState, useMemo, useEffect, useLayoutEffect, useRef } from 'preact/hooks';
 import {
   Sun,
@@ -88,6 +89,7 @@ type Unit = Position['board'][number] | Position['bench'][number] | Position['sh
 declare global {
   interface Window {
     hub: {
+      release: (action: 'check' | 'open') => Promise<number|null>;
       workbench: (command: 'open' | 'read' | 'stop' | 'close' | 'detach' | 'embed', edition?: Edition) => Promise<BenchState>;
       cycle: Endpoint<CycleOptions>;
       assistant: (command: 'open' | 'close' | 'read' | 'mode', origin?: string) => Promise<string>;
@@ -399,6 +401,14 @@ function App() {
   }
   const name = realtime ? '实时对局' : id < 0 ? rec?.name : samples[id][0];
   const group = groups.find((g) => g.ids.includes(page)) || groups[0];
+  const [releaseStatus, setReleaseStatus] = useState('');
+  const checking = '正在检查…';
+  async function checkUpdate() {
+    setReleaseStatus(checking);
+    const latest = await api.release('check').catch(()=>null);
+    setReleaseStatus(!latest ? '检查失败，请稍后重试' :
+      latest > appPreview ? '可下载预览版 '+latest : '暂无新版本');
+  }
   const [settingTab, settingsTo] = useState(0);
   const [dense, compact] = useState(() => localStorage.getItem('hub.compact') === 'yes');
   const [calm, reduce] = useState(() => localStorage.getItem('hub.calm') === 'yes');
@@ -1262,10 +1272,6 @@ function App() {
                   </button>
                 )}
                 <div class="shelf-access">
-                  {readyMarket && <button class="text plan-shortcut" onClick={()=>navigate(9)}>
-                    {item?.kind === 'char' ? '查 '+item.n : draft?.picks.length ? '已选 '+budgetCost+' 金' : '预算'}
-                    <ChevronRight/>
-                  </button>}
                   {!realtime && (
                     <button
                       class="shelf-open"
@@ -1277,8 +1283,8 @@ function App() {
                       <History />
                     </button>
                   )}
-                  <button class="text" title="商店规划  Ctrl+E" onClick={() => navigate(9)}>
-                    商店规划
+                  <button class="text plan-shortcut" title="商店规划  Ctrl+E" onClick={() => navigate(9)}>
+                    {readyMarket && item?.kind === 'char' ? '查 '+item.n : draft?.picks.length ? '已选 '+budgetCost+' 金' : '商店规划'}
                     <ChevronRight />
                   </button>
                 </div>
@@ -1749,7 +1755,13 @@ function App() {
                     ...pages.map(([n],i)=>[n,'Ctrl '+toolKey(i)])].map(([n,k])=><div>{n}<kbd>{k}</kbd></div>)}
                 </div>}
                 {settingTab === 3 && <div class="settings-links">
-                  <div>卫戍终端<strong>Windows x64</strong></div>
+                  <div>卫戍终端<strong>预览版 {appPreview} · x64</strong></div>
+                  <button disabled={releaseStatus===checking} onClick={checkUpdate}>
+                    检查更新<strong role="status">{releaseStatus}</strong>
+                  </button>
+                  <button onClick={()=>void api.release('open').catch(()=>setReleaseStatus('无法打开浏览器'))}>
+                    在 GitHub 查看发布记录 <span aria-hidden="true">↗</span>
+                  </button>
                   <div>倒转助手<strong>2.1.8</strong></div>
                   <div>AI 作战台<strong>5 个版本</strong></div>
                   <div>实时引擎<strong>Live 0.4.1</strong></div>

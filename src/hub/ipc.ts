@@ -1,4 +1,5 @@
-import { BrowserWindow, dialog, ipcMain, Menu, app, nativeTheme } from 'electron';
+import { BrowserWindow, dialog, ipcMain, Menu, app, nativeTheme, shell } from 'electron';
+import { checkPreview, releasesUrl } from './version';
 import { extname, join } from 'node:path';
 import { writeFile } from 'node:fs/promises';
 import { formatReport, roundSummary, type RoundSummary } from './report';
@@ -52,6 +53,15 @@ export function installHub(
     idleTimeoutMs: 60000,
   });
   const catalog = supportCatalog(ctx.chess);
+  ipcMain.handle('hub:release', async (event, action: unknown) => {
+    const owner = getWindow();
+    if (!owner || event.sender !== owner.webContents || event.senderFrame !== owner.webContents.mainFrame)
+      return null;
+    if (process.argv.includes('--hub-check')) return null;
+    if (action === 'check') return checkPreview();
+    if (action === 'open') await shell.openExternal(releasesUrl);
+    return null;
+  });
   const control = controls(
     root,
     catalog,

@@ -12,7 +12,7 @@ SetCompressor zlib
 !define MUI_ABORTWARNING
 !define MUI_FINISHPAGE_RUN "$INSTDIR\${APP}.exe"
 !define MUI_FINISHPAGE_RUN_TEXT "启动卫戍终端"
-!define MUI_FINISHPAGE_TEXT "安装完成。首次启动会打开示例回放。实时监听和自动操作需要手动开启。"
+!define MUI_FINISHPAGE_TEXT "安装完成。启动时默认监听对局，可在设置中关闭。自动倒转和 AI 代打需单独启动。"
 
 Name "${APP}"
 OutFile "${OUTPUT}"
@@ -20,11 +20,11 @@ InstallDir "$LOCALAPPDATA\Programs\StrongholdHub"
 BrandingText "StrongholdHub"
 ShowInstDetails nevershow
 ShowUninstDetails nevershow
-VIProductVersion "0.1.0.0"
+VIProductVersion "0.1.0.4"
 VIAddVersionKey "ProductName" "StrongholdHub"
-VIAddVersionKey "ProductVersion" "0.1.0"
+VIAddVersionKey "ProductVersion" "0.1.0.4"
 VIAddVersionKey "FileDescription" "卫戍终端安装程序"
-VIAddVersionKey "FileVersion" "0.1.0"
+VIAddVersionKey "FileVersion" "0.1.0.4"
 VIAddVersionKey "LegalCopyright" "StrongholdHub contributors"
 
 !insertmacro MUI_PAGE_DIRECTORY
@@ -91,7 +91,7 @@ Section "卫戍终端"
     CreateShortcut "$SMPROGRAMS\${APP}.lnk" "$INSTDIR\${APP}.exe"
     CreateShortcut "$DESKTOP\${APP}.lnk" "$INSTDIR\${APP}.exe"
     WriteRegStr HKCU "${REGKEY}" "DisplayName" "${APP} · StrongholdHub"
-    WriteRegStr HKCU "${REGKEY}" "DisplayVersion" "0.1.0"
+    WriteRegStr HKCU "${REGKEY}" "DisplayVersion" "0.1.0.4"
     WriteRegStr HKCU "${REGKEY}" "DisplayIcon" "$INSTDIR\${APP}.exe"
     WriteRegStr HKCU "${REGKEY}" "InstallLocation" "$INSTDIR"
     WriteRegStr HKCU "${REGKEY}" "UninstallString" '"$INSTDIR\Uninstall.exe"'

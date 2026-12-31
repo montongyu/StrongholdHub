@@ -15,7 +15,7 @@ class Controller:
     _proc = None
 
     def start_task(self, payload):
-        assert self._proc is None and payload == {"model": "fixture", "coop": True}
+        assert self._proc is None and payload == {"model": "fixture", "coop": True, "mode": "auto"}
         self._proc = SimpleNamespace(result=None)
         self._proc.poll = lambda proc=self._proc: proc.result
         return True, "started"
@@ -59,10 +59,12 @@ def test_host():
 
         def start(grant, origin=None):
             conn = HTTPConnection(address, timeout=6)
-            conn.request("POST", "/api/start", '{"model":"fixture","coop":true}',
+            conn.request("POST", "/api/start", '{"model":"fixture","coop":true,"mode":"auto"}',
                          {"Origin": origin or "http://" + address})
             if not origin:
-                token = receive("claim")["token"]
+                claim = receive("claim")
+                assert claim["play"] == "coop" and claim["mode"] == "auto"
+                token = claim["token"]
                 send(dict(token=token, granted=grant))
             assert conn.getresponse().status == (403 if origin else 200 if grant else 409)
             conn.close()

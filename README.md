@@ -2,22 +2,23 @@
 
 《明日方舟》卫戍协议的 Windows 桌面工具。在独立窗口里查看实时阵容、回放对局、规划商店和推演站位，游戏画面上不叠加界面。
 
-> 当前源码已接入五版原版 AI 作战台。以下 hub-preview-3 为旧版，未包含这次更新。
+> 预览版 4 将 14 项工具收进 6 个分组，另设历史对局入口。左下角「设置」可调整监听、外观和推荐偏好。
 
-**[Windows x64 安装包](https://github.com/montongyu/StrongholdHub/releases/download/hub-preview-3/StrongholdHub-Setup-x64.exe)** · [完整便携包](https://github.com/montongyu/StrongholdHub/releases/download/hub-preview-3/StrongholdHub-Windows-x64.zip) · [发布记录与校验值](https://github.com/montongyu/StrongholdHub/releases) · [使用说明](使用说明.md) · [组件、模型和许可](docs/PORTABLE.md)
+**[Windows x64 下载与校验](https://github.com/montongyu/StrongholdHub/releases)** · [使用说明](使用说明.md) · [组件、模型和许可](docs/PORTABLE.md)
 
 ![卫戍终端打开单人示例第 8 回合，显示棋盘、备战席、商店和换人建议](docs/hub-preview.png)
 
 ## 第一次使用
 
-1. 下载 **StrongholdHub-Setup-x64.exe** 安装，或将便携包完整解压到有写入权限的短路径。便携版请保留同级的 StrongholdHub 和 Stronghold 文件夹。
-2. 打开 **卫戍终端.exe**。两个版本都内置 Electron、Python、倒转工具、AI 运行环境与本地模型，无需另装开发环境。
-3. 终端默认启动实时监听，可先于游戏打开。若 Windows 请求权限，请在匹配前确认，等界面显示「等待进入卫戍协议对局」。各局回放保存在本地，不录像。手动停止后可查看示例或导入 JSONL。在「策略偏好」中可关闭「启动时自动监听」。
+1. 下载 **StrongholdHub-Setup-x64.exe** 安装，或按[便携版说明](docs/PORTABLE.md)解压到本地空目录。便携版请保留同级的 StrongholdHub 和 Stronghold 文件夹。
+2. 打开 **卫戍终端.exe**。安装包内置 Electron、Python、倒转工具、AI 运行环境与本地模型，无需另装开发环境。
+3. 终端默认启动实时监听，可先于游戏打开。若 Windows 请求权限，请在匹配前确认，等界面显示「等待进入卫戍协议对局」。各局回放保存在本地，不录像。手动停止后可查看示例或导入 JSONL。在「设置 → 通用」中可关闭「启动时自动监听」。
 
 ## 常用入口
 
 | 入口 | 快捷键 | 用途 |
 | --- | --- | --- |
+| 设置 | Ctrl+, | 外观、自动监听、策略、快捷键和手动检查更新 |
 | 快捷查找 | Ctrl+K | 搜索工具、干员和回合 |
 | 阵容建议 | Ctrl+1 | 预览换人、比较战前推演结果 |
 | 盟约叠层 | Ctrl+5 | 按激活状态和增量筛选，展开查看来源 |

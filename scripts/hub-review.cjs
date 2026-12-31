@@ -1514,6 +1514,10 @@ module.exports = async (win) => {
   await waitFor(() => nativeTheme.themeSource === 'system', 'follow system');
   assert.equal(await run('localStorage.getItem("appearance")'), 'system');
   await shot('hub-settings', 850, 695, 'light');
+  await click('.settings-nav button:last-child');
+  await click('.settings-links button');
+  await waitFor(()=>run('document.querySelector(".settings-links").innerText.includes("检查失败")'),'offline update notice');
+  await click('.settings-nav button:first-child');
   await run(
     `const money=document.querySelector('dialog input');money.value='12';money.dispatchEvent(new Event('change',{bubbles:true}));`,
   );

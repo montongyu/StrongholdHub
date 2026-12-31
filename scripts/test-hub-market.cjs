@@ -11,6 +11,7 @@ const { unavailable } = require('../dist/hub/simulation');
 
 const { routes } = require('../dist/hub/route');
 let checkedRoutes=0;
+const samples=[];
 const catalogSizes = {
   'v3_1_1-single-full': 88,
   'v3_1_1-single-early-stop': 83,
@@ -87,7 +88,9 @@ for (const [name, size] of Object.entries(catalogSizes)) {
     if (blocked(s,m)) continue;
     const target=s.shop.find(o=>o.kind==='char')?.chess ?? m.cards[0].id;
     const input={target,bond:'炎',reserve:3,locks:[],keep:[]};
+    const start = performance.now();
     const choices=routes(s,m,cycle,input);
+    samples.push(performance.now()-start);
     for(const r of choices) {
       assert.ok(r.balance>=input.reserve && r.buys.length>0);
       assert.equal(new Set(r.buys.map(b=>b.i)).size,r.buys.length);
@@ -232,6 +235,9 @@ for (const [name, size] of Object.entries(catalogSizes)) {
 }
 assert.equal(partial, 0);
 assert.ok(checkedRoutes>100);
+samples.sort((a,b)=>a-b);
+console.log('Shop routes: %d snapshots, p95 %s ms', samples.length,
+  samples[Math.floor(samples.length*.95)].toFixed(3));
 console.log('PASS budget, protected sales, merge stop',checkedRoutes);
 assert.ok(selecting > 0);
 console.log('PASS market, shop guards and live/replay parity', { moments, usable, partial, selecting });
