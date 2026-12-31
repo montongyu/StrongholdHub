@@ -1,4 +1,7 @@
-import { useState, useRef, useLayoutEffect } from 'preact/hooks';
+import { routes } from '../../src/hub/route';
+import type { CycleCatalog } from '../../src/hub/cycle-catalog';
+import { currentPreset } from './keep';
+import { useState, useRef, useLayoutEffect, useMemo } from 'preact/hooks';
 import {
   ArrowLeft,
   ChevronDown,
@@ -21,6 +24,9 @@ import { Roll, useRail } from './motion';
 
 export type Cart = { v: Position; reserve: number; picks: number[] };
 type Props = {
+  locks: number[];
+  rules?: CycleCatalog | null;
+  bond: string;
   cart?: Cart;
   save: (value: Cart | undefined) => void;
   browse?: Browse;
@@ -128,7 +134,7 @@ function Planner({
   browse,
   v,
   target: requested,
-  cart, save,
+  cart, save, rules, locks, bond,
   reserve,
   changeReserve,
 }: Props & { v: Position; market: Market }) {
@@ -164,6 +170,16 @@ function Planner({
   }
   const money = result.cart,
     amount = v.gold ?? 0;
+  const options = useMemo(()=>{
+    const protectedList=currentPreset(m.version)?.keep;
+    const keep=m.cards.filter(c=>!protectedList || protectedList.includes('char:'+c.id)).map(c=>c.id);
+    return routes(v,m,rules,{target:target.id,bond,reserve,locks,keep});
+  },[m,v,rules,target.id,bond,reserve,locks]);
+  const [step, setStep] = useState<number>();
+  const at = step ?? v.round;
+  const noteKey='hub.plan.'+m.version+'.'+m.modeId+'.'+at;
+  const [notes,remember]=useState<Record<string,string>>({});
+  const readNote=(key:string)=>notes[key]??localStorage.getItem(key)??'';
   const ranges = [current, upgrade].filter((r) => r != null);
   const position = visible.findIndex((o) => o.id === target.id);
   const shift = (offset: number) => {
@@ -242,6 +258,33 @@ function Planner({
           <i style={{ width: (money.balance * 100) / (amount || 1) + '%' }} />
         </div>
       </div>
+      <details class="market-guide">
+        <summary>本轮方案 · {options.length} <span>R{v.round}　{readNote('hub.plan.'+m.version+'.'+m.modeId+'.'+v.round) || '逐回合计划'}</span></summary>
+        {!options.length && <p>当前货架没有可负担的目标牌、对子或目标盟约。{advice}</p>}
+        {options.map(r=><div class="route-choice" key={r.label}>
+          <strong>{r.label}</strong>
+          <div>{r.sale && <span>卖备战席 {r.sale.slot} 号 {r.sale.name} ＋{r.sale.value} 金 → </span>}
+            {r.buys.map((b,i)=><span>{i?' → ':''}{b.name} −{b.price}（{b.reason}）</span>)}</div>
+          <b>余 {r.balance} 金</b>
+          {!r.sale && !r.merge && <button class="text" onClick={()=>{
+            const next=r.buys.map(b=>b.i);
+            if(budget(v,m,reserve,next).ok) {save({v,reserve,picks:next});warn(undefined);}
+          }}>替换预选</button>}
+        </div>)}
+        {options.some(r=>r.sale||r.merge) && <p>卖出与合成仅供试算。请核对实际售价，合成后重新盘点。</p>}
+        <div class="guide-rounds" aria-label="逐回合计划">
+          {Array.from({length:15},(_,i)=>i+1).map(n=><button aria-pressed={at===n} onClick={()=>setStep(n)}>{n}</button>)}
+        </div>
+        <label class="guide-note">R{at}
+          <input maxLength={64} value={readNote(noteKey)} placeholder="记录本回合升本、找牌或配装目标"
+            aria-label={'第'+at+'回合计划'} onInput={e=>{
+              const value=e.currentTarget.value;
+              remember(prev=>({...prev,[noteKey]:value}));
+              if(value) localStorage.setItem(noteKey,value); else localStorage.removeItem(noteKey);
+            }}/>
+        </label>
+        <p>同一赛季和模式共用计划。切换数字只编辑计划，买卖试算始终使用当前回合。</p>
+      </details>
       <div class="market-grid">
         <div class="market-left">
           <div class="market-card">

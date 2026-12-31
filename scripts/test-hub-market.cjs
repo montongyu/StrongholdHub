@@ -9,6 +9,8 @@ const { readRecord } = require('../dist/engine/record');
 const { advise } = require('../src/hub/advice.mjs');
 const { unavailable } = require('../dist/hub/simulation');
 
+const { routes } = require('../dist/hub/route');
+let checkedRoutes=0;
 const catalogSizes = {
   'v3_1_1-single-full': 88,
   'v3_1_1-single-early-stop': 83,
@@ -80,6 +82,22 @@ for (const [name, size] of Object.entries(catalogSizes)) {
     assert.equal(m, null);
     assert.ok(steps.every(({ state }) => blocked(state, m)));
     continue;
+  }
+  for (const {state:s} of steps) {
+    if (blocked(s,m)) continue;
+    const target=s.shop.find(o=>o.kind==='char')?.chess ?? m.cards[0].id;
+    const input={target,bond:'炎',reserve:3,locks:[],keep:[]};
+    const choices=routes(s,m,cycle,input);
+    for(const r of choices) {
+      assert.ok(r.balance>=input.reserve && r.buys.length>0);
+      assert.equal(new Set(r.buys.map(b=>b.i)).size,r.buys.length);
+      if(!r.sale && !r.merge) assert.ok(budget(s,m,input.reserve,r.buys.map(b=>b.i)).ok);
+      if(r.sale) {
+        const locked=routes(s,m,cycle,{...input,locks:[r.sale.id]});
+        assert.ok(!locked.some(x=>x.sale?.id===r.sale.id));
+      }
+      checkedRoutes++;
+    }
   }
   assert.equal(m.cards.length, size);
   assert.equal(new Set(m.cards.map((c) => c.id)).size, size);
@@ -213,5 +231,7 @@ for (const [name, size] of Object.entries(catalogSizes)) {
   assert.deepEqual({ v, m }, snapshot);
 }
 assert.equal(partial, 0);
+assert.ok(checkedRoutes>100);
+console.log('PASS budget, protected sales, merge stop',checkedRoutes);
 assert.ok(selecting > 0);
 console.log('PASS market, shop guards and live/replay parity', { moments, usable, partial, selecting });

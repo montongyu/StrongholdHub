@@ -1077,6 +1077,9 @@ function App() {
             market={realtime ? live?.market : rec?.market}
             target={marketTarget}
             cart={draft}
+            locks={locks}
+            bond={prefsState.target || ''}
+            rules={source?.cycle}
             save={saveCart}
             browse={realtime ? undefined : { catalog, steps, index, jump }}
             reserve={prefsState.reserve}
