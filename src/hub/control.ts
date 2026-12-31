@@ -7,6 +7,7 @@ import type { Bans } from './bans';
 import type { SupportCatalog } from './market-catalog';
 
 export type Tool = 'ai' | 'cycle';
+export type Activity = Tool | 'assistant' | null;
 const modelFiles = {
   v8: 'local_solo2801.onnx',
   p2: 'alphaark_bloodwolf',
@@ -99,6 +100,7 @@ export function controls(
   check: boolean,
   readBans?: () => Bans | undefined,
   trade?: TradeSource,
+  notify?: (activity: Activity) => void,
 ) {
   const script = join(root, 'scripts', 'hub-control.py');
   const dirs = {
@@ -107,7 +109,12 @@ export function controls(
   };
   const messages = { ai: '', cycle: '' };
   let detected: Bans | undefined;
-  let running: { tool: Tool | 'assistant'; stop: () => void; activeAI?: AiOptions } | undefined;
+  let running: { tool: Tool | 'assistant'; stop: () => void; activeAI?: AiOptions; workbench?: boolean } | undefined;
+  const activity = (): Activity => running?.workbench ? 'ai' : running?.tool ?? null;
+  function setRunning(next?: typeof running) {
+    running = next;
+    notify?.(activity());
+  }
   function handle(tool: Tool, command: unknown, opts?: unknown): ControlStatus {
     const cwd = dirs[tool];
     const embedded = join(root, 'runtime/python.exe');
@@ -200,7 +207,7 @@ export function controls(
           child.stdin.end('STOP\n');
           kill = setTimeout(() => child.kill(), 1000);
         };
-        running = { tool, stop, activeAI: 'playMode' in options ? options : undefined };
+        setRunning({ tool, stop, activeAI: 'playMode' in options ? options : undefined });
         messages[tool] = '正在启动';
         const timeout = setTimeout(stop, tool === 'ai' ? 60 * 60 * 1000 : 180000);
         const lines = createInterface({ input: child.stdout });
@@ -237,7 +244,7 @@ export function controls(
           clearTimeout(kill);
           if (stopping) messages[tool] = '已停止';
           else if (!reported || (code !== 0 && code !== 2)) messages[tool] = '进程异常退出，请检查本地环境';
-          running = undefined;
+          if (running?.stop === stop) setRunning();
         });
         child.stdin.write(JSON.stringify(initial ? { ...options, bans: initial } : options) + '\n');
         if ('playMode' in options || options.tradeMode !== 'ocr')
@@ -258,14 +265,15 @@ export function controls(
   }
   return {
     handle,
+    activity,
     stop: () => running?.stop(),
     available: () => !running,
-    claim(stop: () => void) {
+    claim(stop: () => void, source: 'assistant' | 'workbench' = 'assistant') {
       if (running) throw Error('已有任务运行中');
-      running = { tool: 'assistant', stop };
+      setRunning({ tool: 'assistant', stop, workbench: source === 'workbench' });
     },
     release(stop: () => void) {
-      if (running?.stop === stop) running = undefined;
+      if (running?.stop === stop) setRunning();
     },
   };
 }

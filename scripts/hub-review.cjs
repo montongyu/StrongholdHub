@@ -26,6 +26,13 @@ module.exports = async (win) => {
     assert.equal(BrowserWindow.getAllWindows().length, 1);
     assert.equal(win.isAlwaysOnTop(), false);
   };
+  async function checkFrameColors(frame, name) {
+    const expected = await run("document.documentElement.style.getPropertyValue('--tone-button')");
+    assert.match(expected, /^#[0-9a-f]{6}$/i);
+    await waitFor(async () => (await frame.executeJavaScript(
+      "getComputedStyle(document.documentElement).getPropertyValue('--button').trim()"
+    )) === expected, name + ' accent color');
+  }
   const shows = (s) =>
     waitFor(() => run('document.querySelector("main").innerText.includes(' + JSON.stringify(s) + ')'), s);
   const state = () => run('document.querySelector("h1")?.innerText');
@@ -80,7 +87,50 @@ module.exports = async (win) => {
     return;
   }
   await shot('hub-light', 1280, 850, 'light');
-  // Make both panes overflow. Only the pane being scrolled should expose its thumb.
+  assert.ok(await run("document.querySelector('.store .shop').getBoundingClientRect().bottom <= innerHeight"), 'store fits on desktop');
+  await click('.palette-button');
+  await waitFor(()=>run('!!document.querySelector("dialog .colors")'),'palette visible');
+  await click('.colors [aria-label="翡翠绿"]');
+  await waitFor(()=>run("JSON.parse(localStorage.getItem('hub.look.v1')).color==='#00896b'"),'green palette');
+  await shot('hub-palette',1280,850,'light');
+  await run(`(()=>{const hex=document.querySelector('.hex-row input');hex.value='#ffdd11';hex.dispatchEvent(new Event('input',{bubbles:true}))})()`);
+  await waitFor(()=>run("JSON.parse(localStorage.getItem('hub.look.v1')).color==='#ffdd11'"),'custom palette');
+  await shot('hub-palette-small',360,720,'dark');
+  assert.ok(await run("document.querySelector('dialog').scrollWidth<=document.querySelector('dialog').clientWidth+1"));
+  assert.ok(await run(`(() => {
+    const button=document.querySelector('dialog .primary'), r=button.getBoundingClientRect();
+    return r.bottom<=innerHeight && button.contains(document.elementFromPoint(r.left+r.width/2,r.top+r.height/2));
+  })()`), 'palette footer is reachable');
+  await run(`(async () => {
+    for (const slider of document.querySelectorAll('.color-slider input')) {
+      slider.value=slider.max;
+      slider.dispatchEvent(new Event('input', {bubbles:true}));
+      await Promise.resolve();
+    }
+  })()`);
+  const currentLook = () => run("JSON.parse(localStorage.getItem('hub.look.v1'))");
+  const custom = {color:'#ffdd11', radius:24, opacity:100, size:20};
+  assert.deepEqual(await currentLook(),custom);
+  await click('.color-heading button');
+  await waitFor(()=>run("!!document.querySelector('.my-looks button')"), 'save current appearance');
+  await click('.palette-reset');
+  await click('.my-looks button');
+  assert.deepEqual(await currentLook(),custom);
+  await click('.my-looks button[aria-label="删除主题 1"]');
+  assert.equal(await run("document.querySelectorAll('.my-looks button').length"),0);
+  await click('.palette-reset');
+  assert.deepEqual(await currentLook(),{color:'#007aff',radius:16,opacity:92,size:16});
+  await click('dialog .primary');
+  await shot('hub-desktop-dark',1280,850,'dark');
+  if(process.argv.includes('--palette-only')){
+    await shot('hub-desktop-narrow',1002,720,'light');
+    await shot('hub-small-dark',360,720,'dark');
+    await click('[aria-label="切换侧栏"]');
+    await shot('hub-drawer',390,760,'light');
+    assert.deepEqual(errors,[]);
+    return;
+  }
+  // An overflowing main pane must leave the title bar stationary.
   await shot('hub-scroll-idle', 1120, 560, 'light');
   const paneState = () =>
     run(`[...document.querySelectorAll('.sidebar .tools-scroll, .shell > main')].map(el => ({
@@ -505,6 +555,7 @@ module.exports = async (win) => {
       assert.ok(aiFrame(), 'original workbench frame ' + key);
       assert.equal(await run("window.hub.workbench('read').then(s => s.edition)"), key);
       await waitFor(() => aiFrame().executeJavaScript("document.readyState === 'complete' && !!document.body.innerText.length"), 'workbench body');
+      await checkFrameColors(aiFrame(), 'workbench ' + key);
       assert.equal(await run('document.querySelectorAll(".original-ai option").length'), 5);
       const status = await aiFrame().executeJavaScript("fetch('/api/status').then(r=>r.json())");
       assert.equal(status.status, 'idle');
@@ -549,6 +600,7 @@ module.exports = async (win) => {
           assert.ok(session.detached);
           const panel = BrowserWindow.getAllWindows().find((w) => w !== win);
           await waitFor(() => panel.webContents.getURL() === session.url, 'detached workbench');
+          await checkFrameColors(panel.webContents, 'detached workbench');
           assert.equal((await run("window.hub.workbench('embed')")).url, session.url);
           await waitFor(() => !!aiFrame(), 'embedded again');
         }
@@ -616,6 +668,8 @@ module.exports = async (win) => {
     };
     await waitFor(() => run('!!document.querySelector(".cycle-workspace:not([hidden])")'), 'assistant ready');
     const original = workspace().url;
+    await checkFrameColors(workspace(), 'cycle');
+    await waitFor(() => run(`!!document.querySelector('[data-group="13"][data-activity=assistant]')`), 'open cycle indicator');
     for (const [index, label] of [[2, '等待商店同步'], [3, '画面识别'], [1, '画面备用']]) {
       await click(modes + ':nth-child(' + index + ')');
       await shows(label);
@@ -752,6 +806,7 @@ module.exports = async (win) => {
     await checkWidth();
     await click('.cycle-title .task-stop');
     await waitFor(() => run('window.hub.workbench("read").then(r=>!r.blocked)'), 'assistant release');
+    await waitFor(() => run('!document.querySelector(".page-nav [data-activity]")'), 'clear cycle indicator');
     win.setContentSize(1280, 850);
     await pause(300);
   }
@@ -892,7 +947,7 @@ module.exports = async (win) => {
   await shot('hub-support', 1260, 850, 'light');
   assert.ok(
     await run(
-      `(()=>{const a=document.querySelector('.page-nav .active'),p=getComputedStyle(a.parentElement,'::before');return Math.abs(new DOMMatrix(p.transform).m42-a.offsetTop)<1})()`,
+      `(()=>{const a=document.querySelector('.page-nav .active'),p=getComputedStyle(a.parentElement,'::before');return Math.abs(new DOMMatrix(p.transform).m41-a.offsetLeft)<1})()`,
     ),
   );
   await click('.support-bond-list button:first-child');

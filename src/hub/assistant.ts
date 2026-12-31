@@ -96,16 +96,16 @@ function launch(
             /<script>window\.__SESSION_TOKEN__.*?<\/script>/,
             '<link rel="stylesheet" href="/hub.css"><link rel="stylesheet" href="/plan.css">',
           )
-          .replace('</body>', '<script type="module" src="/hub.js"></script></body>');
+          .replace('</body>', '<script src="/palette.js"></script><script type="module" src="/hub.js"></script></body>');
         return new Response(html, {
           headers: { 'Content-Type': 'text/html; charset=utf-8', 'Content-Security-Policy': csp },
         });
       }
       if (
         /^\/static\/[a-z]+\.(js|css)$/.test(path) ||
-        ['/hub.js', '/hub.css', '/plan.js', '/plan.css'].includes(path)
+        ['/palette.js', '/hub.js', '/hub.css', '/plan.js', '/plan.css'].includes(path)
       ) {
-        const file = path.startsWith('/static/')
+        const file = path === '/palette.js' ? join(root,'ui/hub/workbench/palette.js') : path.startsWith('/static/')
           ? join(assets, path.slice(8))
           : join(root, 'scripts/assistant', path.slice(1));
         return new Response(await readFile(file), {

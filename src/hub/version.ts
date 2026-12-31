@@ -1,4 +1,4 @@
-export const preview = 4;
+export const preview = 5;
 export const releasesUrl = 'https://github.com/montongyu/StrongholdHub/releases';
 
 export function latestPreview(entries: unknown): number | null {

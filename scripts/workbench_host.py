@@ -98,7 +98,7 @@ def main():
             if path in ("/", "/index.html"):
                 page = (ctrl.ui_dir / "index.html").read_bytes()
                 style = (skin / "theme.css").read_bytes()
-                bridge = (skin / "view.js").read_bytes()
+                bridge = (skin / "palette.js").read_bytes() + b"\n" + (skin / "view.js").read_bytes()
                 page = page.replace(b"</head>", b"<style>" + style + b"</style></head>", 1)
                 tag = b'<script data-edition="' + edition.encode("ascii") + b'">'
                 page = page.replace(b"</body>", tag + bridge + b"</script></body>", 1)

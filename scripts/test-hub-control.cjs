@@ -52,7 +52,17 @@ try {
     children.push(child);
     return child;
   });
-  const jobs = controls(resolve('shots', 'no-real-hub', 'root'), catalog, () => [], false);
+  const activity = [];
+  const jobs = controls(resolve('shots', 'no-real-hub', 'root'), catalog, () => [], false,
+    undefined, undefined, (value) => activity.push(value));
+  const close = () => {};
+  jobs.claim(close, 'workbench');
+  jobs.release(() => {});
+  assert.equal(jobs.activity(), 'ai');
+  jobs.release(close);
+  jobs.claim(close);
+  assert.equal(jobs.activity(), 'assistant');
+  jobs.release(close);
   for (const [tool, other, opt] of [
     ['ai', 'cycle', ai],
     ['ai', 'cycle', repeat],
@@ -76,6 +86,7 @@ try {
     assert.equal(jobs.handle(other, 'read').blocked, false);
   }
   assert.equal(children.length, 3);
+  assert.deepEqual(activity, ['ai', null, 'assistant', null, 'ai', null, 'ai', null, 'cycle', null]);
   let tick, packet;
   mock.method(global, 'setInterval', (fn) => {
     tick = fn;

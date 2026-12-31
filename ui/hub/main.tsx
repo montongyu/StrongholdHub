@@ -2,6 +2,7 @@ import { render } from 'preact';
 import { preview as appPreview } from '../../src/hub/version';
 import { useState, useMemo, useEffect, useLayoutEffect, useRef } from 'preact/hooks';
 import {
+  Palette,
   Sun,
   Moon,
   Radio,
@@ -64,7 +65,7 @@ import { CyclePage } from './cycle';
 import { QuickKeep } from './quick-keep';
 import type { DpsTarget } from './dps';
 import { AiPage, AutoCyclePage } from './control';
-import type { Endpoint, CycleOptions } from '../../src/hub/control';
+import type { Activity, Endpoint, CycleOptions } from '../../src/hub/control';
 import type { BenchState, Edition } from '../../src/hub/workbench';
 import type { SupportCatalog } from '../../src/hub/market-catalog';
 import { Roll, useRail, useScrollHints } from './motion';
@@ -74,6 +75,9 @@ import { Finder, type Choice } from './finder';
 import './studio.css';
 import './finder.css';
 import './workspace.css';
+import { useLook, PaletteEditor } from './palette';
+import type { Look } from '../../src/hub/palette';
+import './desktop.css';
 
 const groups = [
   { title: '对局总览', icon: PanelsTopLeft, ids: [0, 1, 2] },
@@ -104,6 +108,8 @@ declare global {
       startup: (enabled: boolean) => Promise<boolean>;
       listen: () => Promise<void>;
       stop: () => Promise<void>;
+      palette: (look: Look) => void;
+      activity: (callback: (value: Activity) => void) => () => void;
       theme: (value: string) => void;
       command: (f: (cmd: string) => void) => void;
     };
@@ -255,6 +261,11 @@ function Field({
   );
 }
 function App() {
+  const appearance=useLook();
+  const [activity, setActivity] = useState<Activity>(null);
+  useEffect(() => window.hub.activity(setActivity), []);
+  const occupied = activity === 'ai' ? 12 : activity ? 13 : -1;
+  const activityLabel = activity === 'assistant' ? '完整工作台已打开' : '运行中 · F9 急停';
   const [theme, setTheme] = useState(() => localStorage.getItem('appearance') || 'system');
   const [dark, setDark] = useState(() => matchMedia('(prefers-color-scheme:dark)').matches);
   useEffect(() => {
@@ -418,6 +429,7 @@ function App() {
       localStorage.setItem('hub.'+key, value ? 'yes' : 'no');
     }
   }, [dense,calm]);
+  const subRail = useRail<HTMLElement>(page, hidden);
   const pageRail = useRail<HTMLElement>(page, hidden);
   useLayoutEffect(() => {
     const rail = pageRail.current;
@@ -930,17 +942,17 @@ function App() {
       <div class="drag-area" aria-hidden="true" />
       {!hidden && narrow && <button class="scrim" aria-label="关闭侧栏" onClick={() => hide(true)} />}
       {!hidden && (
-        <aside class="sidebar">
+        <aside class="sidebar" aria-label="主导航">
           <div class="brand">
             卫戍终端
-            <button aria-label="收起侧栏" title="收起侧栏  Ctrl+B" onClick={() => hide(true)}>
+            <button aria-label="收起侧栏" title="收起导航  Ctrl+B" onClick={() => hide(true)}>
               {narrow ? <X /> : <PanelLeft />}
             </button>
           </div>
           <nav aria-label="数据来源" class="source-nav">
             <button
-              aria-pressed={realtime}
-              title={listening && !realtime ? '后台监听中，返回实时对局' : undefined}
+              aria-pressed={realtime} aria-label="实时"
+              title={listening && !realtime ? '后台监听中，返回实时对局' : '实时'}
               class={listening && !realtime ? 'listening' : ''}
               disabled={busy}
               onClick={() => {
@@ -951,30 +963,33 @@ function App() {
               }}
             >
               <Radio />
-              实时
+              <span>实时</span>
             </button>
             <button
-              aria-pressed={!realtime}
+              aria-pressed={!realtime} aria-label="回放" title="回放"
               disabled={busy}
               onClick={() => (realtime ? switchSource(false) : show('library'))}
             >
               <History />
-              回放
+              <span>回放</span>
             </button>
           </nav>
           <div class="tools-scroll" data-scroll-pane>
             <button
-              class="open-finder"
+              class="open-finder" aria-label="快捷查找" title="快捷查找  Ctrl+K"
               aria-keyshortcuts="Control+K"
               disabled={busy}
               onClick={() => command('find')}
             >
               <Search />
-              快捷查找<kbd>Ctrl K</kbd>
+              <span>快捷查找</span><kbd>Ctrl K</kbd>
             </button>
             <nav class="page-nav" ref={pageRail} aria-label="分析工具">
               {groups.map((g) => (
                 <button key={g.title} data-group={g.ids[0]}
+                  data-activity={g.ids[0] === occupied ? activity : undefined}
+                  title={g.ids[0] === occupied ? g.title + ' · ' + activityLabel : undefined}
+                  aria-label={g.ids[0] === occupied ? g.title + '，' + activityLabel : undefined}
                   class={g === group ? 'active' : undefined}
                   aria-current={g === group ? 'page' : undefined}
                   onClick={() => navigate(g.ids[0])}>
@@ -1007,9 +1022,10 @@ function App() {
               <ChevronRight />
             </button>
             <div class="preferences-row">
+              <button class="palette-button" title="调色盘" aria-label="调色盘" onClick={()=>{settingsTo(4);command('settings');}}><Palette/></button>
               <button aria-label="设置" title="设置  Ctrl+," onClick={() => {settingsTo(0);command('settings');}}>
                 <Settings />
-                设置
+                <span>设置</span>
               </button>
               <button
                 class="appearance"
@@ -1036,7 +1052,7 @@ function App() {
           </button>
         )}
         {group.ids.length > 1 && (
-          <nav class="subtools" aria-label={group.title}>
+          <nav ref={subRail} class="subtools" aria-label={group.title}>
             {group.ids.map((id) => <button data-page={id} key={id} aria-pressed={id === page}
               title={'Ctrl+'+toolKey(id)} onClick={() => navigate(id)}>{pages[id][0]}</button>)}
             {page===0 && !!banned?.length && (
@@ -1326,7 +1342,7 @@ function App() {
               )}
               {!v.shop.length && <p>本次快照没有商品。</p>}
             </section>
-            <section class="inspector">
+            <section class="inspector" data-scroll-pane>
               <div class="line">
                 <h2>{!v.mapId || !v.modeId ? '基础盟约试算' : '换人建议'}</h2>
                 <button class="text" onClick={() => command('settings')}>
@@ -1516,6 +1532,7 @@ function App() {
       </main>
       <dialog
         class={
+          panel === 'settings' ? 'settings-panel' :
           panel === 'forecast'
             ? currentRequest?.manual
               ? 'forecast manual'
@@ -1675,9 +1692,11 @@ function App() {
             ) : panel === 'settings' ? (
               <>
                 <div class="settings-nav">
-                  {['通用','操作','快捷键','关于'].map((n,i) => (
+                  {(['通用','调色盘','操作','快捷键','关于'] as const).map((n,idx) => {
+                    const i=[0,4,1,2,3][idx];
+                    return (
                     <button key={n} aria-pressed={settingTab === i} onClick={()=>settingsTo(i)}>{n}</button>
-                  ))}
+                  )})}
                 </div>
                 {settingTab === 0 && <>
                 <label>
@@ -1744,6 +1763,7 @@ function App() {
                 </label>
                 <p>监听设置下次启动生效。回放保存在本机。</p>
                 </>}
+                {settingTab === 4 && <PaletteEditor {...appearance}/>}
                 {settingTab === 1 && <div class="settings-links">
                   {([13,12,11,10] as const).map(i => <button onClick={()=>{show('');navigate(i);}}>
                     {({13:'倒转策略与装备',12:'AI 模型与窗口校准',11:'保留名单',10:'助战档案'})[i]} <ChevronRight/>
@@ -1751,7 +1771,7 @@ function App() {
                   <p>进入工具后单独启动。F9 可停止当前自动操作。</p>
                 </div>}
                 {settingTab === 2 && <div class="settings-links">
-                  {[['停止自动操作','F9'],['快捷查找','Ctrl K'],['切换侧栏','Ctrl B'],['设置','Ctrl ,'],['缩放','Ctrl ＋ / －'],
+                  {[['停止自动操作','F9'],['快捷查找','Ctrl K'],['切换导航','Ctrl B'],['设置','Ctrl ,'],['缩放','Ctrl ＋ / －'],
                     ...pages.map(([n],i)=>[n,'Ctrl '+toolKey(i)])].map(([n,k])=><div>{n}<kbd>{k}</kbd></div>)}
                 </div>}
                 {settingTab === 3 && <div class="settings-links">
@@ -1767,7 +1787,7 @@ function App() {
                   <div>实时引擎<strong>Live 0.4.1</strong></div>
                 </div>}
                 <div class="actions">
-                  <button
+                  {settingTab===0 && <button
                     onClick={() => {
                       setTheme('system'); compact(false); reduce(false);
                       config(defaults);
@@ -1775,7 +1795,7 @@ function App() {
                     }}
                   >
                     恢复通用默认
-                  </button>
+                  </button>}
                   <button class="primary" onClick={() => show('')}>
                     完成
                   </button>

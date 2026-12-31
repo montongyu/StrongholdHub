@@ -149,6 +149,8 @@ exit /b 1''')
     files = [p for p in sorted(stage.rglob('*')) if p.is_file()]
     for file in files:
         rel = file.relative_to(stage)
+        if rel.parts[:2] == ('StrongholdHub', 'records'):
+            raise RuntimeError('Personal replays must stay outside the installer')
         if any(x in rel.parts for x in ['.git', 'local', '.venv', 'shots', 'logs', 'debug',
                                         'model_library', '__pycache__']) or file.name in ('.env', '.env.release'):
             raise RuntimeError(f'Unexpected path: {rel}')

@@ -972,3 +972,12 @@ details[open].bond-drawer summary::before {
     }
   }
 }
+html:root[data-theme] {
+  --radius:var(--curve,16px);--radius-sm:max(4px,calc(var(--radius) * .63));
+  --accent:var(--day,#005ec5);--action:var(--button,#0064d5);
+  --bg:#f5f6f8;--surface-2:#edf0f5;--border:#dfe4eb;
+  --accent-hover:color-mix(in srgb,var(--accent) 88%,var(--ink));
+  --accent-soft:color-mix(in srgb,var(--accent) 10%,var(--surface));
+  --fs-body:calc(var(--font-base,16px) - 2px);--fs-title:calc(var(--font-base,16px) + 1px);
+}
+html:root[data-theme=dark]{--accent:var(--night,#90c0ff);--surface:#1c2027;--surface-2:#292f38;--bg:#101318;--border:#373e48}

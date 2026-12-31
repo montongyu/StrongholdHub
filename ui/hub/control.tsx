@@ -1,3 +1,4 @@
+import { syncFrame } from './palette';
 import { useState, useEffect, useRef } from 'preact/hooks';
 import { Check, Play, Square, LockKeyhole, X, Maximize2, Minimize2, Power } from 'lucide-preact';
 import type { ControlStatus, Endpoint } from '../../src/hub/control';
@@ -179,7 +180,7 @@ export function AiPage() {
         </div> : status?.url && <iframe ref={frame} key={status.url} class="original-frame" src={status.url}
           title="AI 作战台" referrerPolicy="no-referrer"
           sandbox="allow-scripts allow-same-origin allow-forms allow-downloads allow-modals"
-          allow="clipboard-write" onLoad={() => setLoading(false)} />}
+          allow="clipboard-write" onLoad={e => {syncFrame(e.currentTarget);setLoading(false)}} />}
         {notice && <div class="ai-notice" role="status">{notice}</div>}
         {!status?.detached && (!status?.url || loading) && <div class="original-state" role="status">
           {status?.phase !== 'error' && status?.phase !== 'off' && <div class="ai-spinner" />}
@@ -289,6 +290,7 @@ function CycleWorkspace({ mode }: { mode: TradeMode }) {
           ref={frame}
           title="完整倒转工作台"
           class="cycle-workspace"
+          onLoad={e=>syncFrame(e.currentTarget)}
           hidden={!ready}
           allow="clipboard-write"
           sandbox="allow-scripts allow-same-origin"

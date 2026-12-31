@@ -9,6 +9,7 @@ import { aiSession, startConflict } from './ai-session';
 import type { Bans } from './bans';
 import type { TradeSource } from './trade';
 
+import { standard, validLook, frameColors } from './palette';
 export const editions = ['41', '39', '38', '82', '81'] as const;
 export type Edition = typeof editions[number];
 export type BenchState = {
@@ -34,6 +35,29 @@ export function installWorkbench(root: string, getWindow: () => BrowserWindow | 
   let child: ChildProcessWithoutNullStreams | undefined;
   let lease = '';
   let panel: BrowserWindow | undefined;
+  let panelLoaded = false;
+  let look=standard;
+  let applied: string | undefined;
+  let revision=0;
+  async function tintPanel() {
+    const target=panel?.webContents;
+    if(!target || target.isDestroyed() || !panelLoaded) return;
+    const seq=++revision;
+    const {light,dark,solid,radius,size}=frameColors(look);
+    const key=await target.insertCSS('html:root{--day:'+light+';--night:'+dark+';--button:'+solid+
+      ';--curve:'+radius+'px;--font-base:'+size+'px}').catch(()=>null);
+    if (!key || target.isDestroyed()) return;
+    const old=seq===revision ? applied : key;
+    if(seq===revision) applied=key;
+    if(old) await target.removeInsertedCSS(old).catch(()=>{});
+  }
+  ipcMain.on('hub:palette',(event,value)=>{
+    const owner=getWindow();
+    if(owner && event.sender===owner.webContents && event.senderFrame===owner.webContents.mainFrame && validLook(value)){
+      look=value;
+      void tintPanel();
+    }
+  });
   function detach(owner: BrowserWindow) {
     if (!state.url || state.phase !== 'ready') return;
     if (panel) {
@@ -46,6 +70,13 @@ export function installWorkbench(root: string, getWindow: () => BrowserWindow | 
       parent: owner, width: 1380, height: 920, minWidth: 600, minHeight: 480,
       show: false, title: '卫戍终端 · 原版作战台',
       webPreferences: { sandbox: true, contextIsolation: true, nodeIntegration: false },
+    });
+    panelLoaded = false;
+    applied = undefined;
+    window.webContents.on('did-finish-load', () => {
+      if (panel !== window) return;
+      panelLoaded = true;
+      void tintPanel();
     });
     window.removeMenu();
     window.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
@@ -110,7 +141,7 @@ export function installWorkbench(root: string, getWindow: () => BrowserWindow | 
         const reason = startConflict(session(), msg.mode, msg.play);
         const granted = !reason && !check && state.phase === 'ready' && jobs.available();
         if (granted) {
-          jobs.claim(stop);
+          jobs.claim(stop, 'workbench');
           lease = msg.token;
         }
         worker.stdin.write(JSON.stringify({ token: msg.token, granted, reason }) + '\n');

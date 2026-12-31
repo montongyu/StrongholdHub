@@ -72,7 +72,17 @@ export function installHub(
     process.argv.includes('--hub-check'),
     ctx.bans,
     ctx.trade,
+    (activity) => {
+      const owner = getWindow();
+      if (owner && !owner.isDestroyed() && !owner.webContents.isDestroyed())
+        owner.webContents.send('hub:activity', activity);
+    },
   );
+  ipcMain.on('hub:activity', (event) => {
+    const owner = getWindow();
+    if (owner && event.sender === owner.webContents && event.senderFrame === owner.webContents.mainFrame)
+      event.reply('hub:activity', control.activity());
+  });
   installAssistant(root, getWindow, catalog, control, process.argv.includes('--hub-check'), ctx.trade);
   installWorkbench(root, getWindow, control, process.argv.includes('--hub-check'), ctx.trade, ctx.bans);
   for (const tool of ['cycle'] as const) {

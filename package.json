@@ -27,6 +27,8 @@
     "verify:hub": "node scripts/verify-hub.cjs",
     "contrast:hub": "node scripts/hub-contrast.mjs",
     "test:hub": "node scripts/test-hub.mjs",
+    "test:hub-palette": "node scripts/test-hub-palette.cjs",
+    "test:hub-version": "node scripts/test-hub-version.cjs",
     "test:hub-market": "node scripts/test-hub-market.cjs",
     "test:hub-support": "node scripts/test-hub-support.cjs",
     "test:hub-cycle": "node scripts/test-hub-cycle.cjs",

@@ -20,11 +20,11 @@ InstallDir "$LOCALAPPDATA\Programs\StrongholdHub"
 BrandingText "StrongholdHub"
 ShowInstDetails nevershow
 ShowUninstDetails nevershow
-VIProductVersion "0.1.0.4"
+VIProductVersion "0.1.0.5"
 VIAddVersionKey "ProductName" "StrongholdHub"
-VIAddVersionKey "ProductVersion" "0.1.0.4"
+VIAddVersionKey "ProductVersion" "0.1.0.5"
 VIAddVersionKey "FileDescription" "卫戍终端安装程序"
-VIAddVersionKey "FileVersion" "0.1.0.4"
+VIAddVersionKey "FileVersion" "0.1.0.5"
 VIAddVersionKey "LegalCopyright" "StrongholdHub contributors"
 
 !insertmacro MUI_PAGE_DIRECTORY
@@ -91,7 +91,7 @@ Section "卫戍终端"
     CreateShortcut "$SMPROGRAMS\${APP}.lnk" "$INSTDIR\${APP}.exe"
     CreateShortcut "$DESKTOP\${APP}.lnk" "$INSTDIR\${APP}.exe"
     WriteRegStr HKCU "${REGKEY}" "DisplayName" "${APP} · StrongholdHub"
-    WriteRegStr HKCU "${REGKEY}" "DisplayVersion" "0.1.0.4"
+    WriteRegStr HKCU "${REGKEY}" "DisplayVersion" "0.1.0.5"
     WriteRegStr HKCU "${REGKEY}" "DisplayIcon" "$INSTDIR\${APP}.exe"
     WriteRegStr HKCU "${REGKEY}" "InstallLocation" "$INSTDIR"
     WriteRegStr HKCU "${REGKEY}" "UninstallString" '"$INSTDIR\Uninstall.exe"'
