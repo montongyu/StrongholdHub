@@ -922,17 +922,11 @@ button.primary,
 .waiting-actions .stop-live { background: transparent; color: var(--muted); box-shadow: none; }
 .waiting-actions .stop-live:hover { background: var(--surface); color: var(--ink); }
 .waiting-actions button svg { width: 17px; height: 17px; }
-.shell .market .wallet, .shell .market .market-guide,
 .shell .tool-page :is(.layer-record,.ban-detail,.wave-columns > *) {
   border-radius: var(--radius-md);
   background: var(--pane);
   box-shadow: var(--depth);
 }
-.shell .market .money-bar { height: 5px; }
-.shell .market .market-guide { margin-block: 14px; }
-.shell .market .wallet { margin-bottom: 14px; }
-.shell .market-guide summary { padding-block: 3px; }
-.shell .market-guide summary:hover { color: var(--blue); }
 .shell .tool-page :is(.market-search,.filter,.rounds button,.ban-list button) {
   border-radius: var(--radius-sm);
 }
@@ -963,23 +957,8 @@ button.primary,
 .shell .wave-columns h2 { margin: 0 0 10px; }
 .wave-columns .record-row { padding-block: 12px; font-variant-numeric: tabular-nums; }
 .wave-columns .record-row:last-child { border: 0; padding-bottom: 0; }
-.wave-quota .record-row { min-height: 62px; }
-.wave-quota progress {
-  margin-left: auto;
-  width: 24%;
-  height: 8px;
-  accent-color: var(--strong);
-}
-.wave-quota strong { min-width: 3.6em; }
-.wave-quota progress + strong { margin-left: 0; }
 @container (width < 810px) {
   .wave-columns { grid-template-columns: minmax(0,1fr); gap: 12px; }
-  .shell .rounds button { flex-basis: calc(12.5% - 6px); min-width: 30px; padding-inline: 2px; }
-}
-@container (width < 390px) {
-  .shell .rounds button { flex-basis: calc(20% - 6px); }
-  .wave-quota progress { display: none; }
-  .wave-quota progress + strong { margin-left: auto; }
 }
 @container (width >= 810px) {
   .shell .ban-layout { gap: 20px; grid-template-columns: minmax(248px, 26%) minmax(0,1fr); margin-top: 16px; }

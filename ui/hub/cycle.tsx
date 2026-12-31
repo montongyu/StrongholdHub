@@ -266,17 +266,17 @@ function Desk({
               ) : (
                 <span role="status">{count ? count + ' 件可选' : '暂无可保留或倒转的商品'}</span>
               )}
-            </div>
-            <div class="basket-switch">
-              <button aria-pressed={batch} onClick={() => setBatch(!batch)} disabled={!!reason}>
-                <Repeat2 />
-                整店试算
-              </button>
-              {batch && (
-                <button class="text" disabled={!excluded.length} onClick={() => setOmit(undefined)}>
-                  恢复全部
+              <div class="basket-switch">
+                <button aria-pressed={batch} onClick={() => setBatch(!batch)} disabled={!!reason}>
+                  <Repeat2 />
+                  整店试算
                 </button>
-              )}
+                {batch && (
+                  <button class="text" disabled={!excluded.length} onClick={() => setOmit(undefined)}>
+                    恢复全部
+                  </button>
+                )}
+              </div>
             </div>
             {reason || !active ? (
               <div class="cycle-empty">{reason || '当前没有可预览的商品'}</div>

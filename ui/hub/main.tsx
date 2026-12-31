@@ -71,7 +71,7 @@ import { AiPage, AutoCyclePage } from './control';
 import type { Activity, Endpoint, CycleOptions } from '../../src/hub/control';
 import type { BenchState, Edition } from '../../src/hub/workbench';
 import type { SupportCatalog } from '../../src/hub/market-catalog';
-import { Roll, useRail, useScrollHints } from './motion';
+import { Roll, browseRow, useRail, useScrollHints } from './motion';
 import { unavailable, type Request, type Comparison } from '../../src/hub/simulation';
 import roster from '../../vendor/stronghold-lab/db.json';
 import { Finder, type Choice } from './finder';
@@ -81,6 +81,7 @@ import './workspace.css';
 import { useLook, PaletteEditor, syncFrame } from './palette';
 import type { Look } from '../../src/hub/palette';
 import './desktop.css';
+import './planning.css';
 
 const groups = [
   { title: '对局总览', icon: PanelsTopLeft, ids: [0, 1, 2] },
@@ -169,21 +170,6 @@ function Avatar({ u }: { u: Unit }) {
     </span>
   );
 }
-// Move focus without activating a purchase preview, a page, or a filter.
-function browseRow(e: KeyboardEvent) {
-  if (!(e.currentTarget instanceof HTMLElement) || e.defaultPrevented) return;
-  if (e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return;
-  const buttons = Array.from(e.currentTarget.querySelectorAll<HTMLButtonElement>(':scope > button:enabled'))
-    .filter(button => button.getClientRects().length);
-  const i = buttons.indexOf(e.target as HTMLButtonElement);
-  if (i < 0) return;
-  const next = e.key === 'ArrowRight' ? i + 1 : e.key === 'ArrowLeft' ? i - 1
-    : e.key === 'Home' ? 0 : e.key === 'End' ? buttons.length - 1 : null;
-  if (next === null) return;
-  e.preventDefault();
-  buttons[(next + buttons.length) % buttons.length].focus();
-}
-
 function WaitingBoard() {
   return (
     <svg class="waiting-board" viewBox="0 0 180 100" aria-hidden="true">

@@ -189,6 +189,135 @@ module.exports = async (win) => {
     console.log('PASS terrain, piece centers, zoom, toolbar, manual, focus mode, keyboard and navigation');
     return;
   }
+  if (process.argv.includes('--planning-only')) {
+    const group = n => click('.page-nav [data-group="'+n+'"]');
+    const tool = n => click('.subtools [data-page="'+n+'"]');
+    const key = async keyCode => {
+      wc.sendInputEvent({ type: 'keyDown', keyCode });
+      if (keyCode === 'Enter') wc.sendInputEvent({ type: 'char', keyCode: '\r' });
+      wc.sendInputEvent({ type: 'keyUp', keyCode });
+      await pause(90);
+    };
+    const snap = async (name, theme='light', width=1280, height=850) => {
+      await shot('hub-planning-'+name,width,height,theme);
+      assert.ok(await run(`[...document.querySelectorAll('.tactic-panel,.market-card,.cycle-card,.wave-columns>section,.layer-record,.rounds')].every(
+        e=>e.scrollWidth<=e.clientWidth+1)`),name+' panel width');
+    };
+    await group(3);
+    await shows('出怪额度');
+    await snap('waves');
+    await run('document.querySelector(".rounds [aria-pressed=true]").focus()');
+    await key('Right');
+    await key('Enter');
+    assert.ok(await run('document.querySelector(".wave-list h2").innerText.includes("第 9 回合")'));
+    assert.equal(await run('document.querySelector(".tool-title select").value'),'8');
+    await click('.quota-rounds button');
+    await shows('第 1 回合');
+    await click('.wave-chart .text');
+    await click('.rounds button:last-child');
+    await shows('第 15 回合');
+    await snap('waves-dark','dark',1080,760);
+    await snap('waves-small','light',360,740);
+    await tool(4);
+    await click('.layer-record summary');
+    await shows('本轮增加');
+    await snap('layers-small','dark',360,740);
+    await click('.layer-filter button:nth-child(2)');
+    assert.ok(await run('!document.querySelector(".layer-record[data-active=false]")'));
+    await snap('layers');
+    await tool(5);
+    await snap('aura','dark');
+    await tool(7);
+    await shows('帕拉斯');
+    await snap('boss');
+    await group(9);
+    await shows('本局牌库');
+    await snap('market');
+    await snap('market-short','light',1280,720);
+    assert.ok(await run('document.querySelector(".chances .route-row b").getBoundingClientRect().bottom <= innerHeight'), 'odds visible on a short screen');
+    await click('.hunt-summary button:first-child');
+    assert.equal(await run('document.querySelectorAll(".hunt-rows button").length'),9);
+    await click('.hunt-filter');
+    assert.equal(await run('document.querySelectorAll(".hunt-rows button").length'),5);
+    await click('.hunt-rows button:nth-child(3)');
+    await waitFor(()=>run('document.querySelector(".market-nav select").value==="9"'),'target history');
+    await click('.hunt-back');
+    await waitFor(()=>run('document.querySelector(".market-nav select").value==="8"'),'restored round');
+    await click('.hunt-summary button:first-child');
+    assert.equal(await run('document.querySelectorAll(".pool-list .pool-row").length'),88);
+    await click('.advice-banner button');
+    await shows('目标已加入预算');
+    assert.equal(await run('document.querySelector(".balance b").innerText'),'9');
+    await group(3);
+    await group(9);
+    await shows('预选后余 17');
+    await click('.purchase .line button');
+    await click('.market-shop button:nth-child(2)');
+    await shows('将触发合成');
+    await click('.market-guide summary');
+    await click('.guide-rounds button:nth-child(8)');
+    assert.equal(await run('document.querySelector(".guide-note input").getAttribute("aria-label")'),'第8回合计划');
+    await snap('guide','dark',1160,830);
+    await click('.market-guide summary');
+    for (const sign of [-1,1,0]) {
+      await click('.stock-order');
+      const stock = await run('[...document.querySelectorAll(".pool-list button>b")].map(b=>Number(b.textContent))');
+      if (sign) assert.deepEqual(stock,[...stock].sort((a,b)=>sign*(a-b)));
+    }
+    await run('document.querySelector(".market-search input").focus()');
+    await key('Down');
+    await key('Down');
+    assert.ok(await run('document.activeElement.matches(".pool-list .pool-row:nth-child(2)")'));
+    await key('Enter');
+    await waitFor(()=>run('document.activeElement.matches("[aria-pressed=true]")'),'keyboard target');
+    await snap('market-small','dark',360,740);
+    await run('document.documentElement.style.fontSize="20px"');
+    await snap('market-font','light',1080,760);
+    assert.ok(await run('document.querySelector(".stock-order").getBoundingClientRect().height<40'), 'single line header');
+    await run('document.documentElement.style.fontSize=""');
+    await tool(11);
+    await shows('回放货架');
+    await snap('cycle');
+    await click('.basket-switch button');
+    await snap('basket','dark',360,740);
+    win.setContentSize(1280,850);
+    await pause(200);
+    await group(3);
+    await tool(6);
+    await click('.open-library');
+    const sample = '.library .sample[title$="v3_1_1-multi-full.jsonl"]';
+    await waitFor(()=>run('!!document.querySelector('+JSON.stringify(sample)+')'),'cooperative sample');
+    await click(sample);
+    await shows('协防顺序');
+    await snap('assist','dark');
+    await tool(7);
+    await snap('coop-boss');
+    await waitFor(()=>run('!!document.querySelector(".damage-view select")'),'filter by player');
+    {
+      await run(`(() => {
+        const filter=document.querySelector('.damage-view select');
+        filter.selectedIndex=1;
+        filter.dispatchEvent(new Event('change',{bubbles:true}));
+      })()`);
+      assert.ok(await run(`[...document.querySelectorAll(".damage-name .figure")].every(el =>
+        el.innerText===document.querySelector(".damage-view select").value+"P")`));
+    }
+    await group(9);
+    await run(`(() => {
+      const nav=document.querySelector('.market-nav select');
+      nav.value='8';
+      nav.dispatchEvent(new Event('change',{bubbles:true}));
+    })()`);
+    await shows('本局牌库');
+    assert.ok(await run('!!document.querySelector(".pool-browser:not(.solo)")'));
+    await snap('coop-market','light',1002,740);
+    await snap('coop-market-small','dark',360,740);
+    await run('document.querySelector(".pool-browser").scrollIntoView()');
+    await snap('coop-pool','dark',360,740);
+    assert.deepEqual(errors,[]);
+    console.log('PASS planning, previews, budget, sorting, keyboard and cooperative reports');
+    return;
+  }
   if (process.argv.includes('--startup-only')) {
     await reviewStartup();
     assert.deepEqual(errors, []);

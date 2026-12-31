@@ -4,6 +4,10 @@ import { currentPreset } from './keep';
 import { useState, useRef, useLayoutEffect, useMemo } from 'preact/hooks';
 import {
   ArrowLeft,
+  ArrowDown,
+  ArrowUp,
+  ArrowUpDown,
+  ListChecks,
   ChevronDown,
   ChevronLeft,
   ChevronRight,
@@ -20,7 +24,7 @@ import { blocked, budget, initialTarget, plan, type Stock } from '../../src/hub/
 import { Tier } from './tier';
 import { Hunt, type Browse } from './hunt';
 import './market.css';
-import { Roll, useRail } from './motion';
+import { Roll, browseRow, useRail } from './motion';
 
 export type Cart = { v: Position; reserve: number; picks: number[] };
 type Props = {
@@ -40,8 +44,7 @@ type Props = {
   back: () => void;
 };
 const odds = (n: number | null) => (n == null ? '—' : (n * 100).toFixed(1) + '%');
-const stock = (c: Stock, complete: boolean, left = c.left) =>
-  !complete && !c.personal ? '—' : left;
+const stock = (c: Stock, complete: boolean, left = c.left) => (!complete && !c.personal ? '—' : left);
 const suffix = (c: Card) => (c.personal ? ' · 自选' : c.substitute ? ' · 替补' : '');
 function Portrait({ card, index }: { card: Card; index: number }) {
   const last = useRef({ card, index });
@@ -134,13 +137,18 @@ function Planner({
   browse,
   v,
   target: requested,
-  cart, save, rules, locks, bond,
+  cart,
+  save,
+  rules,
+  locks,
+  bond,
   reserve,
   changeReserve,
 }: Props & { v: Position; market: Market }) {
   const [focus, select] = useState(requested?.id);
   useLayoutEffect(() => select(requested?.id), [requested]);
   const [search, filter] = useState('');
+  const [order, sort] = useState(0);
   const [tier, setTier] = useState(0);
   const tierRail = useRail<HTMLDivElement>(tier);
   const [notice, warn] = useState<{ v: Position; text: string }>();
@@ -157,6 +165,9 @@ function Planner({
   const visible = entries.filter(
     (c) => (!tier || c.tier === tier) && [c.name, ...c.traits].some((t) => t.includes(search.trim())),
   );
+  const direction = complete ? order : 0;
+  if (direction) visible.sort((a, b) => direction * (a.left - b.left));
+  const offer = target.offers.find((o) => !picks.includes(o.i));
   const jump = (el: HTMLElement | null) =>
     el?.scrollIntoView({
       behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth',
@@ -170,16 +181,18 @@ function Planner({
   }
   const money = result.cart,
     amount = v.gold ?? 0;
-  const options = useMemo(()=>{
-    const protectedList=currentPreset(m.version)?.keep;
-    const keep=m.cards.filter(c=>!protectedList || protectedList.includes('char:'+c.id)).map(c=>c.id);
-    return routes(v,m,rules,{target:target.id,bond,reserve,locks,keep});
-  },[m,v,rules,target.id,bond,reserve,locks]);
+  const options = useMemo(() => {
+    const protectedList = currentPreset(m.version)?.keep;
+    const keep = m.cards
+      .filter((c) => !protectedList || protectedList.includes('char:' + c.id))
+      .map((c) => c.id);
+    return routes(v, m, rules, { target: target.id, bond, reserve, locks, keep });
+  }, [m, v, rules, target.id, bond, reserve, locks]);
   const [step, setStep] = useState<number>();
   const at = step ?? v.round;
-  const noteKey='hub.plan.'+m.version+'.'+m.modeId+'.'+at;
-  const [notes,remember]=useState<Record<string,string>>({});
-  const readNote=(key:string)=>notes[key]??localStorage.getItem(key)??'';
+  const noteKey = 'hub.plan.' + m.version + '.' + m.modeId + '.' + at;
+  const [notes, remember] = useState<Record<string, string>>({});
+  const readNote = (key: string) => notes[key] ?? localStorage.getItem(key) ?? '';
   const ranges = [current, upgrade].filter((r) => r != null);
   const position = visible.findIndex((o) => o.id === target.id);
   const shift = (offset: number) => {
@@ -195,101 +208,78 @@ function Planner({
   };
   return (
     <>
-      <div class="wallet" ref={wallet}>
-        <div class="fund">
-          <span>
-            <Coins />
-            持有
-          </span>
-          <b>
-            <Roll value={amount} />
-          </b>
-        </div>
-        <div class="saving">
-          <label for="minimum">保留</label>
-          <div>
-            <button aria-label="减少保留金币" disabled={!reserve} onClick={() => changeReserve(reserve - 1)}>
-              <Minus />
-            </button>
-            <input
-              id="minimum"
-              type="number"
-              value={reserve}
-              min="0"
-              max="99"
-              required
-              onKeyDown={(e) => {
-                if (e.key === 'Enter') e.currentTarget.blur();
-                if (e.key === 'Escape') {
-                  e.currentTarget.value = String(reserve);
-                  e.currentTarget.blur();
-                }
-              }}
-              onChange={(e) => {
-                const x = e.currentTarget.validity.valid ? e.currentTarget.valueAsNumber : reserve;
-                e.currentTarget.value = String(x);
-                changeReserve(x);
-              }}
-            />
-            <button
-              aria-label="增加保留金币"
-              disabled={reserve === 99}
-              onClick={() => changeReserve(reserve + 1)}
-            >
-              <Plus />
-            </button>
-          </div>
-        </div>
-        <div class="fund">
-          <span>已选</span>
-          <b>
-            <Roll value={money.spent} />
-          </b>
-        </div>
-        <div class="fund balance">
-          <span>可用</span>
-          <b>
-            <Roll value={money.balance} />
-          </b>
-        </div>
-        <div class="money-bar" aria-hidden="true">
-          <i style={{ width: Math.min(100, (reserve * 100) / (amount || 1)) + '%' }} />
-          <i style={{ width: (money.spent * 100) / (amount || 1) + '%' }} />
-          <i style={{ width: (money.balance * 100) / (amount || 1) + '%' }} />
-        </div>
-      </div>
-      <details class="market-guide">
-        <summary>本轮方案 · {options.length} <span>R{v.round}　{readNote('hub.plan.'+m.version+'.'+m.modeId+'.'+v.round) || '逐回合计划'}</span></summary>
-        {!options.length && <p>当前货架没有可负担的目标牌、对子或目标盟约。{advice}</p>}
-        {options.map(r=><div class="route-choice" key={r.label}>
-          <strong>{r.label}</strong>
-          <div>{r.sale && <span>卖备战席 {r.sale.slot} 号 {r.sale.name} ＋{r.sale.value} 金 → </span>}
-            {r.buys.map((b,i)=><span>{i?' → ':''}{b.name} −{b.price}（{b.reason}）</span>)}</div>
-          <b>余 {r.balance} 金</b>
-          {!r.sale && !r.merge && <button class="text" onClick={()=>{
-            const next=r.buys.map(b=>b.i);
-            if(budget(v,m,reserve,next).ok) {save({v,reserve,picks:next});warn(undefined);}
-          }}>替换预选</button>}
-        </div>)}
-        {options.some(r=>r.sale||r.merge) && <p>卖出与合成仅供试算。请核对实际售价，合成后重新盘点。</p>}
-        <div class="guide-rounds" aria-label="逐回合计划">
-          {Array.from({length:15},(_,i)=>i+1).map(n=><button aria-pressed={at===n} onClick={()=>setStep(n)}>{n}</button>)}
-        </div>
-        <label class="guide-note">R{at}
-          <input maxLength={64} value={readNote(noteKey)} placeholder="记录本回合升本、找牌或配装目标"
-            aria-label={'第'+at+'回合计划'} onInput={e=>{
-              const value=e.currentTarget.value;
-              remember(prev=>({...prev,[noteKey]:value}));
-              if(value) localStorage.setItem(noteKey,value); else localStorage.removeItem(noteKey);
-            }}/>
-        </label>
-        <p>同一赛季和模式共用计划。切换数字只编辑计划，买卖试算始终使用当前回合。</p>
-      </details>
       <div class="market-grid">
         <div class="market-left">
-          <div class="market-card">
+          <div class="market-card purchase">
+            <div class="wallet" ref={wallet}>
+              <div class="fund">
+                <span>
+                  <Coins />
+                  持有
+                </span>
+                <b>
+                  <Roll value={amount} />
+                </b>
+              </div>
+              <div class="saving">
+                <label for="minimum">保留</label>
+                <div>
+                  <button
+                    aria-label="减少保留金币"
+                    disabled={!reserve}
+                    onClick={() => changeReserve(reserve - 1)}
+                  >
+                    <Minus />
+                  </button>
+                  <input
+                    id="minimum"
+                    type="number"
+                    value={reserve}
+                    min="0"
+                    max="99"
+                    required
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter') e.currentTarget.blur();
+                      if (e.key === 'Escape') {
+                        e.currentTarget.value = String(reserve);
+                        e.currentTarget.blur();
+                      }
+                    }}
+                    onChange={(e) => {
+                      const x = e.currentTarget.validity.valid ? e.currentTarget.valueAsNumber : reserve;
+                      e.currentTarget.value = String(x);
+                      changeReserve(x);
+                    }}
+                  />
+                  <button
+                    aria-label="增加保留金币"
+                    disabled={reserve === 99}
+                    onClick={() => changeReserve(reserve + 1)}
+                  >
+                    <Plus />
+                  </button>
+                </div>
+              </div>
+              <div class="fund">
+                <span>已选</span>
+                <b>
+                  <Roll value={money.spent} />
+                </b>
+              </div>
+              <div class="fund balance" role="status">
+                <span>可用</span>
+                <b>
+                  <Roll value={money.balance} />
+                </b>
+              </div>
+              <div class="money-bar" aria-hidden="true">
+                <i style={{ width: Math.min(100, (reserve * 100) / (amount || 1)) + '%' }} />
+                <i style={{ width: (money.spent * 100) / (amount || 1) + '%' }} />
+                <i style={{ width: (money.balance * 100) / (amount || 1) + '%' }} />
+              </div>
+            </div>
             <div class="line">
-              <h2>预选购买</h2>
+              <h2>预选购买{picks.length > 0 && <span class="figure">{picks.length} 名</span>}</h2>
               <button
                 class="text"
                 disabled={!picks.length}
@@ -302,7 +292,7 @@ function Planner({
                 清空
               </button>
             </div>
-            <div class="market-shop">
+            <div class="market-shop" role="group" aria-label="预选购买" onKeyDown={browseRow}>
               {v.shop
                 .filter((u) => u.kind === 'char')
                 .map((u) => {
@@ -313,7 +303,7 @@ function Planner({
                   return (
                     <button
                       key={u.i}
-                      title={active ? '取消预选' : check.ok ? '预选 ' + u.n : check.reason}
+                      title={u.n + ' · ' + (active ? '取消预选' : check.ok ? '预选购买' : check.reason)}
                       aria-pressed={active}
                       class={!active && !check.ok ? 'limited-slot' : ''}
                       onClick={() => pick(u.i)}
@@ -321,7 +311,7 @@ function Planner({
                       <Face card={card} />
                       <span>{u.n}</span>
                       <b>
-                        {active && <Check />}
+                        {active ? <Check /> : <Coins />}
                         {u.p} 金
                       </b>
                     </button>
@@ -330,6 +320,77 @@ function Planner({
             </div>
             {!v.shop.some((u) => u.kind === 'char') && <p>当前货架没有干员</p>}
             {notice?.v === v && <p role="alert">{notice.text}</p>}
+            <details class="market-guide">
+              <summary>
+                <ListChecks />
+                本轮方案 · {options.length}{' '}
+                <span>
+                  R{v.round} ·{' '}
+                  {readNote('hub.plan.' + m.version + '.' + m.modeId + '.' + v.round) || '逐回合计划'}
+                </span>
+                <ChevronRight />
+              </summary>
+              {!options.length && <p>当前货架没有可负担的目标牌、对子或目标盟约。{advice}</p>}
+              {options.map((r) => (
+                <div class="route-choice" key={r.label}>
+                  <strong>{r.label}</strong>
+                  <div>
+                    {r.sale && (
+                      <span>
+                        卖备战席 {r.sale.slot} 号 {r.sale.name} ＋{r.sale.value} 金 →{' '}
+                      </span>
+                    )}
+                    {r.buys.map((b, i) => (
+                      <span>
+                        {i ? ' → ' : ''}
+                        {b.name} −{b.price}（{b.reason}）
+                      </span>
+                    ))}
+                  </div>
+                  <b>余 {r.balance} 金</b>
+                  {!r.sale && !r.merge && (
+                    <button
+                      class="text"
+                      onClick={() => {
+                        const next = r.buys.map((b) => b.i);
+                        if (budget(v, m, reserve, next).ok) {
+                          save({ v, reserve, picks: next });
+                          warn(undefined);
+                        }
+                      }}
+                    >
+                      替换预选
+                    </button>
+                  )}
+                </div>
+              ))}
+              {options.some((r) => r.sale || r.merge) && (
+                <p>卖出与合成仅供试算。请核对实际售价，合成后重新盘点。</p>
+              )}
+              <div class="guide-rounds" onKeyDown={browseRow} role="group" aria-label="逐回合计划">
+                {Array.from({ length: 15 }, (_, i) => i + 1).map((n) => (
+                  <button aria-pressed={at === n} onClick={() => setStep(n)}>
+                    {n}
+                  </button>
+                ))}
+              </div>
+              <label class="guide-note">
+                R{at}
+                <input
+                  maxLength={64}
+                  value={readNote(noteKey)}
+                  placeholder="记录本回合升本、找牌或配装目标"
+                  aria-label={'第' + at + '回合计划'}
+                  onInput={(e) => {
+                    const value = e.currentTarget.value;
+                    remember((prev) => ({ ...prev, [noteKey]: value }));
+                    if (value) localStorage.setItem(noteKey, value);
+                    else localStorage.removeItem(noteKey);
+                  }}
+                />
+              </label>
+              <p>同一赛季和模式共用计划。切换数字只编辑计划，买卖试算始终使用当前回合。</p>
+            </details>
           </div>
           <div class="market-card hunt" ref={hero}>
             <div class="target-controls">
@@ -367,7 +428,13 @@ function Planner({
               </button>
             </div>
             <div class="advice-banner" role="status">
-              {advice}
+              <span>{advice}</span>
+              {!picked && offer && budget(v, m, reserve, [...picks, offer.i]).ok && (
+                <button class="primary" onClick={() => pick(offer.i)}>
+                  <Plus />
+                  加入预选
+                </button>
+              )}
             </div>
             {picked ? (
               <button
@@ -480,10 +547,19 @@ function Planner({
               aria-label="找干员或盟约"
               type="search"
               value={search}
+              onKeyDown={(e) => {
+                if (e.isComposing || !visible.length) return;
+                const first = list.current?.querySelector<HTMLButtonElement>('.pool-list button');
+                if (e.key === 'ArrowDown' || e.key === 'Enter') {
+                  e.preventDefault();
+                  first?.focus();
+                  if (e.key === 'Enter') first?.click();
+                }
+              }}
               onInput={(e) => filter(e.currentTarget.value)}
             />
           </label>
-          <div class="market-tiers" ref={tierRail} role="group" aria-label="费用阶">
+          <div class="market-tiers" ref={tierRail} onKeyDown={browseRow} role="group" aria-label="费用阶">
             {[0, 1, 2, 3, 4, 5, 6].map((n) => (
               <button
                 aria-pressed={tier === n}
@@ -498,11 +574,50 @@ function Planner({
             <span>干员</span>
             <span>我方</span>
             {m.multi && <span>队友</span>}
-            <span>剩余</span>
+            <button
+              class="stock-order"
+              disabled={!complete}
+              title={
+                !complete
+                  ? '持牌同步后可排序'
+                  : direction === 0
+                    ? '按余量从多到少排列'
+                    : direction < 0
+                      ? '按余量从少到多排列'
+                      : '恢复默认排序'
+              }
+              aria-label={'剩余数量，' + (direction === 0 ? '默认顺序' : direction < 0 ? '降序' : '升序')}
+              onClick={() => sort(direction === 0 ? -1 : direction < 0 ? 1 : 0)}
+            >
+              剩余{direction === 0 ? <ArrowUpDown /> : direction < 0 ? <ArrowDown /> : <ArrowUp />}
+            </button>
           </div>
-          <div class="pool-list" key={tier + search} data-scroll-pane>
+          <div
+            class="pool-list"
+            key={JSON.stringify([tier, search, direction])}
+            data-scroll-pane
+            onKeyDown={(e) => {
+              if (!(e.target instanceof HTMLButtonElement) || e.altKey || e.ctrlKey || e.metaKey) return;
+              const row = e.target;
+              const next =
+                e.key === 'ArrowDown'
+                  ? row.nextElementSibling
+                  : e.key === 'ArrowUp'
+                    ? (row.previousElementSibling ?? list.current?.querySelector('input'))
+                    : e.key === 'Home'
+                      ? row.parentElement?.firstElementChild
+                      : e.key === 'End'
+                        ? row.parentElement?.lastElementChild
+                        : null;
+              if (next instanceof HTMLElement) {
+                e.preventDefault();
+                next.focus();
+              }
+            }}
+          >
             {visible.map((c) => (
               <button
+                key={c.id}
                 aria-pressed={target.id === c.id}
                 class="pool-row"
                 title={c.name + ' · ' + c.traits.join(' / ')}
@@ -523,7 +638,21 @@ function Planner({
                 <b>{stock(c, complete)}</b>
               </button>
             ))}
-            {!visible.length && <p>没有匹配的干员</p>}
+            {!visible.length && (
+              <p>
+                没有匹配的干员
+                <button
+                  class="text"
+                  onClick={() => {
+                    filter('');
+                    setTier(0);
+                    list.current?.querySelector('input')?.focus();
+                  }}
+                >
+                  清除筛选
+                </button>
+              </p>
+            )}
           </div>
         </div>
       </div>

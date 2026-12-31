@@ -93,3 +93,18 @@ export function Roll({ value }: { value: number }) {
     </i>
   );
 }
+
+// Move focus without activating a purchase preview, a page, or a filter.
+export function browseRow(e: KeyboardEvent) {
+  if (!(e.currentTarget instanceof HTMLElement) || e.defaultPrevented) return;
+  if (e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return;
+  const buttons = Array.from(e.currentTarget.querySelectorAll<HTMLButtonElement>(':scope > button:enabled'))
+    .filter(button => button.getClientRects().length);
+  const i = buttons.indexOf(e.target as HTMLButtonElement);
+  if (i < 0) return;
+  const next = e.key === 'ArrowRight' ? i + 1 : e.key === 'ArrowLeft' ? i - 1
+    : e.key === 'Home' ? 0 : e.key === 'End' ? buttons.length - 1 : null;
+  if (next === null) return;
+  e.preventDefault();
+  buttons[(next + buttons.length) % buttons.length].focus();
+}

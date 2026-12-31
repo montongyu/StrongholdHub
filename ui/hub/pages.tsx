@@ -1,4 +1,5 @@
 import { useState, useContext } from 'preact/hooks';
+import { browseRow } from './motion';
 import { createContext } from 'preact';
 import { KeepAction } from './quick-keep';
 import { keepKey } from '../../src/hub/cycle';
@@ -22,6 +23,7 @@ import {
   Search,
   CircleHelp,
   Check,
+  Crown,
   ChevronRight,
 } from 'lucide-preact';
 import type { Analysis } from '../../src/hub/analysis';
@@ -343,7 +345,17 @@ function Combos({ group, term }: { group: Group; term?: number | null }) {
     </>
   );
 }
-function Pool({ data, term, combos, initial }: { data: Analysis; term?: number | null; combos: boolean; initial?: string }) {
+function Pool({
+  data,
+  term,
+  combos,
+  initial,
+}: {
+  data: Analysis;
+  term?: number | null;
+  combos: boolean;
+  initial?: string;
+}) {
   const [choice, set] = useState(0);
   const g = data.groups[choice] ?? data.groups[0];
   if (!g) return <Blank text="没有收到赛前或开局的 Ban 位数据。请在匹配前开启监听，或选择包含开局的回放。" />;
@@ -379,24 +391,48 @@ function Waves({ v, data }: { v: Position; data: Analysis }) {
   const r = pick || v.round,
     plan = data.waves.find((w) => w.round === r);
   const wave = v.wave?.round === r ? v.wave : plan;
+  const peak = Math.max(1, ...data.waves.map((w) => w.total));
+  const preview = (n: number) => select(n === v.round ? 0 : n);
   return (
     <>
-      <div class="rounds" role="group" aria-label="预览各回合敌情">
-        {data.waves.map((w) => (
-          <button
-            aria-pressed={r === w.round}
-            aria-current={w.round === v.round ? 'step' : undefined}
-            title={(w.round === v.round ? '当前回合 · ' : '') + (w.boss?.name || w.enemyTypeName || '敌情') + ' · ' + w.total + ' 只'}
-            aria-label={'第 ' + w.round + ' 回合敌情'}
-            onClick={() => select(w.round === v.round ? 0 : w.round)}
-          >
-            {w.round}
-          </button>
-        ))}
-      </div>
+      {!!data.waves.length && (
+        <section class="tactic-panel wave-chart">
+          <div class="planning-heading">
+            <h2>计划出怪数</h2>
+            <button class="text" disabled={r === v.round} onClick={() => select(0)}>
+              {r === v.round ? '当前' : '回到'}第 {v.round} 回合
+            </button>
+          </div>
+          <div class="rounds" role="group" aria-label="预览各回合敌情" onKeyDown={browseRow}>
+            {data.waves.map((w) => {
+              const kind = w.boss?.name || w.enemyTypeName || '敌情';
+              const desc = '第 ' + w.round + ' 回合 · ' + kind + ' · ' + w.total + ' 只';
+              return (
+                <button
+                  key={w.round}
+                  aria-pressed={r === w.round}
+                  aria-current={w.round === v.round ? 'step' : undefined}
+                  title={desc}
+                  aria-label={desc}
+                  onClick={() => preview(w.round)}
+                >
+                  <span class="wave-count">
+                    {w.boss && <Crown />}
+                    {w.total}
+                  </span>
+                  <span class="wave-bar">
+                    <i style={{ height: (w.total * 100) / peak + '%' }} />
+                  </span>
+                  <b>R{w.round}</b>
+                </button>
+              );
+            })}
+          </div>
+        </section>
+      )}
       <div class="wave-columns">
         {wave ? (
-          <div class="wave-list change-view" key={r}>
+          <div class="wave-list change-view" key={r} aria-live="polite">
             <h2>
               第 {r} 回合 ·{' '}
               {wave.boss?.name || plan?.boss?.name || wave.enemyTypeName || plan?.enemyTypeName || '本波敌人'}
@@ -407,7 +443,12 @@ function Waves({ v, data }: { v: Position; data: Analysis }) {
             {wave.enemies.map((e) => (
               <div class="record-row">
                 <Icon name={e.name} id={e.id} kind="enemy" />
-                <b>{e.name}</b>
+                <div class="enemy-share">
+                  <b>{e.name}</b>
+                  <div class="bar" aria-hidden="true">
+                    <i style={{ width: (100 * e.count) / Math.max(wave.total, 1) + '%' }} />
+                  </div>
+                </div>
                 <strong>× {e.count}</strong>
               </div>
             ))}
@@ -433,13 +474,34 @@ function Waves({ v, data }: { v: Position; data: Analysis }) {
               </span>
             </h2>
             {v.quota.types.map((t) => (
-              <div class="record-row">
-                <b>{t.name}</b>
-                <span class="figure">{t.rounds.map((n) => 'R' + n).join(' · ')}</span>
-                {t.max != null && t.max > 0 && <progress aria-label={t.name + '已用额度'} value={t.used} max={t.max} />}
-                <strong>
-                  {t.used} / {t.max ?? '—'}
-                </strong>
+              <div class="quota-row" key={t.name}>
+                <div class="planning-heading">
+                  <b>{t.name}</b>
+                  <strong>
+                    {t.used}
+                    {t.max != null ? ' / ' + t.max : ' 次'}
+                  </strong>
+                </div>
+                {t.max != null && t.max > 0 && (
+                  <progress aria-label={t.name + '已用额度'} value={t.used} max={t.max} />
+                )}
+                <div class="quota-rounds" onKeyDown={browseRow}>
+                  {t.rounds.length ? (
+                    t.rounds.map((n) => (
+                      <button
+                        key={n}
+                        aria-label={'预览第 ' + n + ' 回合' + t.name}
+                        aria-pressed={n === r}
+                        disabled={n !== v.round && !data.waves.some((w) => w.round === n)}
+                        onClick={() => preview(n)}
+                      >
+                        R{n}
+                      </button>
+                    ))
+                  ) : (
+                    <span>尚未出现</span>
+                  )}
+                </div>
               </div>
             ))}
           </section>
@@ -454,31 +516,33 @@ function Layers({ v }: { v: Position }) {
   const ids = new Map(v.covenants.map((b) => [b.id, b.name]));
   for (const x of [...(prediction?.prepEnd ?? []), ...(prediction?.prepStart ?? [])])
     ids.set(x.bondId, x.name);
-  const rows = Array.from(ids, ([id, name]) => {
+  const all = Array.from(ids, ([id, name]) => {
     const b = v.covenants.find((c) => c.id === id);
     const gain = v.gains.find((g) => g.bondId === id);
     const end = prediction?.prepEnd.find((x) => x.bondId === id);
     const start = prediction?.prepStart.find((x) => x.bondId === id);
     const growing = !!(end || start || (gain && gain.roundDelta > 0));
     return { id, name, b, gain, end, start, growing };
-  })
-    .filter(
-      ({ b, growing }) =>
-        (b?.active || b?.count || b?.stackCount || growing) &&
-        (!filter || (filter === 1 ? b?.active : growing)),
-    )
-    .sort(
-      (a, b) =>
-        Number(b.growing) - Number(a.growing) ||
-        Number(!!b.b?.active) - Number(!!a.b?.active) ||
-        Number(!!b.b?.stack) - Number(!!a.b?.stack),
-    );
+  }).filter(({ b, growing }) => b?.active || b?.count || b?.stackCount || growing);
+  const active = all.filter((row) => row.b?.active);
+  const gains = all.filter((row) => row.growing);
+  const rows = [all, active, gains][filter].sort(
+    (a, b) =>
+      Number(b.growing) - Number(a.growing) ||
+      Number(!!b.b?.active) - Number(!!a.b?.active) ||
+      Number(!!b.b?.stack) - Number(!!a.b?.stack),
+  );
   const avatar = (name: string) =>
     v.board.find((u) => u.n === name)?.av ?? v.bench.find((u) => u.n === name)?.av;
   return (
     <>
       <div class="layer-filter">
-        <Segments names={['全部', '已激活', '有增量']} value={filter} pick={select} label="筛选盟约" />
+        <Segments
+          names={['全部 ' + all.length, '已激活 ' + active.length, '有增量 ' + gains.length]}
+          value={filter}
+          pick={select}
+          label="筛选盟约"
+        />
       </div>
       <div class="layer-grid" key={filter}>
         {rows.map(({ id, name, b, gain, end, start }) => {
@@ -593,159 +657,208 @@ function Coverage({ v }: { v: Position }) {
   const a = v.mySeat && v.modeId && v.phase === 'prep' ? checkSkillfulAura(v) : null;
   const missed = a?.missed ?? [];
   return (
-    <>
-      <h2>
-        灵巧光环
-        <span class="figure">
-          {a?.active
-            ? (a.stacks ?? '未知') +
-              ' 层 · ' +
-              (a.wide ? '含对角格' : a.stacks == null ? '仅标出确定覆盖' : '十字覆盖')
-            : '未确认激活'}
-        </span>
-      </h2>
-      <div class="aura">
-        {Array.from({ length: 36 }, (_, i) => {
-          const x = 5 - Math.floor(i / 9),
-            y = 2 + (i % 9),
-            u = v.board.find((u) => u.x === x && u.y === y);
-          const hit = a?.covered.some((p) => p.row === x && p.col === y),
-            miss = missed.some((p) => p.row === x && p.col === y);
-          const desc =
-            6 - x + ' 行 ' + (y - 1) + ' 列 ' + (u?.n ?? '') + (hit ? ' 已覆盖' : miss ? ' 未覆盖' : '');
-          return (
-            <div class={hit ? 'hit' : miss ? 'miss' : ''} role="img" title={desc} aria-label={desc}>
-              {u && <Icon name={u.n} id={u.av || ''} tier={u.lv} />}
-              {hit && <Check />}
-              {miss && <b>!</b>}
-            </div>
-          );
-        })}
-      </div>
-      {a?.active ? (
-        <>
-          <h2>
-            未覆盖的干员<span class="figure">{missed.length} 人</span>
-          </h2>
-          {missed.map((m) => (
-            <div class="record-row">
-              {m.name}
-              <strong>
-                第 {6 - m.row} 行 · 第 {m.col - 1} 列
-              </strong>
-            </div>
-          ))}
-          <details class="explanation">
-            <summary>覆盖规则</summary>勾号表示确定覆盖。层数未同步时，对角格暂不计入漏覆盖。
-          </details>
-        </>
-      ) : (
-        <p>
-          {a
-            ? '当前灵巧已有 ' + a.stacks + ' 层，但未激活。'
-            : '仅在本机休整期且模式支持、灵巧生效时显示覆盖。'}
-        </p>
-      )}
-    </>
+    <div class="tactic-split coverage-view">
+      <section class="tactic-panel">
+        <h2>
+          灵巧光环
+          <span class="figure">
+            {a?.active
+              ? (a.stacks ?? '未知') +
+                ' 层 · ' +
+                (a.wide ? '含对角格' : a.stacks == null ? '仅标出确定覆盖' : '十字覆盖')
+              : '未确认激活'}
+          </span>
+        </h2>
+        <div class="aura">
+          {Array.from({ length: 36 }, (_, i) => {
+            const x = 5 - Math.floor(i / 9),
+              y = 2 + (i % 9),
+              u = v.board.find((u) => u.x === x && u.y === y);
+            const hit = a?.covered.some((p) => p.row === x && p.col === y),
+              miss = missed.some((p) => p.row === x && p.col === y);
+            const desc =
+              6 - x + ' 行 ' + (y - 1) + ' 列 ' + (u?.n ?? '') + (hit ? ' 已覆盖' : miss ? ' 未覆盖' : '');
+            return (
+              <div class={hit ? 'hit' : miss ? 'miss' : ''} role="img" title={desc} aria-label={desc}>
+                {u && <Icon name={u.n} id={u.av || ''} tier={u.lv} />}
+                {hit && <Check />}
+                {miss && <b>!</b>}
+              </div>
+            );
+          })}
+        </div>
+      </section>
+      <section class="tactic-panel">
+        {a?.active ? (
+          <>
+            <h2>
+              未覆盖的干员<span class="figure">{missed.length} 人</span>
+            </h2>
+            {!missed.length && <p>{a.stacks == null ? '暂无确认漏覆盖的干员' : '已全部覆盖'}</p>}
+            {missed.map((m) => (
+              <div class="record-row">
+                {m.name}
+                <strong>
+                  第 {6 - m.row} 行 · 第 {m.col - 1} 列
+                </strong>
+              </div>
+            ))}
+            <details class="explanation">
+              <summary>覆盖规则</summary>勾号表示确定覆盖。层数未同步时，对角格暂不计入漏覆盖。
+            </details>
+          </>
+        ) : (
+          <>
+            <h2>光环状态</h2>
+            <p>
+              {a
+                ? '当前灵巧已有 ' + a.stacks + ' 层，但未激活。'
+                : '仅在本机休整期且模式支持、灵巧生效时显示覆盖。'}
+            </p>
+          </>
+        )}
+      </section>
+    </div>
   );
 }
 function Reports({ data, boss }: { data: Analysis; boss: boolean }) {
   const [pick, set] = useState(0);
+  const [seat, setSeat] = useState(0);
   const rows = boss ? data.damage : data.assists;
   const round = rows.find((x) => x.round === pick)?.round ?? rows.at(-1)?.round;
   const a = data.assists.find((x) => x.round === round),
     d = data.damage.find((x) => x.round === round);
+  const seats = [...new Set(d?.operators.map((u) => u.seat).filter((n): n is number => !!n))].sort();
+  const focused = seats.length > 1 && seats.includes(seat) ? seat : 0;
+  const contributions = d?.operators.filter((u) => !focused || u.seat === focused) ?? [];
   if (!rows.length)
     return <Blank text={boss ? '尚未收到 Boss 战伤害记录。' : '本局暂无协防记录，可选择联合对局查看。'} />;
   return (
     <>
-      <div class="rounds">
+      <div class="rounds" onKeyDown={browseRow} role="group" aria-label="记录回合">
         {rows.map((x) => (
-          <button aria-pressed={x.round === round} onClick={() => set(x.round)}>
+          <button
+            aria-pressed={x.round === round}
+            onClick={() => {
+              set(x.round);
+              setSeat(0);
+            }}
+          >
             R{x.round}
           </button>
         ))}
       </div>
       {boss && d ? (
-        <div key={round} class="change-view">
-          <h2>
-            第 {round} 回合
-            <span class="figure">
-              {d.partial ? '部分记录' : d.defeated == null ? '结算未确认' : d.defeated ? '已击败' : '未击败'}
-            </span>
-          </h2>
-          <details class="explanation">
-            <summary>统计口径</summary>按已记录的 Boss 伤害排序，可能含溢出伤害。里程碑仅表示伤害下限。
-          </details>
-          {d.players
-            .filter((p) => p.damage != null)
-            .map((p) => (
-              <div class="record-row">
-                {p.seat}P 合计
-                <strong>
-                  {p.source === 'milestone' ? '≥ ' : ''}
-                  {p.damage != null ? format(p.damage) : '待同步'}
-                </strong>
-              </div>
-            ))}
-          <h2>干员贡献</h2>
-          {d.operators.map((u) => (
-            <div class="record-row">
-              <Icon name={u.name} id={u.avatar} tier={u.tier} />
-              <div class="damage-name">
-                <b>{u.name}</b> <span class="figure">{u.seat ? u.seat + 'P' : ''}</span>
-                <div class="bar">
-                  <i style={{ width: (100 * u.damage) / Math.max(1, d.operators[0].damage) + '%' }} />
-                </div>
-              </div>
-              <strong>{format(u.damage)}</strong>
-            </div>
-          ))}
-        </div>
-      ) : (
-        a && (
-          <div class="change-view" key={round}>
+        <div key={round} class="change-view tactic-split damage-view">
+          <section class="tactic-panel">
             <h2>
               第 {round} 回合
               <span class="figure">
-                {{ live: '进行中', settled: '已结算', timeout: '超时推算', partial: '部分记录' }[a.status]}
+                {d.partial
+                  ? '部分记录'
+                  : d.defeated == null
+                    ? '结算未确认'
+                    : d.defeated
+                      ? '已击败'
+                      : '未击败'}
               </span>
             </h2>
-            <div class="assist-score">
-              <b>漏出 {a.total}</b>
-              <b>拦截 {a.caught}</b>
-              <b>进门 {a.leaked}</b>
-              {a.timeout > 0 && <b>超时 {a.timeout}</b>}
-              {a.pending > 0 && <b>待确认 {a.pending}</b>}
-            </div>
-            <table>
-              <thead>
-                <tr>
-                  {['座位', '漏出', '被拦截', '超时', '进门'].map((n) => (
-                    <th>{n}</th>
+            <details class="explanation">
+              <summary>统计口径</summary>按已记录的 Boss 伤害排序，可能含溢出伤害。里程碑仅表示伤害下限。
+            </details>
+            {d.players
+              .filter((p) => p.damage != null)
+              .map((p) => (
+                <div class="record-row">
+                  {p.seat}P 合计
+                  <strong>
+                    {p.source === 'milestone' ? '≥ ' : ''}
+                    {p.damage != null ? format(p.damage) : '待同步'}
+                  </strong>
+                </div>
+              ))}
+          </section>
+          <section class="tactic-panel">
+            <h2>
+              干员贡献
+              {seats.length > 1 && (
+                <select
+                  aria-label="按座位查看干员贡献"
+                  value={focused}
+                  onChange={(e) => setSeat(+e.currentTarget.value)}
+                >
+                  <option value={0}>全部座位</option>
+                  {seats.map((n) => (
+                    <option key={n} value={n}>
+                      {n}P
+                    </option>
                   ))}
-                </tr>
-              </thead>
-              <tbody>
-                {a.players.map((p) => (
-                  <tr>
-                    <th>{p.seat}P</th>
-                    <td>{p.leaks}</td>
-                    <td>{p.caught}</td>
-                    <td>{p.timeoutLeaks}</td>
-                    <td>{p.finalLeaks}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-            <h2>协防顺序</h2>
-            {a.defenders.map((p, i) => (
+                </select>
+              )}
+            </h2>
+            {!contributions.length && <p>暂无干员伤害明细</p>}
+            {contributions.map((u) => (
               <div class="record-row">
-                {i + 1}
-                <ChevronRight />
-                {p.seat}P<strong>拦截 {p.caught} 只</strong>
+                <Icon name={u.name} id={u.avatar} tier={u.tier} />
+                <div class="damage-name">
+                  <b>{u.name}</b> <span class="figure">{u.seat ? u.seat + 'P' : ''}</span>
+                  <div class="bar">
+                    <i style={{ width: (100 * u.damage) / Math.max(1, contributions[0].damage) + '%' }} />
+                  </div>
+                </div>
+                <strong>{format(u.damage)}</strong>
               </div>
             ))}
+          </section>
+        </div>
+      ) : (
+        a && (
+          <div class="change-view tactic-split" key={round}>
+            <section class="tactic-panel">
+              <h2>
+                第 {round} 回合
+                <span class="figure">
+                  {{ live: '进行中', settled: '已结算', timeout: '超时推算', partial: '部分记录' }[a.status]}
+                </span>
+              </h2>
+              <div class="assist-score">
+                <b>漏出 {a.total}</b>
+                <b>拦截 {a.caught}</b>
+                <b>进门 {a.leaked}</b>
+                {a.timeout > 0 && <b>超时 {a.timeout}</b>}
+                {a.pending > 0 && <b>待确认 {a.pending}</b>}
+              </div>
+              <table>
+                <thead>
+                  <tr>
+                    {['座位', '漏出', '被拦截', '超时', '进门'].map((n) => (
+                      <th>{n}</th>
+                    ))}
+                  </tr>
+                </thead>
+                <tbody>
+                  {a.players.map((p) => (
+                    <tr>
+                      <th>{p.seat}P</th>
+                      <td>{p.leaks}</td>
+                      <td>{p.caught}</td>
+                      <td>{p.timeoutLeaks}</td>
+                      <td>{p.finalLeaks}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </section>
+            <section class="tactic-panel">
+              <h2>协防顺序</h2>
+              {a.defenders.map((p, i) => (
+                <div class="record-row">
+                  {i + 1}
+                  <ChevronRight />
+                  {p.seat}P<strong>拦截 {p.caught} 只</strong>
+                </div>
+              ))}
+            </section>
           </div>
         )
       )}
@@ -776,7 +889,7 @@ export function ToolPage({
   const pool = page === 1 || page === 2;
   if (page === 8) return <Dps v={v} target={dpsTarget} />;
   return (
-    <section class="tool-page change-view">
+    <section class={'tool-page change-view' + (pool ? '' : ' tactics')}>
       <div class="tool-title">
         <h1>{pages[page][0]}</h1>
         {!realtime && page >= 3 && page <= 5 && v ? (
@@ -791,7 +904,13 @@ export function ToolPage({
       </div>
       {data && pool ? (
         <PoolLinks.Provider value={links}>
-          <Pool initial={banTarget} data={data} term={v?.term} combos={page === 2} key={String(data.groups[0]?.confirmed)} />
+          <Pool
+            initial={banTarget}
+            data={data}
+            term={v?.term}
+            combos={page === 2}
+            key={String(data.groups[0]?.confirmed)}
+          />
         </PoolLinks.Provider>
       ) : !data || !v ? (
         <Blank text={realtime ? '等待对局数据同步。' : '请选择回放。'} />
