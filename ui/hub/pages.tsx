@@ -21,6 +21,7 @@ import {
   LayoutGrid,
   ArrowRight,
   Search,
+  X,
   CircleHelp,
   Check,
   Crown,
@@ -170,7 +171,7 @@ function Roster({
   const tiers = [...new Set(list.map((u) => u.tier))].sort((a, b) => a - b);
   return (
     <section class={'roster' + (available ? ' retained' : '')}>
-      <h2>{available ? '仍可招募' : '已移出卡池'}</h2>
+      <h2>{available ? '仍可招募' : '已移出卡池'}<span>{list.length}</span></h2>
       {tiers.length ? (
         tiers.map((tier) => {
           const people = list.filter((u) => u.tier === tier);
@@ -226,6 +227,26 @@ function Roster({
     </section>
   );
 }
+function PoolSearch({ value, change, label }: { value: string; change: (s: string) => void; label: string }) {
+  return (
+    <div class="filter">
+      <Search />
+      <input type="search" placeholder={label} aria-label={label} value={value}
+        onInput={(e) => change(e.currentTarget.value)}
+        onKeyDown={(e) => {
+          if (value && e.key === 'Escape' && !e.isComposing) {
+            e.preventDefault();
+            e.stopPropagation();
+            change('');
+          }
+        }} />
+      {value && <button aria-label="清空搜索" onClick={(e) => {
+        e.currentTarget.parentElement?.querySelector('input')?.focus();
+        change('');
+      }}><X /></button>}
+    </div>
+  );
+}
 function Bans({ group, initial }: { group: Group; initial?: string }) {
   const [chosen, select] = useState(initial ?? ''),
     [query, setQuery] = useState('');
@@ -238,16 +259,7 @@ function Bans({ group, initial }: { group: Group; initial?: string }) {
   return (
     <div class="ban-layout">
       <div class="ban-list">
-        <label class="filter">
-          <Search />
-          <input
-            type="search"
-            placeholder="搜索盟约或干员"
-            aria-label="搜索盟约或干员"
-            value={query}
-            onInput={(e) => setQuery(e.currentTarget.value)}
-          />
-        </label>
+        <PoolSearch value={query} change={setQuery} label="搜索盟约或干员" />
         {[true, false].map(
           (core) =>
             filtered.some((x) => x.isCore === core) && (
@@ -256,7 +268,16 @@ function Bans({ group, initial }: { group: Group; initial?: string }) {
                   {core ? '核心盟约' : '特质盟约'}
                   <span>剩余 / 总数</span>
                 </h3>
-                <div class="choices" data-scroll-pane>
+                <div class="choices" data-scroll-pane onKeyDown={(e) => {
+                  if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return browseRow(e);
+                  const buttons = Array.from(e.currentTarget.querySelectorAll('button'));
+                  const i = buttons.indexOf(e.target as HTMLButtonElement);
+                  if (i < 0) return;
+                  e.preventDefault();
+                  const next = buttons[(i + (e.key === 'ArrowUp' ? -1 : 1) + buttons.length) % buttons.length];
+                  next.focus();
+                  next.click();
+                }}>
                   {filtered
                     .filter((x) => x.isCore === core)
                     .map((x) => (
@@ -285,14 +306,17 @@ function Bans({ group, initial }: { group: Group; initial?: string }) {
             <div>
               <h2>{b.name}</h2>
             </div>
+            <span>{b.isCore ? '核心盟约' : '特质盟约'} · {b.total} 人</span>
           </div>
-          <Roster
-            list={b.survivors}
-            available
-            confirmed={group.confirmed}
-            query={query.trim().toLowerCase()}
-          />
-          <Roster list={b.banned} query={query.trim().toLowerCase()} />
+          <div class="pool-rosters">
+            <Roster
+              list={b.survivors}
+              available
+              confirmed={group.confirmed}
+              query={query.trim().toLowerCase()}
+            />
+            <Roster list={b.banned} query={query.trim().toLowerCase()} />
+          </div>
         </div>
       ) : (
         <Blank text="没有匹配的盟约或干员。" />
@@ -302,13 +326,20 @@ function Bans({ group, initial }: { group: Group; initial?: string }) {
 }
 function Combos({ group, term }: { group: Group; term?: number | null }) {
   const [mode, set] = useState(0),
-    [level, filter] = useState(0);
+    [levelChoice, filter] = useState(0),
+    [query, search] = useState(''),
+    [expanded, show] = useState<Group['phone'][number]>();
+  const q = query.trim().toLowerCase();
   const all = mode ? group.pager : group.phone;
-  const matches = all.filter((x) => !level || x.shops.includes(level));
+  const level = levelChoice === -1 ? term ?? 0 : levelChoice;
+  const candidates = all.filter(x => [x.carrier, x.target, x.firstBondName].some(s => s.toLowerCase().includes(q)));
+  const matches = candidates.filter(x => !level || x.shops.includes(level));
+  const alternatives = [...new Set(candidates.flatMap(x => x.shops))].sort((a,b) => a-b);
   return (
     <>
-      <div class="page-controls">
+      <div class="page-controls combo-controls">
         <Segments label="招募道具" names={['电话机', '寻呼模块']} value={mode} pick={set} />
+        <PoolSearch label="搜索携带者、目标或盟约" value={query} change={search} />
         <select aria-label="商店等级" value={level} onChange={(e) => filter(+e.currentTarget.value)}>
           <option value={0}>全部等级</option>
           {[1, 2, 3, 4, 5, 6].map((n) => (
@@ -318,28 +349,48 @@ function Combos({ group, term }: { group: Group; term?: number | null }) {
           ))}
         </select>
       </div>
-      <div key={mode + '-' + level} class="change-view">
+      <div class="combo-caption">
+        <h2>确定组合 <span>{matches.length}</span></h2>
+        {term != null && term >= 1 && term <= 6 &&
+          <button aria-pressed={term === level} onClick={() => filter(level === term ? 0 : -1)}>
+            {term === level && <Check />}当前 {term} 本
+          </button>}
+      </div>
+      <div key={mode + '-' + level} class="combo-grid change-view">
         {matches.length ? (
           matches.map((c) => (
-            <div class="combo record-row">
-              <div class="person" title={c.firstBondName}>
-                <Icon name={c.carrier} id={c.carrierAv} tier={c.carrierTier} />
-                <b>{c.carrier}</b>
-                <Icon name={c.firstBondName} kind="covenant" id={c.firstBondId} />
-              </div>
-              <ArrowRight aria-label="招募" />
-              <div class="person">
-                <Icon name={c.target} id={c.targetAv} tier={c.targetTier} />
-                <b>
-                  {c.target}
-                  {c.isSelf ? '（自印）' : ''}
-                </b>
-              </div>
-              <strong>{c.shops.join('、')} 本</strong>
+            <div class="recruit-pair" key={[c.carrierAv, c.firstBondId, c.targetAv, c.shops].join('/')}>
+              <button class="combo record-row" aria-expanded={expanded === c}
+                onClick={() => show(expanded === c ? undefined : c)}>
+                <span class="person">
+                  <Icon name={c.carrier} id={c.carrierAv} tier={c.carrierTier} />
+                  <span><b>{c.carrier}</b><span class="pair-bond">{c.firstBondName}</span></span>
+                </span>
+                <ArrowRight aria-label="招募" />
+                <span class="person">
+                  <Icon name={c.target} id={c.targetAv} tier={c.targetTier} />
+                  <span><b>{c.target}</b>{c.isSelf && <span class="pair-bond">自印</span>}</span>
+                </span>
+                <strong>{c.shops.join('、')} 本</strong>
+                <ChevronRight class="pair-more" />
+              </button>
+              {expanded === c && (
+                <div class="retention change-view">
+                  <b>{c.target}</b>
+                  <RecruitActions confirmed={group.confirmed}
+                    op={{name:c.target, av:c.targetAv, tier:c.targetTier}} />
+                </div>
+              )}
             </div>
           ))
         ) : (
-          <Blank text="当前筛选下没有确定组合。" />
+          <>
+            <Blank text={alternatives.length ? level + ' 本没有确定组合，可切换到以下等级' : '当前筛选下没有确定组合。'} />
+            {!!alternatives.length &&
+              <div class="combo-levels" role="group" aria-label="有确定组合的商店等级" onKeyDown={browseRow}>
+                {alternatives.map(n => <button key={n} onClick={() => filter(n)}>{n} 本</button>)}
+              </div>}
+          </>
         )}
       </div>
     </>
@@ -889,7 +940,7 @@ export function ToolPage({
   const pool = page === 1 || page === 2;
   if (page === 8) return <Dps v={v} target={dpsTarget} />;
   return (
-    <section class={'tool-page change-view' + (pool ? '' : ' tactics')}>
+    <section class={'tool-page change-view' + (pool ? ' pool-page' : ' tactics')}>
       <div class="tool-title">
         <h1>{pages[page][0]}</h1>
         {!realtime && page >= 3 && page <= 5 && v ? (

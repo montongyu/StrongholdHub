@@ -130,6 +130,107 @@ module.exports = async (win) => {
         'unit center '+cx+','+cy);
     }
   }
+  if (process.argv.includes('--overview-only')) {
+    const tab = n => click('.subtools [data-page="' + n + '"]');
+    const snap = async (name, width = 1280, height = 850, theme = 'light') => {
+      await shot('hub-overview-' + name, width, height, theme);
+      const overflow = await run(`[...document.querySelectorAll(
+        '.title,.stats,.inspector,.bond,.shop>button,.pool-page,.ban-detail,.roster,.combo,.recruit-actions'
+      )].filter(e=>e.scrollWidth>e.clientWidth+1).map(e=>e.className)`);
+      assert.deepEqual(overflow, [], name + ' component overflow: ' + overflow);
+    };
+    const query = value => run(`(() => {
+      const q=document.querySelector('.filter input');
+      q.focus();q.value=${JSON.stringify(value)};q.dispatchEvent(new Event('input',{bubbles:true}));
+    })()`);
+    await snap('desktop');
+    await checkBoard('.overview .board');
+    await snap('compact',1002,720,'dark');
+    const fits = await run(`(() => {
+      const p=document.querySelector('.inspector');
+      return [p.scrollHeight-p.clientHeight,document.querySelector('.shop').getBoundingClientRect().bottom-innerHeight];
+    })()`);
+    assert.ok(fits.every(px => px <= 1), 'compact inspector and shop must fit ' + fits);
+    await click('.bond');
+    assert.equal(await run('document.querySelectorAll(".piece.related").length'),4);
+    await shows('人档');
+    assert.ok(await run("document.querySelector('.bond-readout').getBoundingClientRect().bottom<=document.querySelector('.inspector').getBoundingClientRect().bottom+1"));
+    await click('.shop button');
+    assert.ok(await run('!document.querySelector(".bond-readout")'));
+    await click('.budget-pick');
+    await shows('已选 1 名');
+    assert.equal(await run('document.querySelector(".budgeted").innerText'),'已选');
+    await snap('budget',360,740);
+    const shelfTop = () => run("document.querySelector('.shop').getBoundingClientRect().top");
+    const top = await shelfTop();
+    await click('.shop button');
+    assert.equal(await shelfTop(),top,'clearing the selection keeps the shelf still');
+    await click('.shop button');
+    await run("document.querySelector('.budget-pick').scrollIntoView({block:'center',behavior:'instant'})");
+    await snap('budget-actions',360,740,'dark');
+    await click('.plan-shortcut');
+    await waitFor(()=>run('document.querySelectorAll(".market-shop [aria-pressed=true]").length===1'),'overview cart reaches planner');
+    await run("window.dispatchEvent(new KeyboardEvent('keydown',{ctrlKey:true,code:'Digit1',key:'1'}))");
+    await shows('已选 1 名');
+    await click('.shop button');
+    await click('.budget-pick');
+    assert.ok(await run('!document.querySelector(".cart-count")'));
+    await click('.shop button:nth-child(2)');
+    await shows('将触发合成');
+    assert.ok(await run('!document.querySelector(".budget-pick")'));
+    await click('.compare');
+    assert.equal(await run('document.querySelector(".bench > span b").innerText'),'4 / 10');
+    await snap('trial',1280,850,'dark');
+    await click('.exit-preview');
+    assert.equal(await run('document.querySelector(".bench > span b").innerText'),'3 / 10');
+    await snap('phone',360,740);
+    assert.ok(await run("document.querySelector('.store').getBoundingClientRect().bottom<=document.querySelector('.inspector').getBoundingClientRect().top"));
+    await tab(1);
+    await snap('bans');
+    await query('卡涅利安');
+    await click('.retained .person');
+    assert.ok(await run('!!document.querySelector(".plan-recruit")'));
+    await click('.page-controls button:last-child');
+    await shows('赛前候选');
+    assert.equal(await run('document.querySelector(".filter input").value'),'卡涅利安');
+    if (await run('!!document.querySelector(".retained .person")')) {
+      await click('.retained .person');
+      assert.ok(await run('!!document.querySelector(".calc-recruit")&&!document.querySelector(".quick-save,.plan-recruit")'));
+    }
+    await query('不存在');
+    await shows('没有匹配');
+    await click('.filter button');
+    await click('.page-controls button:first-child');
+    await snap('ban-small',360,760,'dark');
+    await tab(2);
+    await shows('渡桥');
+    await snap('combos');
+    await click('.combo-controls .segments button:last-child');
+    await snap('combinations');
+    await click('.combo-controls .segments button:first-child');
+    const name = await run('document.querySelector(".combo .person:nth-of-type(2) b").textContent');
+    await query(name);
+    await click('.combo');
+    assert.ok(await run('!!document.querySelector(".recruit-pair .calc-recruit")'));
+    await snap('recruit',360,740,'dark');
+    await click('.filter button');
+    await click('.combo-caption button');
+    await shows('4 本没有确定组合');
+    assert.deepEqual(await run('[...document.querySelectorAll(".combo-levels button")].map(e=>e.innerText)'),['3 本','6 本']);
+    await click('.combo-levels button');
+    assert.deepEqual(await run('[...document.querySelectorAll(".combo strong")].map(e=>e.innerText)'),['3 本']);
+    await click('.combo-caption button');
+    await click('.combo-caption button');
+    assert.equal(await run('document.querySelectorAll(".combo").length'),2);
+    await click('.combo-controls .segments button:last-child');
+    await snap('pager',1002,720,'dark');
+    await run("document.documentElement.style.fontSize='20px'");
+    await snap('large',360,780);
+    onlyMain();
+    assert.deepEqual(errors,[]);
+    console.log('PASS overview, preview, bonds, bans and recruitment');
+    return;
+  }
   if (process.argv.includes('--layout-only')) {
     for (const [name,w,h,theme] of [
       ['desktop',1280,850,'light'], ['compact',1002,720,'dark'], ['tablet',860,840,'light'], ['phone',360,720,'dark']

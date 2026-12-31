@@ -1,0 +1,324 @@
+/* Match overview. Keep the field and all its transforms in the shared terrain styles. */
+.shell .overview .title .stat-label {
+  font-weight: 500;
+  color: var(--muted);
+  font-size: .9rem;
+}
+.shell .overview .bench > span b {
+  display: block;
+  text-align: center;
+  font-size: .86rem;
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+}
+.shell .overview .bench > span { line-height: 1.35; }
+.shell .overview .title .stats > span { gap: 6px; }
+@media (630px <= width < 1190px), (width < 350px) {
+  .shell .overview .title .stat-label {
+    position: absolute;
+    clip-path: inset(50%);
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+  }
+}
+.shell .content .plan { margin-top: 4px; border: 0; }
+.shell .content .exchange {
+  margin: 16px 0 10px;
+  grid-template-columns: minmax(0,1fr) auto minmax(0,1fr);
+}
+.shell .exchange strong { overflow-wrap: anywhere; }
+.shell .inspector .exchange .cost {
+  display: grid;
+  justify-items: center;
+  gap: 3px;
+  padding: 0;
+  margin: 0;
+  border: 0;
+  font-weight: 500;
+  font-size: .91rem;
+}
+.shell .exchange .cost svg {
+  width: 25px;
+  height: 22px;
+  margin: 0;
+}
+.shell .inspector .details :is(.rise,.drop) {
+  background: none;
+  padding: 2px 0;
+  font-size: .97rem;
+}
+.shell .content .plan-actions { margin-top: 12px; }
+.shell .content .plan-actions button { margin-top: 0; }
+.shell .inspector .bond-tiles .bond .bond-count:not(:last-child)::after {
+  content: '·';
+  margin-left: 4px;
+}
+.shell .inspector .bond-tiles .bond .bond-count { font-size: inherit; }
+.shell .content .inspector .position-tools { gap: 8px; margin-top: 7px; }
+.shell .inspector .bond-group .line {
+  border-top: 1px solid var(--line);
+  padding-top: 12px;
+  margin: 15px 0 8px;
+}
+.shell .inspector .bond-group .open-layers { width: auto; white-space: nowrap; font-size: .94rem; gap: 2px; padding-inline: 5px 0; }
+.shell .inspector .open-layers svg { width: 16px; }
+.shell .bond-tiles {
+  display: grid;
+  gap: 7px;
+  grid-template-columns: repeat(auto-fit,minmax(min(100%,4.75rem),1fr));
+}
+.shell .inspector .bond-tiles .bond {
+  display: grid;
+  grid-template-columns: auto auto;
+  justify-content: center;
+  align-content: center;
+  justify-items: center;
+  gap: 4px;
+  padding: 10px 3px;
+  border: 0;
+  background: var(--surface);
+  border-radius: var(--radius-sm);
+  font-size: .88rem;
+  font-variant-numeric: tabular-nums;
+  min-width: 0;
+}
+.shell .bond-tiles .bond img, .shell .bond-tiles .bond-name { grid-column: 1/-1; }
+.shell .bond-tiles .bond .bond-name {
+  grid-template-columns: 1fr;
+  justify-items: center;
+  font-size: .95rem;
+  gap: 5px;
+  min-width: 0;
+}
+.shell .bond-tiles .bond .bond-meter { min-width: 42px; }
+.shell .bond-tiles .bond .bond-count { font-weight: 500; }
+.shell .bond-tiles .bond .bond-count:last-child { grid-column: 1/-1; }
+.shell .bond-tiles .bond strong { margin: 0; }
+.shell .inspector .bond-tiles .bond:is(:hover,.related,[aria-pressed=true]) {
+  background: var(--selection);
+  color: var(--blue);
+}
+.shell .bond-tiles .bond[aria-pressed=true] { outline: 2px solid var(--blue); outline-offset: -2px; }
+.bond-readout { display: grid; gap: 5px; margin: 10px 0; font-size: .94rem; }
+.bond-readout span { line-height: 1.55; }
+.shell .store .cart-count { color: var(--blue); font-weight: 550; font-size: .94rem; }
+.shell .store .shelf-access { justify-content: flex-end; flex-wrap: wrap; }
+.shell .store .shop-heading:has(.budget-pick,.budget-limit) .shelf-access { margin-left: 0; }
+.shell .store .shop-heading > :is(.budget-pick,.budget-limit) { margin-left: auto; }
+.shell .shop-heading .budget-pick {
+  background: var(--selection);
+  color: var(--blue);
+  min-height: 32px;
+  border-radius: var(--radius-sm);
+  padding: 4px 12px;
+  font-size: .94rem;
+  font-weight: 550;
+}
+.shell .shop-heading .budget-pick:is(:hover,:focus-visible) { box-shadow: inset 0 0 0 1px var(--blue); }
+.shell .shop-heading .budget-limit { font-size: .93rem; color: var(--gold); }
+/* Keep the narrow shelf under the pointer when a selection changes. */
+@media (width < 865px) {
+  .shell .content .store {
+    display: grid;
+    grid-template-columns: minmax(0,1fr) auto;
+    align-items: center;
+    row-gap: 6px;
+  }
+  .shell .content .store .shop-heading { display: contents; }
+  .shell .content .store .shop-heading h2 { grid-column: 1; grid-row: 1; }
+  .shell .content .store .shelf-access { grid-column: 2; grid-row: 1; }
+  .shell .content .store .shop { grid-column: 1/-1; grid-row: 2; margin-top: 0; }
+  .shell .content .store .cart-count { grid-column: 1; grid-row: 3; }
+  .shell .content .store .shop-focus {
+    grid-column: 1;
+    grid-row: 4;
+    justify-self: start;
+    order: 0;
+    padding: 0;
+  }
+  .shell .content .store .shop-heading:not(:has(.cart-count)) .shop-focus { grid-row: 3; }
+  .shell .content .store .shop-heading > :is(.budget-pick,.budget-limit) {
+    grid-column: 2;
+    grid-row: 3;
+    max-width: 9em;
+    justify-self: end;
+    text-align: right;
+  }
+  .shell .content .store > :not(.shop-heading,.shop) { grid-column: 1/-1; grid-row: auto; }
+}
+.shell .waiting .listening-label {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  color: var(--pos);
+  font-weight: 550;
+}
+.shell .waiting .listening-label svg { width: 18px; height: 18px; }
+.shell .waiting-actions button:not(.stop-live) { color: white; background: var(--strong); }
+.shell .waiting-actions button:not(.stop-live):hover { filter: brightness(1.09); }
+.shell .waiting-actions button.primary + button { color: var(--ink); background: var(--paper); }
+.shell .store .shop > button.picked:not([aria-pressed=true]) {
+  background: var(--paper);
+  color: var(--ink);
+}
+.shell .store .shop > button.picked:not(:hover,:focus-visible,[aria-pressed=true])::after {
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--blue) 55%, transparent);
+}
+.shell .shop .shop-tag { font-weight: 600; margin-left: 4px; color: var(--blue); font-size: .86rem; }
+.shell .shop .budgeted { color: var(--pos); }
+.shell .store .shop > button[aria-pressed=true] { background: var(--selection); color: var(--blue); }
+@media (865px <= width < 1160px), (height < 800px) {
+  .shell .content .exchange { margin: 10px 0 5px; }
+  .shell .content .plan-actions { margin-top: 7px; }
+  .shell .inspector .bond-group .line { padding-top: 6px; margin: 9px 0 5px; }
+  .shell .inspector .bond-tiles .bond { padding: 5px 1px; gap: 3px; }
+  .shell .content .inspector .plan-actions button, .shell .content .inspector .position-tools button { min-height: 34px; }
+  .shell .inspector .bond-group .open-layers { min-height: 28px; padding-block: 0; }
+  .shell .inspector .bond-tiles .bond .bond-name { gap: 3px; }
+  .shell .content .inspector { padding-block: 10px; }
+  .shell .inspector .bond-group .line { min-height: 28px; }
+  .shell .inspector .bond-tiles .bond img { width: 24px; height: 24px; border-radius: 6px; }
+}
+@media (width < 865px) {
+  .shell .content .store { order: 0; padding-block: 0 16px; }
+  .shell .content .inspector { order: 1; align-self: stretch; margin-bottom: 20px; }
+  .shell .content .store .shop { gap: 7px; margin-top: 6px; }
+  .shell .content .store .shop > button { padding: 8px 4px; border-radius: var(--radius-sm); }
+  .shell .store .shop > button small { position: static; background: none; color: var(--gold); padding: 1px 0; }
+  .shell .inspector .bond-group .line { margin-top: 0; padding-top: 0; border: 0; }
+}
+@media (width < 630px) {
+  .shell .content .store .shop > button .face { width: 46px; aspect-ratio: 1; }
+  .shell .inspector .bond-group .line { margin-top: 14px; }
+  .shell .overview .title .stats > span { gap: 4px; }
+}
+
+/* The pool and the recruiter use the same match selection and status. */
+.shell .pool-page { max-width: var(--workspace); padding-top: 6px; }
+.shell .pool-page .tool-title { min-height: 42px; }
+.shell .pool-page .tool-title h1 { font-size: clamp(1.45rem,2.15vw,1.9rem); }
+.shell .pool-page .page-controls { margin: 8px 0 0; padding: 0; gap: 10px; }
+.shell .pool-page .page-controls p { font-size: .96rem; margin: 0; }
+.shell .pool-page .page-controls .segments {
+  background: var(--surface);
+  border-radius: var(--radius-sm);
+  box-shadow: inset 0 0 0 1px var(--line);
+}
+.shell .pool-page .filter {
+  display: flex;
+  align-items: center;
+  min-height: 40px;
+  gap: 8px;
+  padding: 0 10px;
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+}
+.shell .pool-page .filter input { font-size: .96rem; }
+.shell .pool-page input::-webkit-search-cancel-button { display: none; }
+.shell .pool-page .filter button { width: 28px; min-height: 30px; padding: 0; justify-content: center; }
+.shell .pool-page .filter svg { width: 17px; flex: none; }
+.shell .pool-page .ban-list { min-width: 0; }
+.shell .pool-page .ban-list h3 { margin-inline: 5px; }
+.shell .pool-page .ban-list .choices button { font-variant-numeric: tabular-nums; }
+.shell .pool-page .ban-list .choices button span { font-size: .92rem; }
+.shell .pool-page .choices button[aria-pressed=true] { background: var(--selection); color: var(--blue); }
+.shell .pool-page .ban-detail { padding: clamp(14px,1.6vw,24px); }
+.shell .pool-page .bond-heading { gap: 12px; margin: 0; }
+.shell .pool-page .bond-heading .portrait { width: 44px; border-radius: var(--radius-sm); }
+.shell .pool-page .bond-heading > span:last-child { color: var(--muted); margin-left: auto; font-weight: 500; }
+.shell .pool-page .roster { margin-top: 16px; min-width: 0; border-top: 1px solid var(--line); }
+.shell .pool-page .roster h2 { margin: 14px 0 7px; gap: 8px; font-size: 1.05rem; }
+.shell .pool-page :is(.roster,.combo-caption) h2 span { font-variant-numeric: tabular-nums; color: var(--muted); }
+.shell .pool-page .people { gap: 6px 12px; }
+.shell .pool-page .people .person { min-width: 0; padding: 4px; gap: 8px; max-width: 100%; }
+.shell .pool-page .people button.person { padding-right: 10px; background: var(--selection); }
+.shell .pool-page .person[aria-expanded=true] { color: var(--blue); box-shadow: inset 0 0 0 1px var(--blue); }
+.shell .pool-page .roster .tier-line { grid-template-columns: 32px minmax(0,1fr); padding-block: 2px; }
+.shell .pool-page .retention { grid-column: 1/-1; padding: 10px 0; }
+@container (width >= 990px) {
+  .pool-rosters { display: grid; grid-template-columns: minmax(245px,38%) 1fr; gap: 22px; }
+}
+@container (width >= 655px) {
+  .shell .pool-page .ban-layout { margin-top: 14px; }
+  .shell .pool-page .ban-list .choices button { min-height: 40px; padding-block: 4px; }
+  .shell .pool-page .choices .portrait { width: 28px; }
+}
+.shell .pool-page .combo-controls {
+  background: var(--paper);
+  padding: 12px;
+  margin: 14px 0 18px;
+  border-radius: var(--radius-md);
+  box-shadow: var(--depth);
+}
+.shell .pool-page .combo-controls .filter { min-width: 0; flex: 1 1 260px; }
+.shell .pool-page .combo-controls .segments { box-shadow: none; }
+.combo-caption { display: flex; justify-content: space-between; align-items: center; margin-bottom: 9px; }
+.shell .combo-caption button { color: var(--blue); font-weight: 550; padding: 6px 10px; gap: 4px; }
+.shell .combo-caption button[aria-pressed=true] { background: var(--selection); box-shadow: inset 0 0 0 1px var(--blue); }
+.combo-grid {
+  display: grid;
+  gap: 10px;
+  align-items: start;
+  grid-template-columns: repeat(auto-fit,minmax(min(100%,32rem),1fr));
+}
+.recruit-pair {
+  background: var(--paper);
+  box-shadow: var(--depth);
+  border-radius: var(--radius-md);
+  min-width: 0;
+}
+.shell .recruit-pair .combo {
+  width: 100%;
+  display: grid;
+  grid-template-columns: minmax(0,1fr) auto minmax(0,1fr) minmax(5em,auto) auto;
+  gap: 12px;
+  padding: 14px;
+  border: 0;
+  border-radius: inherit;
+  text-align: left;
+  font-size: 1rem;
+}
+.shell .combo .portrait { width: 48px; border-radius: var(--radius-sm); }
+.shell .combo .person { gap: 10px; }
+.shell .combo .pair-bond { display: block; color: var(--muted); font-size: .9rem; margin-top: 3px; }
+.shell .combo .pair-more { width: 16px; transition: transform 160ms ease; }
+.shell .combo[aria-expanded=true] .pair-more { transform: rotate(90deg); }
+.shell .recruit-pair .combo:is(:hover,[aria-expanded=true]) { background: var(--selection); }
+.shell .pool-page .recruit-pair .retention {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 12px;
+}
+.shell .recruit-pair .recruit-actions { margin: 0; }
+@container (width < 655px) {
+  .shell .pool-page .combo-controls .filter { order: 1; flex-basis: 100%; }
+  .shell .pool-page .combo-controls .segments { flex: auto; }
+  .shell .pool-page .page-controls .segments button { padding-inline: 8px; min-height: 34px; }
+  .shell .pool-page .ban-list .choices button span { font-size: .81rem; }
+  .shell .pool-page .ban-detail { margin-top: 12px; }
+  .shell .pool-page .ban-list .filter { background: var(--paper); }
+}
+@container (width < 505px) {
+  .shell .recruit-pair .combo {
+    grid-template-columns: 1fr auto 1fr auto;
+    gap: 7px;
+    padding: 12px;
+  }
+  .shell .combo .person { gap: 5px; }
+  .shell .combo .portrait { width: 36px; }
+  .shell .combo strong { grid-column: 1/-1; grid-row: 2; margin: 0; text-align: left; font-size: .93rem; }
+  .shell .pool-page .page-controls:not(.combo-controls) .segments { width: 100%; }
+}
+
+.shell .pool-page .combo-caption h2 { margin: 0; }
+.shell .pool-page .combo-grid .no-data { grid-column: 1/-1; padding: 6vh 5% 10px; }
+.combo-levels { grid-column: 1/-1; display: flex; gap: 8px; justify-content: center; flex-wrap: wrap; }
+.combo-levels button { color: var(--blue); background: var(--paper); box-shadow: var(--depth); min-height: 36px; }
+@container (width < 410px) {
+  .shell .pool-page .combo-controls .segments button { padding-inline: 6px; }
+  .shell .pool-page .combo-controls .segments { min-width: 0; }
+}

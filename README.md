@@ -8,7 +8,7 @@
 
 ![卫戍终端打开单人示例第 8 回合，显示棋盘、备战席、商店和换人建议](docs/hub-preview.png)
 
-[查看深色模式](docs/hub-dark.png) · [通用设置](docs/hub-settings.png) · [调色盘](docs/hub-palette.png) · [快捷倒转](docs/hub-quick.png) · [完整倒转](docs/hub-full.png) · [AI 代打](docs/hub-ai.png) · [战术分析](docs/hub-tactics.png) · [商店规划](docs/hub-market.png) · [DPS 计算器](docs/hub-dps.png) · [助战档案](docs/hub-support.png) · [历史对局](docs/hub-library.png)
+[查看深色模式](docs/hub-dark.png) · [Ban 位检测](docs/hub-bans.png) · [招募组合](docs/hub-combos.png) · [通用设置](docs/hub-settings.png) · [调色盘](docs/hub-palette.png) · [快捷倒转](docs/hub-quick.png) · [完整倒转](docs/hub-full.png) · [AI 代打](docs/hub-ai.png) · [战术分析](docs/hub-tactics.png) · [商店规划](docs/hub-market.png) · [DPS 计算器](docs/hub-dps.png) · [助战档案](docs/hub-support.png) · [历史对局](docs/hub-library.png)
 
 历史对局截图使用模拟文件名，展示结果筛选和续看进度。
 
@@ -24,7 +24,9 @@
 | --- | --- | --- |
 | 设置 | Ctrl+, | 外观、调色盘、自动监听、策略、快捷键和手动检查更新 |
 | 快捷查找 | Ctrl+K | 搜索工具、干员和回合 |
-| 阵容建议 | Ctrl+1 | 预览换人、比较战前推演结果 |
+| 阵容建议 | Ctrl+1 | 预览换人、查看盟约成员、把商店干员加入预算 |
+| Ban 位检测 | Ctrl+2 | 对照可招募和已移出卡池的干员 |
+| 招募组合 | Ctrl+3 | 按道具、商店等级、携带者、招募目标或盟约查找组合 |
 | 盟约叠层 | Ctrl+5 | 按激活状态和增量筛选，展开查看来源 |
 | 商店规划 | Ctrl+E | 规划购买顺序、估算找牌概率 |
 | 倒转预览 | Ctrl+D | 试算收益、维护保留名单 |

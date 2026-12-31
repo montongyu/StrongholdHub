@@ -62,7 +62,7 @@ import { Shelf } from './shelf';
 import { currentPreset } from './keep';
 import { shelfHistory, productKey } from '../../src/hub/shelf';
 import { MarketPage, type Cart } from './market';
-import { blocked } from '../../src/hub/market';
+import { blocked, budget } from '../../src/hub/market';
 import { SupportPage } from './support';
 import { CyclePage } from './cycle';
 import { QuickKeep } from './quick-keep';
@@ -85,6 +85,7 @@ import './desktop.css';
 import './planning.css';
 import './tools.css';
 import './settings.css';
+import './overview.css';
 
 const groups = [
   { title: '对局总览', icon: PanelsTopLeft, ids: [0, 1, 2] },
@@ -263,7 +264,7 @@ function Field({
         )}
       </div>
       <div class="bench">
-        <span>备战席</span>
+        <span>备战席<b>{v.bench.length + (preview?.shop && previewSlot != null ? 1 : 0)} / 10</b></span>
         {Array.from({ length: Math.max(10, ...v.bench.map((u) => Math.min(14, u.slot + 1))) }, (_, slot) => {
           const u = slot === previewSlot ? preview?.out : v.bench.find((b) => b.slot === slot);
           return (
@@ -421,6 +422,7 @@ function App() {
       ? ((roster.o as Record<string, unknown[]>)[u.n]?.[1] as string[] | undefined)
       : undefined;
   const traits = traitsOf(highlighted);
+  const activeBond = v?.covenants.find((b) => b.id === selection?.bond);
   const members = v?.covenants
     .filter((b) => (inspecting ?? selection)?.bond === b.id || traits?.includes(b.name))
     .flatMap((b) => b.members);
@@ -499,6 +501,12 @@ function App() {
   useLayoutEffect(() => {
     if (cart && !draft) saveCart(undefined);
   }, [cart,draft]);
+  const picks = draft?.picks ?? [];
+  const included = !!item && picks.includes(item.i);
+  const nextPicks = !item ? picks : included ? picks.filter(i => i !== item.i) : [...picks, item.i];
+  const nextBudget = page === 0 && v && readyMarket && item?.kind === 'char'
+    ? budget(v, readyMarket, prefsState.reserve, nextPicks)
+    : undefined;
   const budgetCost = draft?.picks.reduce((sum,i) => sum + (draft.v.shop.find(u=>u.i===i)?.p ?? 0),0) ?? 0;
   const banned = source?.analysis?.groups.find(x=>x.confirmed)?.bonds;
   const missingSeats = v?.team.filter(t=>!t.complete&&!t.eliminated).map(t=>t.seat+'P');
@@ -506,6 +514,15 @@ function App() {
   const data = realtime ? live?.analysis : rec?.analysis;
   const main = useRef<HTMLElement>(null);
   useScrollHints();
+  useLayoutEffect(() => {
+    if (!activeBond || !main.current) return;
+    const pane = main.current.querySelector<HTMLElement>('.inspector');
+    const detail = pane?.querySelector('.bond-readout');
+    if (pane && detail && pane.scrollHeight > pane.clientHeight) {
+      const delta = detail.getBoundingClientRect().bottom - pane.getBoundingClientRect().bottom;
+      if (delta > 0) pane.scrollTop += delta + 12;
+    }
+  }, [activeBond]);
   useEffect(() => {
     main.current?.scrollTo(0, 0);
     expand(false);
@@ -1207,9 +1224,11 @@ function App() {
             {realtime && !busy ? (
               <>
                 <WaitingBoard />
+                {live?.listening && !live.warning && !live.stale &&
+                  <span class="listening-label"><Radio />正在监听</span>}
                 <h1>{live?.message || '正在连接监听服务'}</h1>
                 {live?.stale || live?.warning ? <p>数据恢复后自动更新</p> : !data?.groups.length &&
-                  <p>进入休整期后自动显示棋盘和换人建议</p>}
+                  <p>进入休整期后，棋盘和阵容会自动同步</p>}
                 <div class="waiting-actions">
                   {!!data?.groups.length &&
                     <button class="primary" onClick={() => navigate(1)}>查看赛前 Ban 位</button>}
@@ -1255,12 +1274,12 @@ function App() {
                 <div class="stats">
                   <span title="生命值">
                     <Heart />
-                    <span class="sr">生命值</span>
+                    <span class="stat-label">生命</span>
                     {v.hp ?? '—'}
                   </span>
                   <span title="资金">
                     <Coins />
-                    <span class="sr">资金</span>
+                    <span class="stat-label">{preview ? '换后' : '金币'}</span>
                     {(preview?.balance ?? v.gold) == null ? (
                       '—'
                     ) : (
@@ -1269,7 +1288,7 @@ function App() {
                   </span>
                   <span title="商店等级">
                     <Store />
-                    <span class="sr">商店等级</span>
+                    <span class="stat-label">商店</span>
                     {v.term ?? '—'} 本
                   </span>
                 </div>
@@ -1300,7 +1319,7 @@ function App() {
                 }}
               />
               {!realtime && (
-                <div class="transport">
+                <div class="transport" role="group" aria-label="回放控制">
                   <button
                     title="上一回合 Alt+←"
                     aria-label="上一回合"
@@ -1360,12 +1379,21 @@ function App() {
             <section class="store">
               <div class="line shop-heading">
                 <h2>当前商店</h2>
+                {!!picks.length && <span class="cart-count" role="status">已选 {picks.length} 名 · {budgetCost} 金</span>}
                 {item && !!traitsOf(item)?.length && (
                   <button class="shop-focus" title="取消选中" onClick={() => setFocus(undefined)}>
                     {traitsOf(item)?.join(' / ')}
                     <X />
                   </button>
                 )}
+                {nextBudget && item && (nextBudget.ok ? (
+                    <button type="button" class="budget-pick" aria-pressed={included}
+                      aria-label={(included ? '移出预算 · ' : '加入预算 · ') + item.n}
+                      title={'仅试算，调整后可用 ' + nextBudget.balance + ' 金'}
+                      onClick={() => saveCart({ v, reserve: prefsState.reserve, picks: nextPicks })}>
+                      {included ? '移出预算' : '加入预算'}
+                    </button>
+                  ) : <span class="budget-limit" role="status">{nextBudget.reason}</span>)}
                 <div class="shelf-access">
                   {!realtime && (
                     <button
@@ -1379,7 +1407,7 @@ function App() {
                     </button>
                   )}
                   <button class="text plan-shortcut" title="商店规划  Ctrl+E" onClick={() => navigate(9)}>
-                    {readyMarket && item?.kind === 'char' ? '查 '+item.n : draft?.picks.length ? '已选 '+budgetCost+' 金' : '商店规划'}
+                    {readyMarket && item?.kind === 'char' ? '查 '+item.n : '商店规划'}
                     <ChevronRight />
                   </button>
                 </div>
@@ -1405,6 +1433,11 @@ function App() {
                       <Coins />
                       {u.p}
                       <span class="sr"> 金币</span>
+                      {draft?.picks.includes(u.i) ? (
+                        <b class="shop-tag budgeted">已选</b>
+                      ) : chosen?.shop && 'i' in chosen.unit && chosen.unit.i === u.i ? (
+                        <b class="shop-tag">{preview ? '预览' : '建议'}</b>
+                      ) : null}
                     </small>
                   </button>
                 ))}
@@ -1483,7 +1516,11 @@ function App() {
                         <Avatar u={chosen.out} />
                         <strong>{chosen.out.n}</strong>
                       </div>
-                      <ArrowRight aria-label="换为" />
+                      <span class="cost">
+                        <b>{chosen.shop ? '购入 ' + chosen.cost + ' 金' : '备战席'}</b>
+                        <ArrowRight aria-label="换为" />
+                        <b>余 {chosen.balance} 金</b>
+                      </span>
                       <div>
                         <Avatar u={chosen.unit} />
                         <strong>{chosen.unit.n}</strong>
@@ -1503,10 +1540,6 @@ function App() {
                     ))}
                     {!chosen.up.length && !chosen.down.length && <p>盟约档位不变</p>}
 
-                    <div class="cost">
-                      <b>{chosen.shop ? '购入 ' + chosen.cost + ' 金' : '备战席上场'}</b>
-                      <b>剩 {chosen.balance} 金</b>
-                    </div>
                     <div class="plan-actions">
                       <button
                         class="compare"
@@ -1566,39 +1599,49 @@ function App() {
                 <div class="line bonds">
                   <h2>{preview ? '原阵盟约' : '生效盟约'}</h2>
                   <button class="open-layers" aria-label="查看盟约叠层" onClick={() => navigate(4)}>
-                    <ChevronRight />
+                    叠层 <ChevronRight />
                   </button>
                 </div>
-                {v.bonds.map((b) => (
-                  <button
-                    class={'bond' + (traits?.includes(b.name) ? ' related' : '')}
-                    key={b.id}
-                    {...inspect({ state: v, bond: b.id })}
-                    aria-pressed={selection?.bond === b.id}
-                    onClick={() => {
-                      compare();
-                      if (selection?.bond !== b.id) setFocus({ state: v, bond: b.id });
-                    }}
-                  >
-                    <img
-                      alt=""
-                      src={asset('covenant-icons', b.id)}
-                      onError={(e) => (e.currentTarget.hidden = true)}
-                    />
-                    <b class="bond-name">
-                      {b.name}
-                      <span class="bond-meter" role="img" aria-label={'盟约第 ' + b.tier + ' 档'}>
-                        {v.covenants
-                          .find((c) => c.id === b.id)
-                          ?.tiers.map((n, i) => (
-                            <i title={n + ' 人档'} class={i < b.tier ? 'lit' : ''} />
-                          ))}
-                      </span>
-                    </b>
-                    <span>{b.count} 人</span>
-                    <strong>{b.stackCount != null ? b.stackCount + ' 层' : '已激活'}</strong>
-                  </button>
-                ))}
+                <div class="bond-tiles" role="group" aria-label="在场盟约" onKeyDown={browseRow}>
+                  {v.bonds.map((b) => (
+                    <button
+                      class={'bond' + (traits?.includes(b.name) ? ' related' : '')}
+                      key={b.id}
+                      title={b.name + ' · ' + b.count + ' 人 · 第 ' + b.tier + ' 档'}
+                      {...inspect({ state: v, bond: b.id })}
+                      aria-pressed={selection?.bond === b.id}
+                      onClick={() => {
+                        compare();
+                        if (selection?.bond !== b.id) setFocus({ state: v, bond: b.id });
+                      }}
+                    >
+                      <img
+                        alt=""
+                        src={asset('covenant-icons', b.id)}
+                        onError={(e) => (e.currentTarget.hidden = true)}
+                      />
+                      <b class="bond-name">
+                        {b.name}
+                        <span class="bond-meter" role="img" aria-label={'盟约第 ' + b.tier + ' 档'}>
+                          {v.covenants
+                            .find((c) => c.id === b.id)
+                            ?.tiers.map((n, i) => (
+                              <i title={n + ' 人档'} class={i < b.tier ? 'lit' : ''} />
+                            ))}
+                        </span>
+                      </b>
+                      <span class="bond-count">{b.count}人</span>
+                      {b.stackCount != null && <strong>{b.stackCount}层</strong>}
+                    </button>
+                  ))}
+                </div>
+                {!v.bonds.length && <p>当前阵容尚未激活盟约</p>}
+                {activeBond && (
+                  <div class="bond-readout change-view" role="status">
+                    <b>{activeBond.name} · {activeBond.tiers.join(' / ')} 人档</b>
+                    <span>{activeBond.members.join('、')}</span>
+                  </div>
+                )}
               </div>
               {locks.length > 0 && (
                 <button class="text" onClick={() => lock([])}>
