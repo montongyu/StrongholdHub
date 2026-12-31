@@ -85,6 +85,14 @@ with TemporaryDirectory() as profile, patch.dict(sys.modules, {"platform_win": N
         assert workspace.engine.command("preview") == "ok"
         assert request("state")["readout"]["money"] == 33
     assert workspace.switch_mode("auto")
+    with patch.object(workspace.engine, "offline", False):
+        workspace.trade.receive(dict(sent=time.time()*1000, trade=dict(waiting=True, reason="refill")))
+        for mode in ("preview", "audit"):
+            try:
+                workspace.engine.command(mode)
+                raise AssertionError("inventory projected during refill")
+            except RuntimeError as exc:
+                assert "补位" in str(exc)
     boot = request("bootstrap")
     assert boot["offline"] and len(boot["operators"]) == 451 and len(boot["items"]) == 88
     for path, payload in [

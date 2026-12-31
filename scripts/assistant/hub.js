@@ -19,8 +19,7 @@ $('tool-choice').after(floor);
 
 const advanced = document.createElement('details');
 advanced.className = 'extra-options';
-advanced.innerHTML = `<summary>补金币与停机条件</summary>
-  <label>补金币目标<select class="select-input" id="refill"></select></label>
+advanced.innerHTML = `<summary>停机与升本条件</summary>
   <label>金币达到<input class="num-input" type="number" id="stop_money" min="0" max="99"></label>
   <label>卖出主目标精锐数<input class="num-input" type="number" id="stop_elites" min="0" max="9999"></label>
   <label>远见预热层数<input class="num-input" type="number" id="vision_warmup" min="0" max="999"></label>
@@ -43,16 +42,9 @@ for (const el of fields) {
     scheduleSave(true);
   });
 }
-let choices;
 function syncControls() {
   if (!state.config) return;
   floor.disabled = state.busy || state.offline;
-  const names = state.config.targets.filter((x) => x.enabled).map((x) => x.name);
-  const key = JSON.stringify(names);
-  if (choices !== key) {
-    choices = key;
-    $('refill').replaceChildren(new Option('使用运营名单', ''), ...names.map((n) => new Option(n, n)));
-  }
   for (const el of fields) {
     el.disabled = state.busy;
     if (document.activeElement !== el) {

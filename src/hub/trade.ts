@@ -209,12 +209,15 @@ export class TradeMonitor {
       now - received > 4500 ||
       now - this.updated > 60000 ||
       (this.pending && now - this.requested > 2500) ||
+      (needsRefill(this.receipt) && now - this.updated > 2500) ||
       match !== this.receipt?.match
     ) {
       if (this.receipt) this.invalidate();
       return null;
     }
-    return this.pending || needsRefill(this.receipt) ? { waiting: true } : this.receipt;
+    if (this.pending) return { waiting: true, reason: 'request' } as const;
+    if (needsRefill(this.receipt)) return { waiting: true, reason: 'refill' } as const;
+    return this.receipt;
   }
 }
 
@@ -236,7 +239,7 @@ export function streamTrade(input: Writable, source?: TradeSource, includeReady 
     const trade = source.read();
     const ready = includeReady ? source.ready?.() : undefined;
     if (now - sent < 350 && ready === lastReady &&
-        (trade === last || (trade && 'waiting' in trade && last && 'waiting' in last)))
+        (trade === last || (trade && 'waiting' in trade && last && 'waiting' in last && trade.reason === last.reason)))
       return;
     lastReady = ready;
     last = trade;

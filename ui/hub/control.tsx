@@ -353,11 +353,13 @@ export function AutoCyclePage({ reserve, preview }: { reserve: number; preview: 
           <span class={'trade-signal' + (mode !== 'ocr' && state?.tradeReady ? ' synced' : '')} role="status">
             {mode === 'ocr'
               ? '画面识别'
-              : state?.tradeReady
-                ? '商店已同步'
-                : mode === 'fast'
-                  ? '等待商店同步'
-                  : '画面备用'}
+              : state?.tradeWaiting
+                ? state.tradeWaiting === 'refill' ? '等待装备补位' : '等待交易回执'
+                : state?.tradeReady
+                  ? '商店已同步'
+                  : mode === 'fast'
+                    ? '等待商店同步'
+                    : '画面备用'}
           </span>
           <div class="segments" role="group" aria-label="商店识别方式">
             {(Object.keys(tradeModes) as TradeMode[]).map((key) => (

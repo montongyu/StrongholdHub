@@ -82,7 +82,7 @@ def assemble():
         copy2(root / 'release/coop-kit' / component, hub / component)
     verify(hub / 'workbench.zip', (hub / 'workbench.sha256').read_text().strip())
     export(root.parent / ai, '812fcbfd9e1719153bf7d0b659ef758d7c1c674b', stage / ai)
-    export(root.parent / assistant, 'd8a7b2ea7da09493a62da7c3974d37fcf6bed505', stage / assistant)
+    export(root.parent / assistant, '7eb533387af674f66bd2ed94df4d30bd37c2b9e7', stage / assistant)
     install_models(root / 'release/coop-kit', stage / ai / 'stronghold_maa')
     for name, digest in weights.items():
         rel = ai / 'stronghold_maa' / name

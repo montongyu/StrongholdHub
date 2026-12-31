@@ -74,8 +74,31 @@ def setup(scene, data, mode="fast"):
 shop = frame(cards=("逻各斯", "阿米娅", "空弦", "银灰", "卡达", "锏"))
 initial = snapshot(shop, 1)
 expect_stop(lambda: setup(shop, None))
+for mode in ("auto", "fast"):
+    for reason in ("request", "refill"):
+        expect_stop(lambda: setup(shop, {"waiting": True, "reason": reason}, mode))
 assert not setup(shop, None, "auto")[0].linked
 assert type(setup(shop, initial, "ocr")[0]) is Controller
+for skip_free in (True, False):
+    ctl, sim, feed = setup(shop, None, "auto")
+    ctl.cfg["skip_free_check"] = skip_free
+    def dropped(name, hold):
+        sim.trace.append(name)
+        sim.s = replace(sim.s, free=0)
+    sim.key = dropped
+    expect_stop(lambda: ctl.refresh(sim.s))
+    assert sim.trace == ["D"], sim.trace
+print("PASS auto fallback rechecks FREE after dropped input, no paid retry")
+bridge = runpy.run_path(str(Path(__file__).with_name("hub-control.py")))
+pair = [dict(unit(i, i), name="逻各斯") for i in (1, 2)]
+scene = frame(cards=shop.cards, occupied=(1, 2))
+ctl, sim, feed = setup(scene, snapshot(scene, 1, pair))
+ctl.book.actions = {"逻各斯": SELL}
+try:
+    bridge["trade"](ctl, dict(sell=["逻各斯"], keep=[], limit=5, reserve=0), bridge["Guard"]())
+    raise AssertionError("quick mode broke a pair")
+except bridge["Halt"] as exc:
+    assert "三连" in str(exc) and not sim.trace
 ctl, sim, feed = setup(shop, initial)
 s = ctl.settle()
 send(feed, None)
@@ -216,6 +239,59 @@ for fault in ("valid", "narrow", "unreadable", "conflict", "elite", "moved", "wr
     assert sum(e[1]=="X" for e in sim.trace) == int(fault in ("valid", "narrow", "wrong-sale", "grade-missing", "grade-misread"))
 print("PASS Dusk reward: single selection, narrow re-read, grade, stale slot and conflicting receipt")
 
+for name, sequence, ok in (
+    ("逻各斯", ["逻", "逻各", "逻各斯"], True),
+    ("逻各斯", ["山", "逻各斯"], True),
+    ("逻各斯", ["山", "山", "逻各斯"], False),
+    ("山", ["山", "山", "远山"], False),
+    ("山", ["山"], True),
+    ("夕", ["", "", "夕"], True),
+):
+    scene = frame(occupied=(2,))
+    original = snapshot(scene, 1, [dict(unit(1128, 2), name=name)])
+    ctl, sim, feed = setup(scene, original)
+    ctl.cfg["collect"] = False
+    s = ctl.settle()
+    if name == "逻各斯":
+        ctl._carry_pending = {2: (name, SELL)}
+        s = ctl._reconcile_startup(s)
+        assert ctl.pending_ids == {2: 1128} and not sim.trace
+    else:
+        ctl.book.pending[2] = (name, "三选一")
+        ctl.pending_ids[2] = 1128
+    sim.shop_collapsed = lambda img: bool(sim.selected)
+    sim.detail_is_elite = lambda img: False
+    frames = iter(sequence)
+    sim.detail = lambda img: next(frames, sequence[-1])
+    sim.on_sell = sell_dusk
+    with patch("hub_trade.narrow_detail", return_value=""):
+        if ok:
+            assert ctl.sale(s, 2).money == 48
+        else:
+            expect_stop(lambda: ctl.sale(s, 2))
+    assert sum(e[1] == "X" for e in sim.trace) == int(ok)
+    assert sum(e[1] == "click" for e in sim.trace) == 1
+print("PASS resumed sale, sliding names, transient conflict, ambiguous suffix and repeated wrong name")
+
+for fault in ("old-panel", "replaced", "keep", "blocked"):
+    scene = frame(occupied=(2,))
+    packet = snapshot(scene, 1, [dict(unit(19, 2), name="夕")])
+    ctl, sim, feed = setup(scene, packet)
+    ctl.cfg["collect"] = False
+    s = ctl.settle()
+    ctl.book.pending[2] = ("夕", "三选一")
+    ctl.pending_ids[2] = 18 if fault == "replaced" else 19
+    ctl._is_keep_operator = lambda n: fault == "keep"
+    sim.shop_collapsed = lambda img: True
+    sim.detail_is_elite = lambda img: False
+    sim.detail = lambda img: "夕"
+    sim.dismiss_confirm = lambda: None
+    if fault == "blocked":
+        send(feed, dict(packet, blocked=[2]))
+    expect_stop(lambda: ctl.sale(s, 2))
+    assert not sim.trace, (fault, sim.trace)
+print("PASS stale same-name panel, replaced ID, reserved operator and blocked slot")
+
 
 def with_items(packet, *items):
     gear = [""] * 5
@@ -308,6 +384,83 @@ filled = with_items(paid, small, dict(plain, id=1318, name="变形同构体", sl
 assert gear_confirmed(full, filled, ("coin_wait", coin, 77))
 assert not gear_confirmed(full, with_items(paid, small, plain), ("coin_wait", coin, 77))
 assert "暂存装备" in inventory(full, True)["log"]
+protected = dict(plain, id=991, slot=3, elite=True)
+reserve = dict(queued, queued=True)
+promoted = {k: v for k, v in dict(reserve, slot=3).items() if k != "queued"}
+before_use = with_items(start_coin, protected, small, reserve)
+after_use = with_items(dict(paid, gold=11, action=dict(op="gear", item=983, target=77)),
+                       promoted, dict(protected, slot=4))
+plan = ("coin_wait", small, 77)
+assert gear_confirmed(before_use, after_use, plan)
+for wrong in (dict(protected, slot=5), dict(protected, slot=4, elite=False),
+              dict(protected, slot=4, id=992), protected):
+    assert not gear_confirmed(before_use, with_items(after_use, promoted, wrong), plan)
+for fault in ("delayed", "timeout"):
+    ctl, sim, feed = setup(blurred, before_use)
+    ctl.cfg["use_coin_gear"] = True
+    ctl.book.held[6] = "锏"
+    scene = ctl.settle()
+    def drag_once(window, src, i, dst, slot):
+        assert i == 4 and slot == 6
+        send(feed, {"waiting": True, "reason": "refill"})
+    sim.on_drag = drag_once
+    sleep = ctl.sleep
+    start_time = ctl.clock()
+    def delayed(seconds):
+        sleep(seconds)
+        if fault == "delayed" and ctl.clock() - start_time > 2:
+            send(feed, after_use)
+    ctl.sleep = delayed
+    if fault == "delayed":
+        result = ctl._use_coin_gear(scene, 3, 6, need_restore=False)
+        assert result.money == 11 and ctl.gear_names[2:4] == [promoted["name"], protected["name"]]
+        assert ctl.gear_elites == [False, False, False, True, False]
+    else:
+        try:
+            ctl._use_coin_gear(scene, 3, 6, need_restore=False)
+            raise AssertionError("missing refill not detected")
+        except Pause as exc:
+            assert "补位" in str(exc), exc
+    assert len(sim.trace) == 1
+print("PASS delayed refill, right shift, elite preserved, timeout without duplicate drag")
+
+
+def check_bar_permutations():
+    # Enumerate all five-slot occupancies, every possible coin and every
+    # contiguous shift length, with/without a separate promotion.
+    valid = rejected = 0
+    for mask in range(1, 32):
+        slots = [k for k in range(1, 6) if mask & (1 << (k - 1))]
+        for used in slots:
+            for elite in (False, True):
+                token = dict(coin, slot=used, elite=elite)
+                others = [dict(plain, slot=i, id=3000+i, elite=bool(i % 2)) for i in slots if i != used]
+                for refill in (True, False):
+                    before = with_items(start_coin, token, *others, *([reserve] if refill else []))
+                    plan = ("coin_wait", token, 77)
+                    gap = used
+                    while True:
+                        shifted = [dict(it, slot=it["slot"] + int(gap <= it["slot"] < used)) for it in others]
+                        if refill:
+                            shifted.append(dict(promoted, slot=gap))
+                        result = with_items(dict(paid, gold=11+int(elite)), *reversed(shifted))
+                        assert gear_confirmed(before, result, plan), (mask, used, gap)
+                        valid += 1
+                        for item in shifted:
+                            rest = [it for it in shifted if it != item]
+                            for bad in (dict(item, id=9999), dict(item, elite=not item["elite"]),
+                                        dict(item, holder=77), dict(item, name="拟态物质")):
+                                assert not gear_confirmed(before, with_items(result, *rest, bad), plan)
+                                rejected += 1
+                        if gap - 1 not in slots:
+                            break
+                        gap -= 1
+    print("PASS bar layouts", valid, "valid,", rejected, "conflicting changes rejected")
+
+
+check_bar_permutations()
+
+
 for fault in ("valid", "wrong"):
     listing = frame(cards=("维式重锤", *shop.cards[1:]))
     listed = with_items(snapshot(listing, 1))
@@ -423,7 +576,9 @@ def burst(*, mode="fast", limit=0, keep=None, fault="", click=False, one=False, 
         ctl.cfg = bridge["cycle_config"](opts)
         ctl.book.actions = {"逻各斯": SELL}
         guard = bridge["Guard"]()
-        result = bridge["trade"](ctl, opts, guard)
+        with patch.object(ctl, "settle", wraps=ctl.settle) as settle:
+            result = bridge["trade"](ctl, opts, guard)
+            assert settle.call_count == 2  # startup + final row, never scan it twice
         assert len(actions) == 2 and actions[1] - actions[0] < .255
         assert ("保留项" in result) if keep else ("刷新 2 次" in result)
         return

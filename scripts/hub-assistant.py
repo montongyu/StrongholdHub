@@ -54,7 +54,10 @@ class Workspace:
                         if kw["generation"] != self.generation:
                             return "cancelled"
                         packet = workspace.trade.read()
-                        if workspace.trade_mode != "ocr" and packet and not packet.get("waiting"):
+                        if workspace.trade_mode != "ocr" and packet:
+                            if packet.get("waiting"):
+                                raise RuntimeError("装备正在补位，请稍后盘点。" if packet.get("reason") == "refill"
+                                                   else "交易尚未确认，请稍后盘点。")
                             self.post(**inventory(packet, mode == "audit"))
                             return "ok"
                         if workspace.trade_mode == "fast":

@@ -239,7 +239,8 @@ function checklist(c) {
   const n = actions.length;
   const hasList = focus ? earn.length : main.length || (mix && earn.length);
   const targets = !!(hasList || beacon || gear);
-  const needsEarn = c.earn_mode === 'auto' && !earn.length && !c.refill;
+  const validRefill = main.some((r) => r.name === c.refill);
+  const needsEarn = c.earn_mode === 'auto' && !earn.length && !validRefill;
   const next = invalid.length
     ? '核对第 ' + invalid.join('、') + ' 格'
     : !slots.length
@@ -249,7 +250,7 @@ function checklist(c) {
           ? '选择运营干员'
           : '选择主目标干员'
         : needsEarn
-          ? '补充运营名单'
+          ? '选运营干员或补金币主目标'
           : '';
   const suggestSlots = !next && slots.length < 3 && actions.some((a) => a !== '直接秒卖');
   const page = hasList ? (focus || !main.length ? 1 : 0) : beacon ? 2 : gear ? 'gear' : focus ? 1 : 0;
@@ -261,6 +262,7 @@ function checklist(c) {
     suggestSlots,
     invalid,
     earn: focus || (targets && needsEarn),
+    refill: targets && needsEarn && main.length > 0,
     bench: !slots.length || invalid.length > 0,
   };
 }
@@ -321,6 +323,10 @@ function arrangeRunPanel() {
           $('bench-grid').children[slot - 1]?.querySelector('.slot-hit').click();
         else reveal($('slot-inspector'));
       } else find('.bench-cell:not(.inspect,.is-active) .slot-hit')?.focus({ preventScroll: true });
+    } else if (check.refill) {
+      targetsPage(1);
+      jumpTo('cockpit', $('refill-field'));
+      $('select-refill').focus({ preventScroll: true });
     } else if (check.next) {
       targetsPage(check.earn ? 1 : 0);
       jumpTo('cockpit', find('.list-area'));

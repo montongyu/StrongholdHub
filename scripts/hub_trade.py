@@ -73,20 +73,23 @@ def acquired(before, after, name):
             and any(it["name"] == name and bar(before).get(i) != it for i, it in bar(after).items()))
 
 
-def remaining_after_coin(before, remaining, coin):
-    # When a bar slot opens the server may move a queued item into it.
-    # Only that promotion may change an existing item, never its identity.
-    old = {it["id"]: it for it in before["items"] if it["id"] != coin["id"]}
-    if old.keys() != remaining.keys():
+def remaining_after_use(before, after, used):
+    # A gap may propagate left through a contiguous run, then a queued
+    # item may fill it. Never infer identity from equal icon/name counts.
+    old = {it["id"]: it for it in before["items"] if it["id"] != used["id"]}
+    remaining = {it["id"]: it for it in after["items"] if it["id"] != used["id"]}
+    if len(old) + 1 != len(before["items"]) or old.keys() != remaining.keys():
         return False
-    for uid, it in old.items():
-        now = remaining[uid]
+    gap = used["slot"]
+    for it in sorted(old.values(), key=lambda x: -x["slot"]):
+        now = remaining[it["id"]]
         if now == it:
             continue
-        if not it.get("queued") or not 1 <= now["slot"] <= 5:
+        if it.get("queued") and 1 <= now["slot"] <= 5 and dict(now, queued=True, slot=0) == it:
+            continue
+        if not it["slot"] or it["slot"] != gap - 1 or now != dict(it, slot=gap):
             return False
-        if dict(now, queued=True, slot=0) != it:
-            return False
+        gap -= 1
     return True
 
 
@@ -100,15 +103,18 @@ def gear_confirmed(before, after, plan):
         return False
     old, new = roster(before), roster(after)
     remaining = {it["id"]: it for it in after["items"]}
+    if (len(remaining) != len(after["items"])
+            or len(bar(after)) != sum(bool(it["slot"]) for it in after["items"])):
+        return False
     if kind == "store_wait":
-        return (old == new and shelf(before) == shelf(after)
+        return (old == new and shelf(before) == shelf(after) and remaining_after_use(before, after, item)
                 and remaining.get(item["id"]) == dict(item, holder=target, slot=0))
     if item["id"] in remaining:
         return False
     if kind == "coin_wait":
         return (old == new and shelf(before) == shelf(after)
                 and after["gold"] == before["gold"] + (2 if item["elite"] else 1)
-                and remaining_after_coin(before, remaining, item))
+                and remaining_after_use(before, after, item))
     if kind == "beacon_wait":
         return target not in new and all(new.get(k) == v for k, v in old.items() if k != target)
     if kind == "mimic_wait":
@@ -328,7 +334,10 @@ def linked_controller(base, feed, mode, report=None):
             if self.mode != "实机":
                 return
             initial = feed.read()
-            if not initial or initial.get("waiting"):
+            if initial and initial.get("waiting"):
+                stop("装备正在补位，请稍后再启动。" if initial.get("reason") == "refill"
+                     else "上一笔交易仍在等待回执，请稍后再启动。")
+            if not initial:
                 if mode == "fast":
                     stop("高速模式需要本局商店同步。请切回自己的休整商店，等待监听更新后再启动。")
                 (report or self.log)("本次使用兼容识别 · 未收到完整商店数据")
@@ -348,20 +357,28 @@ def linked_controller(base, feed, mode, report=None):
             (report or self.log)("监听已同步 · 买卖、刷新与装备使用将核对服务器回执")
 
         def current(self, previous=None, *, action=None):
-            end = self.clock() + 1.5
+            start = self.clock()
+            end = start + 1.5
             requested = False
+            refilling = False
             while True:
                 value = feed.read()
+                if value is None and refilling:
+                    stop("已收到回执，但装备补位未确认，请重新盘点。不会重复操作。")
                 if value is None:
                     stop("商店监听中断，已暂停。请核对最近一次操作。")
                 if value.get("waiting"):
                     requested = True
+                    refilling = value.get("reason") == "refill"
+                    end = start + 2.5
                 else:
                     if identity(value) != self.session:
                         stop("对局、回合或视角已变化，请重新启动倒转。")
                     if previous is None or value["version"] > previous:
                         return value
                 if self.clock() >= end:
+                    if refilling:
+                        stop("已收到回执，但装备补位未确认，请重新盘点。不会重复操作。")
                     if action:
                         state = "已收到请求，未收到服务器回执" if requested else "未监听到操作请求"
                         if self.plan and self.plan[0] == "gear" and not requested:
@@ -397,10 +414,12 @@ def linked_controller(base, feed, mode, report=None):
                             prices=tuple(cards.get(i, {}).get("price") for i in range(6)))
             return project_shop(scene, r)
 
-        def scan(self, image, fast=False, full=False):
+        def scan(self, image, fast=False, full=False, *, force_free=False):
             # Keep geometry, animation and confirmation overlay probes.
             if not self.linked:
-                return super().scan(image, fast, full)
+                return super().scan(image, fast, full, force_free=force_free)
+            if force_free:
+                stop("刷新结果未确认，已取消补按，请核对商店。")
             scene = super().scan(image, True, full)
             if (not fast and self.baseline and scene.aligned and not self.in_flight
                     and "确认购买" not in scene.cards):
@@ -455,6 +474,8 @@ def linked_controller(base, feed, mode, report=None):
                 self.next_drag_at = self.clock() + (.36 if op == "gear" else .18)
             self.in_flight = False
             self.last_scene = scene
+            if op == "gear":
+                self._verified_removal = (scene, target[1]["slot"] - 1)
             return scene
 
         def settle(self, *args, **kwargs):
@@ -489,7 +510,9 @@ def linked_controller(base, feed, mode, report=None):
             if op == "refresh" and not free_refresh(r):
                 stop("免费刷新次数已用完，已停止。" if r.get("freeRefreshes") == 0
                      else "监听未确认免费刷新次数，未刷新。")
-            if (not self.baseline or roster(r) != roster(self.baseline) or shelf(r) != shelf(self.baseline)
+            if (not self.baseline or r["version"] != self.baseline["version"]
+                    or roster(r) != roster(self.baseline) or shelf(r) != shelf(self.baseline)
+                    or r.get("blocked") != self.baseline.get("blocked")
                     or r.get("items") != self.baseline.get("items")):
                 stop("商店、装备或持牌已变化，请核对后再启动。")
             check = self.bind(scene, r)
@@ -498,7 +521,8 @@ def linked_controller(base, feed, mode, report=None):
             if op == "sell":
                 name, source = self.book.pending[target]
                 u = next((u for u in r["units"] if u["slot"] == target), None)
-                if not u or u["name"] != name or u["elite"] != (source == "待卖精锐"):
+                if (not u or target in r.get("blocked", ()) or u["name"] != name
+                        or u["elite"] != (source == "待卖精锐")):
                     stop(f"{target} 号格与待卖「{name}」的姓名或星级不符，未卖出。")
                 if self.pending_ids.get(target, u["id"]) != u["id"]:
                     stop(f"{target} 号格的待卖干员已换位，请重新盘点。")
@@ -547,9 +571,23 @@ def linked_controller(base, feed, mode, report=None):
                     self.book.held.pop(slot)
             self.checking_bench = True
             try:
-                return super()._reconcile_startup(s, is_heal=is_heal)
+                result = super()._reconcile_startup(s, is_heal=is_heal)
+                self._track_pending()
+                return result
             finally:
                 self.checking_bench = False
+
+        def _track_pending(self):
+            pending = {}
+            for unit in self.baseline["units"]:
+                slot, uid = unit["slot"], unit["id"]
+                if slot in self.book.pending:
+                    if self.pending_ids.get(slot, uid) != uid:
+                        stop(f"{slot} 号格待卖干员已被替换，请重新盘点。")
+                    pending[slot] = uid
+            if pending.keys() != self.book.pending.keys():
+                stop("待卖干员与备战席不同步，请重新盘点。")
+            self.pending_ids = pending
 
         def _trigger_refresh(self, hold_ms=None):
             if self.linked:
@@ -568,6 +606,17 @@ def linked_controller(base, feed, mode, report=None):
             self._sync_bar(scene)
             return super().show(scene)
 
+        def _gear_removed(self, before, result, slot):
+            verified = getattr(self, "_verified_removal", None)
+            if verified and verified[0] is result and verified[1] == slot and hasattr(result, "hub_bar"):
+                self._verified_removal = None
+                self._sync_bar(result)
+                self.last_gear_scene = result
+                self._pending_gear_removal = None
+                self._gear_dirty = True
+                return
+            return super()._gear_removed(before, result, slot)
+
         def equipment(self, s):
             if self.linked:
                 r = self.current()
@@ -584,6 +633,7 @@ def linked_controller(base, feed, mode, report=None):
             if not self.linked:
                 return super()._drag_gear_to_bench(s, gear_idx, target_slot, **kwargs)
             from app.rules import BEACON_GEAR, COIN_GEAR, MIMIC_GEAR
+            self._sync_bar(s)
             kind = kwargs["wait_key"]
             name = {"coin_wait": COIN_GEAR, "mimic_wait": MIMIC_GEAR,
                     "beacon_wait": BEACON_GEAR, "store_wait": self.gear_names[gear_idx]}[kind]
@@ -611,10 +661,7 @@ def linked_controller(base, feed, mode, report=None):
                 result = fn(scene, *args, **kwargs)
                 if self.in_flight:
                     stop("未完成回执核对，已暂停。")
-                self.pending_ids = {k: uid for k, uid in self.pending_ids.items() if k in self.book.pending}
-                for u in self.baseline["units"]:
-                    if u["slot"] in self.book.pending:
-                        self.pending_ids.setdefault(u["slot"], u["id"])
+                self._track_pending()
                 return result
             except Pause as exc:
                 if self.in_flight:
@@ -764,28 +811,45 @@ def linked_controller(base, feed, mode, report=None):
             return self._finish_trade(timeout), None
 
         def _receipt_sale(self, s, slot):
-            # Selection is local: 325 only appears AFTER pressing X. Check the
-            # selected panel once, then arm against the exact same receipt.
+            # Selection is local: 325 only appears AFTER pressing X.
             self.book.permit(slot)
             self.book.assert_valid(s)
             name, source = self.book.pending[slot]
+            if self._is_keep_operator(name):
+                stop(f"「{name}」是保留目标，未卖出。")
+            if self.v.shop_collapsed(self.grab(True)):
+                self._dismiss_confirm()
+                end = self.clock() + .35
+                while self.v.shop_collapsed(self.grab(True)):
+                    if self.clock() >= end:
+                        stop("旧详情未关闭，未按卖出键。")
+                    self.wait(.02)
             live = self.read(fast=True)
-            if (self._is_keep_operator(name) or not self.shop_settled(live)
-                    or live.bench[slot-1] != 1 or live.pending):
+            if (not self.shop_settled(live)
+                    or live.bench[slot-1] != 1 or live.pending
+                    or self._work_bench(live) != self._work_bench(s)):
                 stop(f"未确认可卖出「{name}」，未按卖出键。")
             self.review = True
             self.before = self.last_image
             self.w.click(*self._pt("bench", slot - 1))
             self.wait(self._tm["sale_pre_wait"])
-            until = self.clock() + .75
+            until = self.clock() + .85
+            short_target = any(name != other and name in other for other in self.names)
+            previous = ""
+            same_since = None
             while True:
                 pic = self.grab(True)
-                if self.v.shop_collapsed(pic):
-                    seen = self.v.detail(pic)
-                    if seen and seen != name:
-                        stop(f"{slot} 号格详情为「{seen}」，与目标「{name}」不一致，未卖出。")
-                    if seen == name and self.v.detail_is_elite(pic) is self.sale_unit["elite"]:
+                seen = self.v.detail(pic) if self.v.shop_collapsed(pic) else ""
+                if seen == name and self.v.detail_is_elite(pic) is self.sale_unit["elite"]:
+                    if same_since is None:
+                        same_since = self.clock()
+                    if not short_target or self.clock() - same_since >= .20:
                         break
+                else:
+                    same_since = None
+                    if seen and previous == seen and seen in self.names and seen not in name:
+                        stop(f"{slot} 号格详情为「{seen}」，与目标「{name}」不一致，未卖出。")
+                previous = seen
                 if self.clock() >= until:
                     stop(f"监听已确认 {slot} 号格为「{name}」，未确认选中目标，未卖出。")
                 self.wait(.02)

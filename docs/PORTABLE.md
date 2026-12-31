@@ -20,7 +20,9 @@
 
 高速模式连续刷新时取消固定冷却。收到本次刷新回执后，若没有目标或保留项，持牌、装备、金币均未变化，且服务器确认刷新费用为零、免费次数大于零，即可继续按键刷新，无需识别 FREE 图标。命中目标、到达刷新上限或单次手动刷新时仍等待画面停稳。
 
-使用监听时仍需保持游戏在前台。终端只读监听，键鼠操作后会核对回执。遇到监听中断、交易未确认或卡位不符，请先检查游戏再重新启动。按 F9 急停。
+快捷模式只做单张买卖。监听确认已有两张同名普通干员时，会在买入第三张前停下。需要处理三连奖励时请使用「完整功能」。余额保护的补金币主目标在「倒转计划 → 运营」中设置，目标失效时请重新选择。
+
+使用监听时仍需保持游戏在前台。终端只读监听，键鼠操作后会核对回执。交易未确认或装备正在补位时，请等待「商店已同步」再盘点。若超时暂停，请先检查游戏再重新启动。按 F9 急停。
 
 ## EXE 安装版
 
@@ -93,7 +95,7 @@ node scripts/start.js --hub --hub-check --coop-only --all-workbenches
 本包供非商业交流。软件许可、权重条款与游戏素材权利分别适用。请保留原作者署名、许可和相关声明。模型按上游发布原件提供，终端的 GPL 许可不授予第三方权重和美术素材的商用权。
 
 - [Arknights Live](https://github.com/c-x-b/arknights-live/tree/94b00b05748eb5ae4c2e958c161e96dd3194e90b) 和本终端按 [GPL-3.0-or-later](../LICENSE) 分发。见 [ASSETS.md](../ASSETS.md)、[StrongholdLab](../vendor/stronghold-lab/NOTICE.md)、[Stronghold-Protocol](../vendor/stronghold-sim/UPSTREAM.json)、[ArkWei](../vendor/arkwei/UPSTREAM.md) 和 [DPS 计算器](../vendor/stronghold-dps/UPSTREAM.md)。
-- [Hidden-Player / 卫戍协议小助手 v2.1.7](https://github.com/Hidden-Player/stronghold-protocol-assistant/tree/d8a7b2ea7da09493a62da7c3974d37fcf6bed505)，MIT。通过独立进程使用原版工作台、识别、窗口控制和交易校验模块。终端从本地文件加载界面，不开启 HTTP 监听，不运行原版独立更新程序。
+- [Hidden-Player / 卫戍协议小助手 v2.1.8](https://github.com/Hidden-Player/stronghold-protocol-assistant/tree/7eb533387af674f66bd2ed94df4d30bd37c2b9e7)，MIT。通过独立进程使用原版工作台、识别、窗口控制和交易校验模块。终端从本地文件加载界面，不开启 HTTP 监听，不运行原版独立更新程序。
 - [bluenight258 / Arknights Stronghold AI](https://github.com/bluenight258/arknights-stronghold-ai/tree/v0.8.41-2.8.01)，原创程序 AGPL-3.0-only，所含其他组件沿用[各自许可](https://github.com/bluenight258/arknights-stronghold-ai/blob/v0.8.41-2.8.01/NOTICE.md)。原版发行包、[8.3.5.2 可选 Node 后端](https://github.com/bluenight258/arknights-stronghold-ai/releases/tag/v8.3.5.2-2.8.01)、[ArkHarness v0.7.0](https://github.com/ArkStrongholdRL/ArkHarness/releases/tag/v0.7.0) 导入来源和摘要见 [bundle-workbench.py](../scripts/bundle-workbench.py)。终端入口见 [workbench.ts](../src/hub/workbench.ts) 和 [workbench_host.py](../scripts/workbench_host.py)。
 - V8 通才、备用模型及 PP-OCRv4 来自 [bluenight258 发布的 v8.0-2.8.01](https://github.com/bluenight258/arknights-stronghold-ai/releases/tag/v8.0-2.8.01)。按原始 SHA256SUMS.txt 校验，通才文件 generalist_v7_2801.onnx 在本包中命名为 local_solo2801.onnx，内容未经修改。备用 best.onnx 保留原名。模型再利用请核对[上游声明](https://github.com/bluenight258/arknights-stronghold-ai/blob/812fcbfd9e1719153bf7d0b659ef758d7c1c674b/NOTICE.md)和[模型库声明](https://github.com/bluenight258/arknights-stronghold-models/blob/main/NOTICE.md)。对适用 [CC BY-NC 4.0](https://creativecommons.org/licenses/by-nc/4.0/) 的权重须署名、注明改动且仅限非商业用途。
 - [Python 3.12.10](https://www.python.org/downloads/release/python-31210/) 使用 Windows 嵌入版。[Electron 45.3.2](https://github.com/electron/electron/releases/tag/v45.3.2) 运行库附带 LICENSE 及 Chromium 许可。界面依赖的许可在便携版 StrongholdHub/notices 目录。

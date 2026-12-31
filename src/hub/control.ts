@@ -37,6 +37,7 @@ export type ControlStatus = {
   activeAI?: AiOptions;
   bans?: Bans;
   tradeReady?: boolean;
+  tradeWaiting?: 'refill' | 'request';
 };
 export type Endpoint<T> = (command: 'read' | 'start' | 'stop', options?: T) => Promise<ControlStatus>;
 
@@ -242,10 +243,12 @@ export function controls(
           unsubscribe = streamTrade(child.stdin, trade, 'playMode' in options);
       }
     }
+    const shop = tool === 'cycle' ? trade?.read() : null;
     return {
       ready,
       busy: running?.tool === tool,
-      ...(tool === 'cycle' ? { tradeReady: !!trade?.read() } : {}),
+      ...(tool === 'cycle' ? { tradeReady: !!shop && !('waiting' in shop),
+        tradeWaiting: shop && 'waiting' in shop ? shop.reason : undefined } : {}),
       blocked: !!running && running.tool !== tool,
       message: messages[tool],
       ...(models ? { models, bans: readBans?.() ?? detected } : {}),

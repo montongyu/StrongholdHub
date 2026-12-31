@@ -40,7 +40,8 @@ const status = { phase: 'playing' };
 }
 // Six items before consumption, including a queued orb. A summon shares
 // its owner's ID. No action may use the bar between 306 and 328.
-for (const moved of [false, true]) {
+for (const scenario of ['valid', 'moved', 'timeout']) {
+  const moved = scenario === 'moved';
   const m = new TradeMonitor();
   const engine = { current: { phase: 'prep', mySeat: 1, round: 14 } };
   const positions = [[249,0,3,3], [249,3,5,3], [1318,1,-1,-5], [1310,1,0,0]];
@@ -62,7 +63,11 @@ for (const moved of [false, true]) {
     gold: 43, freeRefreshes: 1, units: [], offers: [], blocked: [],
     gear: ['', '', '', '', '盟约之币'], items: [{id:1318, name:'变形同构体', slot:0, holder:0, queued:true}]};
   m.push(frame, engine, 1, 100);
-  assert.ok(m.read(status,100,1,100).waiting);
+  assert.equal(m.read(status,100,1,100).reason, 'refill');
+  if (scenario === 'timeout') {
+    assert.equal(m.read(status,2601,1,2601), null);
+    continue;
+  }
   const next = positions.map(p=>p.slice());
   next[2][3] = -3;
   m.push(packet('c2s',327,next,8), engine,1,100);

@@ -222,9 +222,11 @@ def trade(ctl, options, guard):
     known = ctl.names | ctl.equip_names
     count = refresh = 0
     original = None
+    settled = None
     while count < 60:
         guard.check()
-        s = ctl.settle()
+        s = settled if settled is not None else ctl.settle()
+        settled = None
         if not ctl.normal(s) or s.pending or len(s.bench) != 10 or -1 in s.bench:
             raise Halt("请检查商店与备战区")
         if original is None:
@@ -242,7 +244,8 @@ def trade(ctl, options, guard):
                 break
             guard.check()
             if getattr(ctl, "fast_refresh", False):
-                ctl.refresh(s, keep=keep)
+                # The last row already passed the receipt and stable layout checks.
+                settled = ctl.refresh(s, keep=keep)
                 refresh = ctl.stats.attempts
             else:
                 ctl.refresh(s)
@@ -251,6 +254,9 @@ def trade(ctl, options, guard):
         price, name = s.prices[index], s.cards[index]
         if price is None or s.money is None or price < 0 or s.money - price < options["reserve"]:
             raise Halt("金币或售价不明，或将低于预留金额")
+        if getattr(ctl, "linked", False) and sum(
+                u["name"] == name and not u["elite"] for u in ctl.baseline["units"]) >= 2:
+            raise Halt(f"购买「{name}」会触发三连，已保留对子。请使用完整功能处理。")
         slot = ctl.book.landing(s)
         expected = list(original)
         expected[slot - 1] = 1

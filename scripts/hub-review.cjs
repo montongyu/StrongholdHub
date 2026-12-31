@@ -667,6 +667,29 @@ module.exports = async (win) => {
     assert.match(await value('#next-task'), /核对倒转名单/);
     await action('.list-tab:nth-child(2)');
     assert.equal(await value('.earn-panel', 'hidden'), false);
+    assert.equal(await inside('document.querySelectorAll("#select-refill, #refill").length'), 1);
+    await inside(`import('/static/state.js').then(m=>{
+      m.state.config.balance=true;
+      m.state.config.refill='已删除';
+      m.renderDirty({force:true});
+    })`);
+    assert.equal(await value('#select-refill', 'value'), '');
+    assert.match(await value('#select-refill'), /已失效/);
+    assert.match(await value('#next-task'), /核对倒转名单/);
+    await inside(`import('/static/state.js').then(m=>{
+      Object.assign(m.state.config,{earn_mode:'auto',earn_targets:[]});
+      m.renderDirty({force:true});
+    })`);
+    assert.match(await value('#next-task'), /补金币主目标/);
+    await action('#next-task');
+    assert.equal(await value('#select-refill', 'disabled'), false);
+    await change('#select-refill', await value('#select-refill', 'options[1].value'));
+    assert.equal(await inside("import('/static/state.js').then(m=>m.state.config.refill)"),
+      await value('#select-refill', 'options[1].value'));
+    await inside(`import('/static/state.js').then(m=>{
+      Object.assign(m.state.config,{balance:false,refill:'',earn_mode:'off'});
+      m.renderDirty({force:true});
+    })`);
     await action('.list-tab:nth-child(3)');
     assert.equal(await value('#beacon-panel', 'hidden'), false);
     await action('#jump-targets');
