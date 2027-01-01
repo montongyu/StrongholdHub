@@ -8,7 +8,7 @@
 
 ![卫戍终端打开单人示例第 8 回合，显示棋盘、备战席、商店和换人建议](docs/hub-preview.png)
 
-[工具箱](docs/hub-tools-home.png) · [阵容编辑器](docs/hub-tools-editor.png) · [转职球规划](docs/hub-tools-morph.png) · [装备实验室](docs/hub-tools-gear.png) · [查看深色模式](docs/hub-dark.png) · [卫戍百科](docs/hub-atlas.png) · [干员详情](docs/hub-atlas-detail.png) · [装备搭配](docs/hub-atlas-item.png) · [Boss 路线与攻击覆盖](docs/hub-patrol.png) · [双侧全场](docs/hub-patrol-wide.png) · [Ban 位检测](docs/hub-bans.png) · [招募组合](docs/hub-combos.png) · [通用设置](docs/hub-settings.png) · [调色盘](docs/hub-palette.png) · [快捷倒转](docs/hub-quick.png) · [完整倒转](docs/hub-full.png) · [AI 代打](docs/hub-ai.png) · [战术分析](docs/hub-tactics.png) · [商店规划](docs/hub-market.png) · [DPS 计算器](docs/hub-dps.png) · [助战档案](docs/hub-support.png) · [历史对局](docs/hub-library.png)
+[工具箱](docs/hub-tools-home.png) · [吞噬计算器](docs/hub-devour.png) · [技能时间轴](docs/hub-timeline.png) · [阵容编辑器](docs/hub-tools-editor.png) · [转职球规划](docs/hub-tools-morph.png) · [装备实验室](docs/hub-tools-gear.png) · [查看深色模式](docs/hub-dark.png) · [卫戍百科](docs/hub-atlas.png) · [干员详情](docs/hub-atlas-detail.png) · [装备搭配](docs/hub-atlas-item.png) · [Boss 路线与攻击覆盖](docs/hub-patrol.png) · [双侧全场](docs/hub-patrol-wide.png) · [Ban 位检测](docs/hub-bans.png) · [招募组合](docs/hub-combos.png) · [通用设置](docs/hub-settings.png) · [调色盘](docs/hub-palette.png) · [快捷倒转](docs/hub-quick.png) · [完整倒转](docs/hub-full.png) · [AI 代打](docs/hub-ai.png) · [战术分析](docs/hub-tactics.png) · [商店规划](docs/hub-market.png) · [DPS 计算器](docs/hub-dps.png) · [助战档案](docs/hub-support.png) · [历史对局](docs/hub-library.png)
 
 历史对局截图使用模拟文件名，展示结果筛选和续看进度。
 
@@ -25,6 +25,12 @@
 | 设置 | Ctrl+, | 外观、调色盘、自动监听、策略、快捷键和手动检查更新 |
 | 快捷查找 | Ctrl+K | 搜索工具、干员和回合 |
 | 全部工具 | Ctrl+T | 搜索、收藏、排序和最近使用 |
+| 运行诊断 | 工具箱 → 资料与记录 | 检查游戏窗口、后台监听、AI 与倒转状态 |
+| 阿戈尔吞噬计算器 | 工具箱 → 阵容与战术 | 调整站位和方向，查看开场标记、属性与预增层数 |
+| 技能时间轴 | 工具箱 → 阵容与战术 | 对照开技事件与逐秒累计伤害 |
+| 个人数据中心 | 工具箱 → 资料与记录 | 本地回放通关率、止步回合与筛选回看 |
+| 商店概率实验室 | 工具箱 → 装备与运营 | 导入牌库或手动试算，查看预算内概率和目标刷数 |
+| 三连收益计算器 | 工具箱 → 装备与运营 | 比较直接出售与补齐晋升后出售的金币差额 |
 | 阵容编辑器 | Ctrl+R | 复制局面、调整棋盘与备战席、保存或分享草稿 |
 | 转职球规划 | Ctrl+Y | 按目标盟约与人数规划变形同构体，对照闲置装备 |
 | 装备实验室 | Ctrl+Q | 锁定装备，比较不同配装的模拟单体输出 |

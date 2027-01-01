@@ -1,16 +1,38 @@
 import { useState } from 'preact/hooks';
-import { Star, Search, Route, ChevronLeft, ChevronRight, X } from 'lucide-preact';
+import {
+  HeartPulse,
+  Waves,
+  Timer,
+  ChartColumn,
+  Dices,
+  Layers,
+  Star,
+  Search,
+  Route,
+  ChevronLeft,
+  ChevronRight,
+  X,
+} from 'lucide-preact';
 import { pages } from './pages';
 import './toolbox.css';
 
+export const labs = [
+  { id: 20, label: '运行诊断', icon: HeartPulse, keywords: 'AI 倒转 监听 就绪' },
+  { id: 21, label: '阿戈尔吞噬计算器', icon: Waves, keywords: '吞吃 层数 朝向' },
+  { id: 22, label: '技能时间轴', icon: Timer, keywords: '开技 DPS 伤害' },
+  { id: 23, label: '个人数据中心', icon: ChartColumn, keywords: '通关率 统计 历史 战绩' },
+  { id: 24, label: '商店概率实验室', icon: Dices, keywords: '刷牌 抽卡 金币' },
+  { id: 25, label: '三连收益计算器', icon: Layers, keywords: '合成 晋升 奖励' },
+];
+const lab = (id: number) => labs.find((x) => x.id === id);
 const sections = [
-  { title: '阵容与战术', ids: [18, 17, 19, 4, 5, 3] },
-  { title: '装备与运营', ids: [16, 8, 9, 11, 2, 1] },
-  { title: '资料与记录', ids: [14, 10, 6, 7] },
+  { title: '阵容与战术', ids: [18, 17, 21, 22, 19, 4, 5, 3] },
+  { title: '装备与运营', ids: [16, 8, 9, 24, 25, 11, 2, 1] },
+  { title: '资料与记录', ids: [14, 23, 20, 10, 6, 7] },
 ];
 const tools = sections.flatMap((s) => s.ids);
 const colors = ['#3878c2', '#008472', '#b56822', '#8661bb', '#3678a4', '#bc536a'];
-const title = (id: number) => (id === 19 ? 'Boss 路线' : pages[id][0]);
+const title = (id: number) => (id === 19 ? 'Boss 路线' : (lab(id)?.label ?? pages[id][0]));
 const key = (suffix: string) => 'hub.tools.' + suffix;
 function read(suffix: string, fallback: number[] = []): number[] {
   try {
@@ -52,6 +74,7 @@ export function Toolbox({ navigate, route }: { navigate: (id: number) => void; r
   const matches = tools.filter((i) =>
     (
       title(i) +
+      (lab(i)?.keywords ?? '') +
       (i === 17
         ? '变形同构体转置球'
         : i === 19
@@ -66,7 +89,7 @@ export function Toolbox({ navigate, route }: { navigate: (id: number) => void; r
       .includes(q),
   );
   function tile(id: number, featured = false) {
-    const Icon = id === 19 ? Route : pages[id][1];
+    const Icon = id === 19 ? Route : (lab(id)?.icon ?? pages[id][1]);
     const saved = stars.includes(id),
       idx = stars.indexOf(id);
     return (

@@ -96,9 +96,21 @@ function configuredEffects({ flatAtk = 0, flatAttackSpeed = 0 }: CalcInput): Bat
   return effects;
 }
 
+// StrongholdHub: observe one unbonded run without changing the regular calculation.
+export type SkillTrace = {
+  casts: number[]; ends: number[]; first?: number; firstEnd?: number; estimated: boolean;
+  complete: boolean; damage: number[];
+};
+export function traceSkill(input: CalcInput) {
+  const seconds = input.durationSec ?? 180;
+  if (!Number.isInteger(seconds) || seconds < 1 || seconds > 180 || input.bonds.length) throw new RangeError('时间轴配置无效');
+  let trace!: SkillTrace;
+  const result = simulate(input, false, undefined, data => { trace = data; });
+  return { ...trace, approx: result.accuracy === 'approx', notes: [...result.caveats, ...result.notes, ...(result.assumptions ?? [])] };
+}
 function simulate(input: CalcInput, windowOnly: true, window?: SwiftWindow): number;
-function simulate(input: CalcInput, windowOnly: false, window?: SwiftWindow): CalcResult;
-function simulate(input: CalcInput, windowOnly: boolean, window?: SwiftWindow): CalcResult | number {
+function simulate(input: CalcInput, windowOnly: false, window?: SwiftWindow, observe?: (data: SkillTrace) => void): CalcResult;
+function simulate(input: CalcInput, windowOnly: boolean, window?: SwiftWindow, observe?: (data: SkillTrace) => void): CalcResult | number {
   const dataOperator = operators.get(input.charId);
   if (!dataOperator) throw new RangeError(`未知干员：${input.charId}`);
   if (input.tier !== 'a' && input.tier !== 'b') throw new RangeError(`未知阶级：${input.tier}`);
@@ -339,6 +351,16 @@ function simulate(input: CalcInput, windowOnly: boolean, window?: SwiftWindow): 
     if (stackClock) process.notes = [...process.notes, '近似：六人叙拉古每秒真伤按当时的有效层数结算，临时层数的到达时刻按伤害事件频率推算；来源：模型假设'];
   }
   if (windowOnly) return process.totalDamage;
+  if (observe) {
+    const casts = process.castsUntil?.(durationSec);
+    const first = casts?.[0] ?? process.firstSkill?.start ?? process.firstCast ?? firstCast;
+    const damage = Array.from({length:durationSec+1}, (_, t) => t===durationSec ? process.totalDamage : curveAt(t));
+    if (!damage.every(Number.isFinite)) throw new RangeError('伤害曲线不可用');
+    observe({casts: casts ?? (first !== undefined && first <= durationSec ? [first] : []),
+      ends: process.endsUntil?.(durationSec) ?? [], first, firstEnd: firstSkill?.end,
+      estimated: !casts && !process.firstSkill && process.firstCast == null,
+      complete: !!casts, damage});
+  }
   if (curveAt !== raw) {
     const rate = periodic.reduce((sum, p) => sum + p.component.dps, 0) + (process.cycle?.avgDps ?? model.normal.dps);
     process = { ...process, killTimeSec: overlayKill(curveAt, raw, killAt, process.killTimeSec, hp, rate) };

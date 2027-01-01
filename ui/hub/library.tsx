@@ -70,7 +70,7 @@ const localDate = new Intl.DateTimeFormat('zh-CN', {
   second: '2-digit',
   hourCycle: 'h23',
 });
-function localRow({ key, file, time }: LocalEntry): Entry {
+export function localRow({ key, file, time }: LocalEntry): Entry {
   // The recorder already writes the strategy and outcome in the filename.
   // Preserve all other names without opening or guessing the contents of a replay.
   const base = file.replace(/\.jsonl$/i, '');

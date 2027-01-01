@@ -130,6 +130,55 @@ module.exports = async (win) => {
         'unit center '+cx+','+cy);
     }
   }
+  if (process.argv.includes('--labs-only')) {
+    const ready = s=>waitFor(()=>run('!!document.querySelector('+JSON.stringify(s)+')'),s);
+    const press = label=>run('[...document.querySelectorAll(".lab button")].find(b=>b.innerText.trim()==='+JSON.stringify(label)+').click()');
+    const snap=async(name,small=false)=>{
+      await shot('hub-lab-'+name,small?380:1280,small?780:870,small?'dark':'light');
+      assert.deepEqual(await run(`[...document.querySelectorAll('.workshop,.wk-paper,.wk-row,.wk-head,.lab-figures,.tool-tile,.wk-box,.lab-grid,.lab-chain')].filter(e=>e.scrollWidth>e.clientWidth+1).map(e=>e.className)`),[]);
+    };
+    await click('[data-group="8"]');
+    await ready('.tool-home');
+    await snap('home');
+    for(const [id,label] of [[21,'开场吞噬顺序'],[22,'累计伤害'],[24,'预算可刷'],[25,'合成条件'],[20,'本页状态变化'],[23,'止步回合']]){
+      win.setContentSize(1280,870);
+      await ready('.tool-home');
+      await click('.tool-sections [data-launch="'+id+'"]');
+      await shows(label);
+      await snap(id);
+      if(id===21){
+        assert.equal(await run('document.querySelectorAll("[data-mark=true]").length'),3);
+        await click('[aria-label="朝上"]');
+        await waitFor(()=>run('!document.querySelector("[data-mark=true]")'),'rotate');
+        await press('联防 / 首领');
+        await press('示例');
+      }
+      if(id===22){
+        await press('60 秒');
+        await shows('窗口总伤');
+        await ready('.lab-graph');
+        await run("(()=>{const e=document.querySelector('.lab-graph input');e.value=17;e.dispatchEvent(new Event('input',{bubbles:true}))})()");
+        await shows('17 秒');
+      }
+      if(id===24){
+        await press('导入回放牌库 · R8');
+        await shows('回放 · R8 快照');
+        await run("(()=>{const e=document.querySelector('.lab-num input');e.value=9999;e.dispatchEvent(new Event('input',{bubbles:true}))})()");
+        await shows('目标余量不能超过');
+        await run("(()=>{const e=document.querySelector('.lab-num input');e.value=2;e.dispatchEvent(new Event('input',{bubbles:true}))})()");
+        await shows('预算可刷');
+      }
+      if(id===25){await press('6 本');await ready('.lab [aria-label="6 阶"]')}
+      if(id===20){await press('自动更新');await press('重新检测');await shows('本页状态变化')}
+      if(id===23){await press('近 7 天');await press('止步')}
+      await snap(id+'-small',true);
+      await click('.lab-back');
+    }
+    onlyMain();
+    assert.deepEqual(errors,[]);
+    console.log('PASS six toolbox labs, interactions and responsive layouts');
+    return;
+  }
   if (process.argv.includes('--workshop-only')) {
     const snap=async (name,w=1280,h=850,theme='light')=>{
       await shot('hub-workshop-'+name,w,h,theme);

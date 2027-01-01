@@ -171,7 +171,8 @@ export type Tools = Data & {
 };
 const label = (pos: number) =>
   pos >= 45 ? '备战席 ' + (pos - 44) : '第 ' + (Math.floor(pos / 9) + 1) + ' 行 ' + ((pos % 9) + 1) + ' 列';
-function Field({
+export function Field({
+  marks,
   r,
   draft,
   selected,
@@ -182,6 +183,7 @@ function Field({
   draft: Sketch;
   selected?: number;
   select: (n: number) => void;
+  marks?: Set<number>;
   drop?: (from: number, to: number) => void;
 }) {
   const map = r.maps.find((m) => m.id === draft.map);
@@ -198,6 +200,7 @@ function Field({
         key={pos}
         class="wk-cell"
         data-pos={pos}
+        data-mark={marks?.has(pos)}
         data-elite={!!p?.elite}
         data-blocked={!!blocked}
         aria-label={name}

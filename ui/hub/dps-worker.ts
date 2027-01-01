@@ -1,6 +1,6 @@
 import { equipCoverage } from '../../vendor/stronghold-dps/engine/effects/equips';
 import type { EquipData } from '../../vendor/stronghold-dps/engine/types';
-import { calculate } from '../../vendor/stronghold-dps/engine/calc';
+import { calculate, traceSkill } from '../../vendor/stronghold-dps/engine/calc';
 import type { CalcInput, OperatorData, SkillData } from '../../vendor/stronghold-dps/engine/types';
 import operators from '../../vendor/stronghold-dps/data/generated/operators.json';
 import skills from '../../vendor/stronghold-dps/data/generated/skills.json';
@@ -39,9 +39,13 @@ const catalog = {
 };
 export type Catalog = typeof catalog;
 postMessage({ catalog });
-self.onmessage = ({ data }: { data: { input: CalcInput; seq: number; builds?: string[][] } }) => {
+self.onmessage = ({ data }: { data: { input: CalcInput; seq: number; builds?: string[][]; timeline?: boolean } }) => {
   const { input, seq } = data;
   try {
+    if (data.timeline) {
+      postMessage({ seq, trace: traceSkill(input) });
+      return;
+    }
     if (data.builds) {
       const rows = data.builds.flatMap((equips) => {
         try {

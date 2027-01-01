@@ -87,7 +87,8 @@ import './planning.css';
 import './tools.css';
 import './settings.css';
 import './overview.css';
-import { Toolbox, rememberTool } from './toolbox';
+import { LabPage } from './labs';
+import { Toolbox, labs, rememberTool } from './toolbox';
 import { Workshop } from './workshop';
 import { AtlasPage, AtlasDrawer } from './atlas-view';
 import { useAtlas, usePortraitDetails, type Request as AtlasRequest } from './atlas';
@@ -418,10 +419,11 @@ function App() {
   const [shelfKey, chooseShelf] = useState<string>();
   const [savedFirst, filterShelf] = useState(false);
   const [page, setPage] = useState(0);
+  const [lab, setLab] = useState(0);
   const [entry,showDetail] = useState<AtlasRequest>();
   const [routeStart,startRoute] = useState<{boss?:string;map?:string}>();
   const edition=v?.gameVersion==='V3_1'?'V3_1':'V3_1_1';
-  const atlas=useAtlas(edition,page===14||page>=16||!!entry);
+  const atlas=useAtlas(edition,page===14||page>=16||lab===21||lab===24||lab===25||!!entry);
   const pool=v?.confirmedPool&&source?.market?.version===edition&&source.market.modeId===v.modeId
     &&(!realtime||live?.listening&&!live.stale&&!live.warning)?source.market:null;
   usePortraitDetails((id,gold)=>{play(false);showDetail({id,gold});});
@@ -557,7 +559,7 @@ function App() {
   useEffect(() => {
     main.current?.scrollTo(0, 0);
     expand(false);
-  }, [page, rec, realtime]);
+  }, [page, lab, rec, realtime]);
   const navigate = (i: number, requested?: number) => {
     if (i !== 1) chooseBan(undefined);
     if (i !== 8) chooseDps(undefined);
@@ -574,7 +576,9 @@ function App() {
     }
     compare();
     if(i!==page) rememberTool(i);
-    setPage(i);
+    const sub = labs.some(x=>x.id===i);
+    setLab(sub?i:0);
+    setPage(sub?15:i);
     dismiss();
   };
   const dismiss = () => {
@@ -605,8 +609,9 @@ function App() {
     if (i >= 0) jump(i);
   }
   async function open(i: number | string, resume?: Progress, returning = false) {
-    if (!returning && panel !== 'library' && (realtime || panel)) return;
-    const fromLive = !returning && realtime && panel === 'library';
+    const fromStats = page === 15 && lab === 23 && !panel && typeof i === 'string' && !returning;
+    if (!fromStats && !returning && panel !== 'library' && (realtime || panel)) return;
+    const fromLive = !returning && realtime && (panel === 'library' || fromStats);
     show('');
     const ticket = ++generation.current;
     load(true);
@@ -626,7 +631,7 @@ function App() {
       lock([]);
       const at = resume ? resumeAt(data, resume) : -1;
       if (resume && at < 0) warn('回放已变化，已打开默认位置。');
-      if (at >= 0 || fromLive) navigate(0);
+      if (at >= 0 || fromLive || fromStats) navigate(0);
       jump(
         at >= 0
           ? at
@@ -876,6 +881,9 @@ function App() {
         navigate(i);
       },
     }));
+    for(const {id,label,keywords,icon:Icon} of labs) entries.push({
+      id:'lab'+id,label,keywords,icon:<Icon/>,run:()=>{close();navigate(id);}
+    });
     entries.push(
       {
         id: 'settings',
@@ -1191,7 +1199,12 @@ function App() {
             </button>
           </div>
         )}
-        {!busy && page === 15 ? (
+        {!busy && page === 15 && lab ? (
+          <LabPage key={lab+'-'+edition} id={lab} {...atlas} version={edition} navigate={navigate}
+            v={v && !v.layoutPending && (!realtime || (live?.listening && !live.stale && !live.warning)) ? v : null}
+            market={readyMarket} reserve={prefsState.reserve} realtime={realtime} activity={activity}
+            history={()=>show('library')} review={file=>void open(file)} />
+        ) : !busy && page === 15 ? (
           <Toolbox navigate={navigate} route={()=>{rememberTool(19);show('patrol');}}/>
         ) : !busy && page >= 16 ? (
           <Workshop key={edition} {...atlas} version={edition} page={page} navigate={navigate}
