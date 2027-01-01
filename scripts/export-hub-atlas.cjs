@@ -53,7 +53,7 @@ for (const version of ['V3_1','V3_1_1']) {
     const damage={phys:'物理',arts:'法术',heal:'治疗',none:'辅助'}[u.dmgType];
     add('干员',u.charId,u.name,icons('operator-avatars',u.charId),u.bonds.map(id=>bonds[id].name).join(' · '),{
       tier:u.tier,number:u.identifier,elite:gold?.identifier,price:u.price,merge:u.upgradeNum,job:u.subProfessionName,
-      damage,bonds:u.bonds,aliases:[u.appellation],normal,advanced:gold&&form(gold)
+      slots:[u.equipSlotNum??2,gold?.equipSlotNum??2],damage,bonds:u.bonds,aliases:[u.appellation],normal,advanced:gold&&form(gold)
     });
   }
   for (const u of list('items').filter(i=>!i.isGolden)) {
@@ -62,14 +62,14 @@ for (const version of ['V3_1','V3_1_1']) {
     const effect=i=>({sections:[paragraph('效果',i.desc)]});
     add('装备',u.id,u.name,icons('equipment-icons',u.name),tag+' · '+(u.shopExcluded||u.hideInShop?'特殊获取':u.price+' 金'),{
       number:u.identifier,elite:up?.identifier,tier:u.tier,merge:u.mergeable?u.upgradeNum:undefined,
-      normal:effect(u),advanced:up&&effect(up),aliases:u.name==='变形同构体'?['转置球','转职球']:[],
+      upgradeId:up?.id,normal:effect(u),advanced:up&&effect(up),aliases:u.name==='变形同构体'?['转置球','转职球']:[],
       bonds:unique([u.giveBondId,u.requiresBondId]).filter(id=>bonds[id]),
       sections:[u.requiresBondId && paragraph('携带要求',bonds[u.requiresBondId]?.name),
         u.giveBondId && paragraph('搭配变形同构体',bonds[u.giveBondId]?.name)].filter(s=>s&&s[1])
     });
   }
   for (const b of list('bonds')) add('盟约',b.bondId,b.name,icons('covenant-icons',b.bondId),
-    b.thresholds.length?b.thresholds.join(' / ')+' 人':'特殊条件',{sections:[paragraph('激活效果',b.desc)]});
+    b.thresholds.length?b.thresholds.join(' / ')+' 人':'特殊条件',{thresholds:b.thresholds,core:b.isCore,hand:b.countMode==='BOARD_AND_DECK',sections:[paragraph('激活效果',b.desc)]});
   for (const b of list('bands')) add('策略',b.bandId,b.name,icons('strategy-icons',b.bandId,'webp'),b.effectName,
     {sections:[paragraph('策略效果',b.desc)]});
   const baseEnemy=(e)=>({stats:stats(e.stats),sections:[paragraph('档案',e.desc),

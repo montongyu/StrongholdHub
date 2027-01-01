@@ -5,6 +5,7 @@ import { KeepAction } from './quick-keep';
 import { keepKey } from '../../src/hub/cycle';
 import type { Market } from '../../src/hub/market-catalog';
 import {
+  Briefcase, FlaskConical, Orbit, Grid3x3,
   Ban,
   PhoneCall,
   BookOpen,
@@ -51,6 +52,10 @@ export const pages = [
   ['AI 代打', Cpu],
   ['自动倒转', RefreshCw],
   ['卫戍百科', BookOpen],
+  ['全部工具', Briefcase],
+  ['装备实验室', FlaskConical],
+  ['转职球规划', Orbit],
+  ['阵容编辑器', Grid3x3],
 ] as const;
 type Group = Analysis['groups'][number];
 type Unit = { name: string; av: string; tier: number; keepBonds?: string[] };

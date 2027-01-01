@@ -130,6 +130,100 @@ module.exports = async (win) => {
         'unit center '+cx+','+cy);
     }
   }
+  if (process.argv.includes('--workshop-only')) {
+    const snap=async (name,w=1280,h=850,theme='light')=>{
+      await shot('hub-workshop-'+name,w,h,theme);
+      assert.deepEqual(await run(`[...document.querySelectorAll('.workshop,.wk-paper,.wk-row,.wk-head,.wk-head .wk-action,.wk-result,.tool-tile,.wk-box')]
+        .filter(e=>e.scrollWidth>e.clientWidth+1).map(e=>e.className)`),[]);
+    };
+    const tab=n=>click('.subtools [data-page="'+n+'"]');
+    const count=s=>run('document.querySelectorAll('+JSON.stringify(s)+').length');
+    const ready=s=>waitFor(()=>count(s),s);
+    const cleanup=()=>run("Object.keys(localStorage).filter(k=>/^hub[.](tools|draft|schemes)[.]/.test(k)).forEach(k=>localStorage.removeItem(k))");
+    await cleanup();
+    const shortcut=async keyCode=>{
+      wc.sendInputEvent({type:'keyDown',keyCode,modifiers:['control']});
+      wc.sendInputEvent({type:'keyUp',keyCode,modifiers:['control']});
+      await pause(100);
+    };
+    await shortcut('T');
+    await ready('.tool-home');
+    await snap('home');
+    await click('.tool-sections [aria-label="收藏DPS 计算器"]');
+    assert.equal(await count('.tool-favs .tool-link'),5);
+    await click('.tool-favs [aria-label="取消收藏DPS 计算器"]');
+    await run("(()=>{let q=document.querySelector('.wk-search input');q.value='转置球';q.dispatchEvent(new Event('input',{bubbles:true}))})()");
+    assert.equal(await count('.tool-link'),1);
+    await click('[data-launch="17"]');
+    await ready('.wk-bonds');
+    await click('.wk-head .wk-end');
+    await ready('.wk-field img');
+    await click('[aria-label="关闭消息"]');
+    await snap('morph');
+    await click('.wk-box .strong');
+    await shows('已达到目标');
+    await click('[aria-label="撤销"]');
+    await ready('.wk-recipe');
+    await shortcut('R');
+    await ready('.wk-field img');
+    assert.equal(await count('.wk-cell'),55);
+    const saved=await count('.wk-cell img');
+    await click('.wk-field .wk-cell:has(img)');
+    await click('.wk-box [aria-label="移除干员"]');
+    assert.equal(await count('.wk-cell img'),saved-1);
+    await click('[aria-label="撤销"]');
+    assert.equal(await count('.wk-cell img'),saved);
+    await snap('editor',1320,930,'dark');
+    const png=require('node:path').resolve('shots','hub-workshop-export.png');
+    let downloaded=false;
+    wc.session.once('will-download',(_,item)=>{
+      item.setSavePath(png);
+      item.once('done',(_,state)=>{downloaded=state==='completed';});
+    });
+    await run("[...document.querySelectorAll('.wk-box button')].find(b=>b.innerText.includes('导出图片')).click()");
+    await waitFor(()=>downloaded,'PNG export');
+    const bytes=fs.readFileSync(png);
+    assert.equal(bytes.subarray(1,4).toString(),'PNG');
+    assert.equal(bytes.readUInt32BE(16),1440);
+    assert.equal(bytes.readUInt32BE(20),1010);
+    assert.ok(bytes.length>50000);
+    const corner=require('electron').nativeImage.createFromBuffer(bytes).crop({x:1320,y:670,width:80,height:80}).toBitmap();
+    assert.ok(new Set(corner).size>12,'map artwork must cover the last tile');
+    await run("(()=>{let q=document.querySelector('[aria-label=方案名称]');q.value='回归';q.dispatchEvent(new Event('input',{bubbles:true}))})()");
+    const button=label=>run("[...document.querySelectorAll('.wk-box button')].find(b=>b.innerText.includes("+JSON.stringify(label)+")).click()");
+    await button('保存新方案');
+    await ready('.wk-saved');
+    await button('清空');
+    assert.equal(await count('.wk-cell img'),0);
+    await button('回归');
+    assert.equal(await count('.wk-cell img'),saved);
+    await snap('editor-small',400,800);
+    await click('.wk-evaluate');
+    await ready('.wk-compare');
+    await button('导入闲置');
+    await ready('.wk-apply');
+    await click('.wk-apply');
+    await ready('.wk-cell b');
+    await click('[aria-label="撤销"]');
+    await tab(15);
+    await shortcut('Q');
+    await ready('.wk-result');
+    await snap('gear',1320,930);
+    await click('.wk-item [aria-label^="锁定"]');
+    await ready('.wk-result');
+    assert.equal(await count('.wk-item [aria-label^="解锁"]'),1);
+    await snap('gear-small',380,780,'dark');
+    await tab(15);
+    await snap('home-small',380,780);
+    await shortcut('Y');
+    await ready('.wk-field img');
+    await snap('morph-small',380,780,'dark');
+    await cleanup();
+    onlyMain();
+    assert.deepEqual(errors,[]);
+    console.log('PASS tool search, favorites, conversion, copy, edit, undo, equipment and responsive layout');
+    return;
+  }
   if (process.argv.includes('--atlas-only')) {
     const snap=async (name,w=1280,h=850,theme='light')=>{
       await shot('hub-atlas-'+name,w,h,theme);
@@ -471,6 +565,7 @@ module.exports = async (win) => {
     const ready = () => waitFor(()=>run('!!document.querySelector(".lab-totals")'),'DPS result');
     const dps = () => run('document.querySelector(".dps-num").innerText');
     await click('.page-nav [data-group="8"]');
+    await click('[data-launch="8"]');
     await ready();
     const first = await dps();
     await snap('dps');
@@ -1303,7 +1398,8 @@ module.exports = async (win) => {
     const id = i-1;
     const group = [[0,1,2],[3,4,5,6,7],[9,11],[13],[12],[8,10]].find(g=>g.includes(id));
     await click('.page-nav [data-group="'+group[0]+'"]');
-    if(id!==group[0]) await click('.subtools [data-page="'+id+'"]');
+    if(group[0]===8) await click('[data-launch="'+id+'"]');
+    else if(id!==group[0]) await click('.subtools [data-page="'+id+'"]');
     await pause(100);
     onlyMain();
   };

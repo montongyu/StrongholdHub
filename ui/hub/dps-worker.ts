@@ -1,3 +1,5 @@
+import { equipCoverage } from '../../vendor/stronghold-dps/engine/effects/equips';
+import type { EquipData } from '../../vendor/stronghold-dps/engine/types';
 import { calculate } from '../../vendor/stronghold-dps/engine/calc';
 import type { CalcInput, OperatorData, SkillData } from '../../vendor/stronghold-dps/engine/types';
 import operators from '../../vendor/stronghold-dps/data/generated/operators.json';
@@ -28,24 +30,60 @@ const catalog = {
     hp: b.hpByMode as Record<string, number>,
     mechanics: b.mechanics.filter((m) => Object.keys(m.effect ?? {}).length > 0),
   })),
-  items: items.map((i) => ({ id: i.chessId, name: i.name + (i.tier === 'b' ? ' · 强化' : '') })),
+  items: items.map((i) => ({
+    id: i.chessId,
+    coverage: equipCoverage(i as unknown as EquipData),
+    name: i.name + (i.tier === 'b' ? ' · 强化' : ''),
+  })),
   bonds: bonds.map((b) => ({ id: b.bondId, name: b.name, count: b.activeCount, high: b.powerCount })),
 };
 export type Catalog = typeof catalog;
 postMessage({ catalog });
-self.onmessage = ({ data }: { data: { input: CalcInput; seq: number } }) => {
+self.onmessage = ({ data }: { data: { input: CalcInput; seq: number; builds?: string[][] } }) => {
   const { input, seq } = data;
   try {
+    if (data.builds) {
+      const rows = data.builds.flatMap((equips) => {
+        try {
+          const result = calculate({ ...input, equips });
+          const dps = result.totalDamage.value / result.totalDamage.durationSec;
+          const { atk, attackSpeed } = result.normal.stats;
+          const notes = [...result.notes, ...(result.assumptions ?? []), ...result.caveats];
+          return Number.isFinite(dps)
+            ? [
+                {
+                  equips,
+                  dps,
+                  atk,
+                  attackSpeed,
+                  cycle: result.cycle,
+                  skill: result.skill?.dps,
+                  approx: result.accuracy === 'approx',
+                  notes,
+                },
+              ]
+            : [];
+        } catch {
+          return [];
+        }
+      });
+      postMessage({ seq, rows });
+      return;
+    }
     const result = calculate(input);
     if (!Number.isFinite(result.totalDamage.value)) throw Error();
-    const op = catalog.operators.find(o => o.id === input.charId);
-    const ranking = (op?.skills ?? []).flatMap(skill => {
-      try {
-        const calc = skill.id === input.skillId ? result : calculate({...input, skillId:skill.id});
-        const dps = calc.totalDamage.value / calc.totalDamage.durationSec;
-        return Number.isFinite(dps) ? [{...skill,dps,approx:calc.accuracy==='approx'}] : [];
-      } catch { return []; }
-    }).sort((a,b)=>b.dps-a.dps);
+    const op = catalog.operators.find((o) => o.id === input.charId);
+    const ranking = (op?.skills ?? [])
+      .flatMap((skill) => {
+        try {
+          const calc = skill.id === input.skillId ? result : calculate({ ...input, skillId: skill.id });
+          const dps = calc.totalDamage.value / calc.totalDamage.durationSec;
+          return Number.isFinite(dps) ? [{ ...skill, dps, approx: calc.accuracy === 'approx' }] : [];
+        } catch {
+          return [];
+        }
+      })
+      .sort((a, b) => b.dps - a.dps);
     postMessage({ seq, result, ranking });
   } catch {
     postMessage({ seq, error: '该配置无法计算，请更换技能或装备' });

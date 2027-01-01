@@ -14,6 +14,7 @@ export type RecordItem=Info & {
   type:Category; id:string; name:string; icon?:string; tag:string; aliases?:string[];
   number?:number; elite?:number; tier?:number; merge?:number; price?:number; job?:string; damage?:string;
   bonds?:string[]; normal?:Info; advanced?:Info; links?:Record<string,string[]>;
+  slots?:number[];upgradeId?:string;thresholds?:number[];core?:boolean;hand?:boolean;
   pairs?:[string,string][]; tiles?:number[][]; hp?:Record<string,number>;
 };
 export type Request={id:string;gold?:boolean};

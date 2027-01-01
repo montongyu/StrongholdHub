@@ -18,7 +18,7 @@ type Reply = {
 const format = (value: number) =>
   Number.isFinite(value) ? value.toLocaleString('zh-CN', { maximumFractionDigits: 1 }) : '—';
 const portrait = (id: string) => '../../../assets/operator-avatars/' + encodeURIComponent(id) + '.png';
-const defaults = (op: Operator): CalcInput => ({
+export const defaults = (op: Operator): CalcInput => ({
   charId: op.id,
   tier: 'a',
   skillId: op.skills[op.defaultSkill].id,

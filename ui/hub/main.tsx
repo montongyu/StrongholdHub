@@ -87,6 +87,8 @@ import './planning.css';
 import './tools.css';
 import './settings.css';
 import './overview.css';
+import { Toolbox, rememberTool } from './toolbox';
+import { Workshop } from './workshop';
 import { AtlasPage, AtlasDrawer } from './atlas-view';
 import { useAtlas, usePortraitDetails, type Request as AtlasRequest } from './atlas';
 import { Patrol, BoardPath, type Pin } from './patrol-view';
@@ -97,7 +99,7 @@ const groups = [
   { title: '商店规划', icon: Store, ids: [9, 11] },
   { title: '自动倒转', icon: RefreshCw, ids: [13] },
   { title: 'AI 代打', icon: pages[12][1], ids: [12] },
-  { title: '工具箱', icon: Briefcase, ids: [8, 10, 14] },
+  { title: '工具箱', icon: Briefcase, ids: [8, 10, 14, 15, 16, 17, 18] },
 ];
 
 import type { Live, Probe } from '../../src/hub/live';
@@ -131,7 +133,7 @@ const api = window.hub;
 const asset = (dir: string, name: string, ext = 'png') =>
   '../../../assets/' + dir + '/' + encodeURIComponent(name) + '.' + ext;
 const defaults = { mode: '综合', target: '', reserve: 0 };
-const toolKey = (i: number) => ['1', '2', '3', '4', '5', '6', '7', '8', '9', 'E', 'J', 'D', 'I', 'U', 'L'][i];
+const toolKey = (i: number) => ['1', '2', '3', '4', '5', '6', '7', '8', '9', 'E', 'J', 'D', 'I', 'U', 'L', 'T', 'Q', 'Y', 'R'][i];
 const aliases = [
   '棋盘 站位 换人',
   '禁用 禁选 缺卡',
@@ -148,6 +150,7 @@ const aliases = [
   '强化学习 模型 自动 单局 接管',
   '自动 刷新 买卖 商店',
   '百科 图鉴 干员 装备 道具 机变 地图 首领 策略 查询',
+  '工具箱 收藏 最近', '装备 对比 配装', '转置球 变形同构体 盟约', '棋盘 站位 阵容 分享',
 ];
 function prefs() {
   try {
@@ -418,7 +421,7 @@ function App() {
   const [entry,showDetail] = useState<AtlasRequest>();
   const [routeStart,startRoute] = useState<{boss?:string;map?:string}>();
   const edition=v?.gameVersion==='V3_1'?'V3_1':'V3_1_1';
-  const atlas=useAtlas(edition,page===14||!!entry);
+  const atlas=useAtlas(edition,page===14||page>=16||!!entry);
   const pool=v?.confirmedPool&&source?.market?.version===edition&&source.market.modeId===v.modeId
     &&(!realtime||live?.listening&&!live.stale&&!live.warning)?source.market:null;
   usePortraitDetails((id,gold)=>{play(false);showDetail({id,gold});});
@@ -570,6 +573,7 @@ function App() {
       chooseTarget(target != null ? { id: target } : undefined);
     }
     compare();
+    if(i!==page) rememberTool(i);
     setPage(i);
     dismiss();
   };
@@ -832,7 +836,8 @@ function App() {
         cmd.current('escape');
       }
       if (e.defaultPrevented || e.altKey || e.metaKey || e.repeat) return;
-      const extra = ['KeyE', 'KeyJ', 'KeyD', 'KeyI', 'KeyU', 'KeyL'].indexOf(e.code);
+      if(e.ctrlKey && e.code==='KeyY' && e.target instanceof Element && e.target.closest('input,textarea,[contenteditable]'))return;
+      const extra = ['KeyE', 'KeyJ', 'KeyD', 'KeyI', 'KeyU', 'KeyL', 'KeyT', 'KeyQ', 'KeyY', 'KeyR'].indexOf(e.code);
       if (e.ctrlKey && !e.shiftKey && extra >= 0) {
         e.preventDefault();
         cmd.current('tool:' + (extra + 9));
@@ -1093,7 +1098,7 @@ function App() {
                   aria-label={g.ids[0] === occupied ? g.title + '，' + activityLabel : undefined}
                   class={g === group ? 'active' : undefined}
                   aria-current={g === group ? 'page' : undefined}
-                  onClick={() => navigate(g.ids[0])}>
+                  onClick={() => navigate(g.ids[0]===8?15:g.ids[0])}>
                   <g.icon />{g.title}
                 </button>
               ))}
@@ -1148,9 +1153,9 @@ function App() {
         </button>
       )}
       <main ref={main} inert={narrow && !hidden} data-scroll-pane>
-        {group.ids.length > 1 && (
+        {group.ids.length > 1 && page !== 15 && (
           <nav ref={subRail} onKeyDown={browseRow} class="subtools" aria-label={group.title}>
-            {group.ids.map((id) => <button data-page={id} key={id} aria-pressed={id === page}
+            {(group.ids[0]===8 ? [15,18,16,17,8,14,10] : group.ids).map((id) => <button data-page={id} key={id} aria-pressed={id === page}
               title={'Ctrl+'+toolKey(id)} onClick={() => navigate(id)}>{pages[id][0]}</button>)}
             {page === 0 && !!banned?.length && (
               <div class="ban-glance" role="group" aria-label="本局禁用" onKeyDown={browseRow}>
@@ -1186,7 +1191,13 @@ function App() {
             </button>
           </div>
         )}
-        {!busy && page === 14 ? (
+        {!busy && page === 15 ? (
+          <Toolbox navigate={navigate} route={()=>{rememberTool(19);show('patrol');}}/>
+        ) : !busy && page >= 16 ? (
+          <Workshop key={edition} {...atlas} version={edition} page={page} navigate={navigate}
+            v={v && !v.layoutPending && (!realtime || (live?.listening && !live.stale && !live.warning)) ? v : null}
+            cycle={source?.cycle} open={id=>showDetail({id})}/>
+        ) : !busy && page === 14 ? (
           <AtlasPage {...atlas} version={edition} pool={pool} open={id=>showDetail({id})}/>
         ) : !busy && page === 12 ? (
           <AiPage />
