@@ -182,6 +182,7 @@ function ShortcutPage({ toolKey }: { toolKey: Props['toolKey'] }) {
       items: [
         ['停止自动操作', 'F9'],
         ['快捷查找', 'Ctrl K'],
+        ['头像详情', 'Shift F10'],
         ['切换导航', 'Ctrl B'],
         ['设置', 'Ctrl ,'],
         ['放大', 'Ctrl +'],

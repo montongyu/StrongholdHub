@@ -1,4 +1,4 @@
-import { useState } from 'preact/hooks';
+import { useState, useEffect } from 'preact/hooks';
 import { editBook, presetKey, readBook, type Action } from '../../src/hub/presets';
 
 function load(version: string) {
@@ -18,6 +18,11 @@ export function currentPreset(version: string) {
 // Scope each mounted editor to one version. Refuse stale writes across app windows.
 export function useBook(version: string, onConflict?: () => void) {
   const [book, update] = useState(() => load(version));
+  useEffect(()=>{
+    const changed=()=>update(load(version));
+    window.addEventListener('hub-keep:'+version,changed);
+    return ()=>window.removeEventListener('hub-keep:'+version,changed);
+  },[version]);
   const active = book?.entries[book.active];
   function apply(action: Action) {
     if (!book) return '保留名单无法读取，原数据已保留。';
@@ -37,6 +42,7 @@ export function useBook(version: string, onConflict?: () => void) {
       }
       localStorage.setItem(presetKey(version), JSON.stringify(next));
       update(next);
+      window.dispatchEvent(new Event('hub-keep:'+version));
       return next;
     } catch {
       return '无法保存保留名单，本次修改未生效。';

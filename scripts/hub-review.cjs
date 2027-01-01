@@ -130,6 +130,99 @@ module.exports = async (win) => {
         'unit center '+cx+','+cy);
     }
   }
+  if (process.argv.includes('--atlas-only')) {
+    const snap=async (name,w=1280,h=850,theme='light')=>{
+      await shot('hub-atlas-'+name,w,h,theme);
+      assert.deepEqual(await run(`[...document.querySelectorAll('.atlas-page,.atlas-grid,.atlas-bar,.atlas-scroll,.atlas-drawer footer,.atlas-hero,.atlas-attributes')]
+        .filter(e=>e.scrollWidth>e.clientWidth+1).map(e=>e.className)`),[]);
+    };
+    const detail=async()=>waitFor(()=>run("!!document.querySelector('.atlas-drawer[open] .atlas-hero h2')"),'entry opens');
+    const close=()=>click('.atlas-drawer [aria-label="关闭详情"]');
+    const query=q=>run(`(()=>{const i=document.querySelector('.atlas-head input');i.value=${JSON.stringify(q)};i.dispatchEvent(new Event('input',{bubbles:true}))})()`);
+    const expected=await run("document.querySelector('.piece').dataset.name");
+    const pressed=await run("document.querySelector('.piece').getAttribute('aria-pressed')");
+    await run("document.querySelector('.piece img').dispatchEvent(new MouseEvent('contextmenu',{bubbles:true,cancelable:true}))");
+    await detail();
+    assert.equal(await run("document.querySelector('.atlas-hero h2').innerText"),expected);
+    assert.ok(await run("!!document.querySelector('.atlas-stock')"));
+    await snap('detail');
+    const keep=()=>run("document.querySelector('.atlas-drawer .quick-save').getAttribute('aria-pressed')");
+    await click('.atlas-suggestions button');
+    assert.equal(await run("document.querySelector('.atlas-drawer header strong').innerText"),'装备详情');
+    await click('.atlas-drawer [aria-label="返回上一条"]');
+    const original=await keep();
+    await click('.atlas-drawer .quick-save');
+    assert.notEqual(await keep(),original);
+    await click('.atlas-drawer .quick-save');
+    assert.equal(await keep(),original);
+    await close();
+    assert.equal(await run("document.querySelector('.piece').getAttribute('aria-pressed')"),pressed);
+    await run("document.querySelector('.piece').dispatchEvent(new KeyboardEvent('keydown',{key:'F10',shiftKey:true,bubbles:true}))");
+    await detail();
+    await close();
+    const openAtlas=()=>run("window.dispatchEvent(new KeyboardEvent('keydown',{ctrlKey:true,code:'KeyL'}))");
+    await openAtlas();
+    await waitFor(()=>run("document.querySelectorAll('.atlas-card').length===142"),'versioned atlas loaded');
+    await snap('desktop');
+    await click('.atlas-tiers [aria-label="6 阶"]');
+    await run(`(()=>{const input=document.querySelector('.atlas-bar select');input.value='法术';input.dispatchEvent(new Event('change',{bubbles:true}))})()`);
+    assert.ok(await run("!!document.querySelector('.atlas-card[data-id=char_4133_logos]')"));
+    assert.ok(await run(`document.querySelectorAll('.atlas-card').length>0 && [...document.querySelectorAll('.atlas-card')].every(b=>b.querySelector('[data-tier="6"]'))`));
+    await run(`(()=>{const input=document.querySelector('.atlas-bar select');input.value='';input.dispatchEvent(new Event('change',{bubbles:true}))})()`);
+    await click('.atlas-tiers [aria-label="全部阶数"]');
+    await query('转置球');
+    await click('.atlas-card[data-id="char_249_mlyss"]');
+    await click('.atlas-switch button:last-child');
+    assert.ok(await run("document.querySelector('.atlas-switch button:last-child').getAttribute('aria-pressed')==='true'"));
+    await click('.atlas-links [data-id="chess_item_6_03_e_a"]');
+    assert.equal(await run("document.querySelector('.atlas-hero h2').innerText"),'变形同构体');
+    assert.equal(await run("document.querySelectorAll('.atlas-pairs>div').length"),24);
+    await snap('item',1080,780,'dark');
+    await click('.atlas-pairs [data-id=victoriaShip]');
+    assert.equal(await run("document.querySelector('.atlas-hero h2').innerText"),'维多利亚');
+    await click('.atlas-drawer [aria-label="返回上一条"]');
+    await click('.atlas-drawer [aria-label="返回上一条"]');
+    assert.equal(await run("document.querySelector('.atlas-hero h2').innerText"),'缪尔赛思');
+    await close();
+    assert.equal(await run("document.querySelector('.atlas-head input').value"),'转置球');
+    for(let i=2;i<=8;i++){
+      await click('.atlas-nav button:nth-child('+i+')');
+      if(i===2)await query('转置球');
+      await click('.atlas-card');
+      await detail();
+      if(i===7)assert.ok(await run("document.querySelectorAll('.atlas-map i').length>0"));
+      await close();
+    }
+    await click('.atlas-nav button:nth-child(1)');
+    await run("document.documentElement.style.fontSize='20px'");
+    await snap('phone',360,740,'dark');
+    await query('逻各斯');
+    await click('.atlas-card');
+    await snap('large',360,740,'dark');
+    await close();
+    await run("document.documentElement.style.fontSize=''");
+    await query('');
+    await click('.atlas-limit');
+    await click('.atlas-card');
+    const name=await run("document.querySelector('.atlas-hero h2').innerText");
+    await click('.atlas-drawer footer button.primary');
+    await waitFor(()=>run("!!document.querySelector('.market')"),'market navigation');
+    assert.ok(await run("document.querySelector('.target-op b').innerText.includes("+JSON.stringify(name)+")"));
+    await openAtlas();
+    await query('逻各斯');
+    await click('.atlas-card[data-id=char_4133_logos]');
+    await click('.atlas-drawer footer button:not(.primary,.quick-save)');
+    await waitFor(()=>run("!!document.querySelector('.lab-totals') && document.querySelector('.dps').innerText.includes('逻各斯')"),'DPS navigation');
+    await openAtlas();
+    await click('.atlas-nav button:nth-child(5)');
+    await click('.atlas-card[data-id="boss_2"]');
+    await click('.atlas-drawer footer button.primary');
+    await waitFor(()=>run("document.querySelector('[aria-label=路线首领]')?.value==='boss_2'"),'patrol opens with selected Boss');
+    assert.deepEqual(errors,[]);
+    onlyMain();
+    console.log('PASS encyclopedia, context and keyboard, forms, sources, filters, market and Boss route');
+    return;
+  }
   if (process.argv.includes('--patrol-only')) {
     const snap = async (name,width=1280,height=850,theme='light') => {
       await shot('hub-patrol-'+name,width,height,theme);

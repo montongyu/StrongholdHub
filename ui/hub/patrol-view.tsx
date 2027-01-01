@@ -116,17 +116,17 @@ function Chart({ map,tracks,side,wide,board,rows,selected,plan,pick,current }:{
   </>;
 }
 
-export function Patrol({ v,locks,close,onPin }:{v?:Position|null;locks:number[];close:()=>void;onPin:(p:Pin)=>void}) {
+export function Patrol({ v,locks,close,onPin,initial }:{initial?:{boss?:string;map?:string};v?:Position|null;locks:number[];close:()=>void;onPin:(p:Pin)=>void}) {
   const auto=v?detect(v):undefined;
   const known=versions[v?.gameVersion??''];
   const edition=known??versions.V3_1_1;
   const mode=v?.modeId??'';
-  const [demo,setDemo]=useState(false);
+  const [demo,setDemo]=useState(!!initial?.boss && !edition.modes[mode]?.[initial.boss]);
   const [hideRoster,hide]=useState(false);
   const single=mode.startsWith('mode_single_') || auto?.solo;
   const dual=demo || !single;
   const choices=rounds(edition,demo || !edition.modes[mode]?'mode_multi_abyss':mode);
-  const [chosen,choose]=useState(''),[manualMap,switchMap]=useState('');
+  const [chosen,choose]=useState(initial?.boss??''),[manualMap,switchMap]=useState(initial?.map??'');
   const [manualSide,setSide]=useState<Side>(),[full,setFull]=useState(false);
   const [uid,select]=useState<number>(),[preview,tryPlan]=useState(false),[angle,turn]=useState<number>();
   const map=manualMap||auto?.map||'';

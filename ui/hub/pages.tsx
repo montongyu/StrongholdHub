@@ -7,6 +7,7 @@ import type { Market } from '../../src/hub/market-catalog';
 import {
   Ban,
   PhoneCall,
+  BookOpen,
   Route,
   Layers3,
   Scan,
@@ -49,6 +50,7 @@ export const pages = [
   ['倒转预览', Repeat2],
   ['AI 代打', Cpu],
   ['自动倒转', RefreshCw],
+  ['卫戍百科', BookOpen],
 ] as const;
 type Group = Analysis['groups'][number];
 type Unit = { name: string; av: string; tier: number; keepBonds?: string[] };

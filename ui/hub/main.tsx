@@ -87,6 +87,8 @@ import './planning.css';
 import './tools.css';
 import './settings.css';
 import './overview.css';
+import { AtlasPage, AtlasDrawer } from './atlas-view';
+import { useAtlas, usePortraitDetails, type Request as AtlasRequest } from './atlas';
 import { Patrol, BoardPath, type Pin } from './patrol-view';
 
 const groups = [
@@ -95,7 +97,7 @@ const groups = [
   { title: '商店规划', icon: Store, ids: [9, 11] },
   { title: '自动倒转', icon: RefreshCw, ids: [13] },
   { title: 'AI 代打', icon: pages[12][1], ids: [12] },
-  { title: '工具箱', icon: Briefcase, ids: [8, 10] },
+  { title: '工具箱', icon: Briefcase, ids: [8, 10, 14] },
 ];
 
 import type { Live, Probe } from '../../src/hub/live';
@@ -129,7 +131,7 @@ const api = window.hub;
 const asset = (dir: string, name: string, ext = 'png') =>
   '../../../assets/' + dir + '/' + encodeURIComponent(name) + '.' + ext;
 const defaults = { mode: '综合', target: '', reserve: 0 };
-const toolKey = (i: number) => ['1', '2', '3', '4', '5', '6', '7', '8', '9', 'E', 'J', 'D', 'I', 'U'][i];
+const toolKey = (i: number) => ['1', '2', '3', '4', '5', '6', '7', '8', '9', 'E', 'J', 'D', 'I', 'U', 'L'][i];
 const aliases = [
   '棋盘 站位 换人',
   '禁用 禁选 缺卡',
@@ -145,6 +147,7 @@ const aliases = [
   '刷新 循环',
   '强化学习 模型 自动 单局 接管',
   '自动 刷新 买卖 商店',
+  '百科 图鉴 干员 装备 道具 机变 地图 首领 策略 查询',
 ];
 function prefs() {
   try {
@@ -166,7 +169,7 @@ function Avatar({ u }: { u: Unit }) {
   const url = asset(gear ? 'equipment-icons' : 'operator-avatars', gear ? u.n : u.av || '');
   const [broken, fail] = useState('');
   return (
-    <span class={'face' + (gear ? ' gear' : '')}>
+    <span class={'face' + (gear ? ' gear' : '')} data-elite={'star' in u && !!u.star}>
       {broken === url || (!u.av && !gear) ? (
         u.n.slice(0, 1)
       ) : (
@@ -412,6 +415,14 @@ function App() {
   const [shelfKey, chooseShelf] = useState<string>();
   const [savedFirst, filterShelf] = useState(false);
   const [page, setPage] = useState(0);
+  const [entry,showDetail] = useState<AtlasRequest>();
+  const [routeStart,startRoute] = useState<{boss?:string;map?:string}>();
+  const edition=v?.gameVersion==='V3_1'?'V3_1':'V3_1_1';
+  const atlas=useAtlas(edition,page===14||!!entry);
+  const pool=v?.confirmedPool&&source?.market?.version===edition&&source.market.modeId===v.modeId
+    &&(!realtime||live?.listening&&!live.stale&&!live.warning)?source.market:null;
+  usePortraitDetails((id,gold)=>{play(false);showDetail({id,gold});});
+  useEffect(()=>{if(panel!=='patrol') startRoute(undefined);},[panel]);
   useEffect(() => {
     const stacked = matchMedia('(width < 865px)');
     const reset = () => { if (stacked.matches) expand(false); };
@@ -808,7 +819,7 @@ function App() {
     };
     mq.addEventListener('change', onSize);
     const esc = (e: KeyboardEvent) => {
-      if (modal.current?.open || e.isComposing || e.defaultPrevented) return;
+      if (modal.current?.open || document.querySelector('.atlas-drawer[open]') || e.isComposing || e.defaultPrevented) return;
       const findKeys: Record<string, string> = { KeyK: 'find', KeyM: 'notes', KeyH: 'shelf', KeyG: 'events' };
       if (e.ctrlKey && !e.shiftKey && !e.altKey && findKeys[e.code] && !e.repeat) {
         e.preventDefault();
@@ -821,7 +832,7 @@ function App() {
         cmd.current('escape');
       }
       if (e.defaultPrevented || e.altKey || e.metaKey || e.repeat) return;
-      const extra = ['KeyE', 'KeyJ', 'KeyD', 'KeyI', 'KeyU'].indexOf(e.code);
+      const extra = ['KeyE', 'KeyJ', 'KeyD', 'KeyI', 'KeyU', 'KeyL'].indexOf(e.code);
       if (e.ctrlKey && !e.shiftKey && extra >= 0) {
         e.preventDefault();
         cmd.current('tool:' + (extra + 9));
@@ -1175,7 +1186,9 @@ function App() {
             </button>
           </div>
         )}
-        {!busy && page === 12 ? (
+        {!busy && page === 14 ? (
+          <AtlasPage {...atlas} version={edition} pool={pool} open={id=>showDetail({id})}/>
+        ) : !busy && page === 12 ? (
           <AiPage />
         ) : !busy && page === 13 ? (
           <AutoCyclePage reserve={prefsState.reserve} preview={() => navigate(11)} />
@@ -1699,7 +1712,7 @@ function App() {
         onCancel={() => show('')}
       >
         {panel === 'patrol' ? (
-          <Patrol key={routeContext} v={v} locks={locks} close={()=>show('')}
+          <Patrol key={routeContext+JSON.stringify(routeStart)} initial={routeStart} v={v} locks={locks} close={()=>show('')}
             onPin={route=>{pin(route);show('');}} />
         ) : panel === 'events' && rec && !realtime ? (
           <Events steps={steps} index={index} jump={returnToBoard} close={() => show('')} />
@@ -1923,6 +1936,19 @@ function App() {
           </>
         )}
       </dialog>
+      {entry&&<AtlasDrawer key={edition+entry.id} request={entry} {...atlas} version={edition} v={v}
+        pool={pool} market={readyMarket} cycle={source?.cycle} close={()=>showDetail(undefined)}
+        visit={(dest,a)=>{
+          showDetail(undefined);
+          if(dest===-1){
+            startRoute(a.type==='地图'?{map:a.id}:{boss:a.id});
+            show('patrol');
+            return;
+          }
+          show('');
+          if(dest===8) chooseDps({av:a.id,name:a.name});
+          navigate(dest,a.number);
+        }}/>}
     </div>
   );
 }
