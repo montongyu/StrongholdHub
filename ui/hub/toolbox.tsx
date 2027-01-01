@@ -1,5 +1,8 @@
-import { useState } from 'preact/hooks';
+import { useRef, useState } from 'preact/hooks';
 import {
+  Compass,
+  BriefcaseBusiness,
+  LibraryBig,
   HeartPulse,
   Waves,
   Timer,
@@ -13,6 +16,7 @@ import {
   ChevronRight,
   X,
 } from 'lucide-preact';
+import { browseRow } from './motion';
 import { pages } from './pages';
 import './toolbox.css';
 
@@ -26,12 +30,12 @@ export const labs = [
 ];
 const lab = (id: number) => labs.find((x) => x.id === id);
 const sections = [
-  { title: '阵容与战术', ids: [18, 17, 21, 22, 19, 4, 5, 3] },
-  { title: '装备与运营', ids: [16, 8, 9, 24, 25, 11, 2, 1] },
-  { title: '资料与记录', ids: [14, 23, 20, 10, 6, 7] },
+  { title: '阵容与战术', icon: Compass, ids: [18, 17, 21, 4, 5, 22, 19] },
+  { title: '装备与运营', icon: BriefcaseBusiness, ids: [16, 8, 9, 24, 25, 11, 2, 1] },
+  { title: '资料与记录', icon: LibraryBig, ids: [14, 10, 3, 7, 6, 23, 20] },
 ];
 const tools = sections.flatMap((s) => s.ids);
-const colors = ['#3878c2', '#008472', '#b56822', '#8661bb', '#3678a4', '#bc536a'];
+const views = ['全部', '我的收藏', '最近使用'] as const;
 const title = (id: number) => (id === 19 ? 'Boss 路线' : (lab(id)?.label ?? pages[id][0]));
 const key = (suffix: string) => 'hub.tools.' + suffix;
 function read(suffix: string, fallback: number[] = []): number[] {
@@ -55,6 +59,8 @@ export function rememberTool(id: number) {
 
 export function Toolbox({ navigate, route }: { navigate: (id: number) => void; route: () => void }) {
   const [stars, setStars] = useState(() => read('favorites', [18, 16, 17, 14]));
+  const [view, switchView] = useState<(typeof views)[number]>('全部');
+  const input = useRef<HTMLInputElement>(null);
   const [query, search] = useState('');
   const [editing, edit] = useState(false);
   const [failed, warn] = useState(false);
@@ -70,23 +76,22 @@ export function Toolbox({ navigate, route }: { navigate: (id: number) => void; r
     copy.splice(stars.indexOf(to), 0, from);
     save(copy);
   };
-  const q = query.trim().toLowerCase();
+  const fold = (s: string) => s.toLowerCase().replace(/\s+/g, '');
+  const q = fold(query);
   const matches = tools.filter((i) =>
-    (
+    fold(
       title(i) +
-      (lab(i)?.keywords ?? '') +
-      (i === 17
-        ? '变形同构体转置球'
-        : i === 19
-          ? '首领走位'
-          : i === 16
-            ? '配装比较'
-            : i === 18
-              ? '站位棋盘'
-              : '')
-    )
-      .toLowerCase()
-      .includes(q),
+        (lab(i)?.keywords ?? '') +
+        (i === 17
+          ? '变形同构体转置球'
+          : i === 19
+            ? '首领走位'
+            : i === 16
+              ? '配装比较'
+              : i === 18
+                ? '站位棋盘'
+                : ''),
+    ).includes(q),
   );
   function tile(id: number, featured = false) {
     const Icon = id === 19 ? Route : (lab(id)?.icon ?? pages[id][1]);
@@ -96,9 +101,6 @@ export function Toolbox({ navigate, route }: { navigate: (id: number) => void; r
       <div
         key={id}
         class="tool-tile"
-        style={{
-          '--tool-tint': colors[(tools.indexOf(id) + Math.floor(tools.indexOf(id) / 6) * 2) % colors.length],
-        }}
         draggable={featured}
         onDragStart={(e) => e.dataTransfer?.setData('application/x-hub-tool', String(id))}
         onDragOver={(e) => {
@@ -137,6 +139,7 @@ export function Toolbox({ navigate, route }: { navigate: (id: number) => void; r
         ) : (
           <button
             class="tool-star"
+            title={saved ? '取消收藏' : '收藏'}
             aria-label={(saved ? '取消收藏' : '收藏') + title(id)}
             aria-pressed={saved}
             onClick={() => save(saved ? stars.filter((i) => i !== id) : [...stars, id])}
@@ -147,18 +150,39 @@ export function Toolbox({ navigate, route }: { navigate: (id: number) => void; r
       </div>
     );
   }
+  const filtered = q ? matches : view === '我的收藏' ? stars : view === '最近使用' ? recent : null;
+  const favorites = !q && view === '我的收藏';
   return (
     <section class="workshop change-view tool-home">
       <header class="wk-head">
         <h1>工具箱</h1>
-        <label class="wk-search">
+        <div class="tool-views" role="group" aria-label="工具视图" onKeyDown={browseRow}>
+          {views.map((name) => (
+            <button
+              key={name}
+              aria-pressed={!q && view === name}
+              onClick={() => {
+                switchView(name);
+                search('');
+                edit(false);
+              }}
+            >
+              {name}
+            </button>
+          ))}
+        </div>
+        <div class="wk-search">
           <Search />
           <input
+            ref={input}
             type="search"
             value={query}
             aria-label="搜索工具"
             placeholder="搜索工具"
-            onInput={(e) => search(e.currentTarget.value)}
+            onInput={(e) => {
+              search(e.currentTarget.value);
+              edit(false);
+            }}
             onKeyDown={(e) => {
               if (e.isComposing) return;
               if (e.key === 'Enter' && q && matches.length) go(matches[0]);
@@ -169,49 +193,60 @@ export function Toolbox({ navigate, route }: { navigate: (id: number) => void; r
             }}
           />
           {query && (
-            <button aria-label="清空搜索" onClick={() => search('')}>
+            <button
+              aria-label="清空搜索"
+              onClick={() => {
+                search('');
+                input.current?.focus();
+              }}
+            >
               <X />
             </button>
           )}
-        </label>
+        </div>
       </header>
       {failed && <p role="alert">收藏仅在本次打开时有效，无法写入本地存储。</p>}
-      {q ? (
-        <div class="tool-grid">{matches.length ? matches.map((i) => tile(i)) : <p>没有找到相关工具</p>}</div>
-      ) : (
-        <>
-          {!!stars.length && (
-            <section class="tool-favs">
-              <div class="wk-row">
-                <h2>我的收藏</h2>
-                {stars.length > 1 && (
-                  <button class="wk-action" onClick={() => edit(!editing)}>
-                    {editing ? '完成' : '排序'}
-                  </button>
-                )}
-              </div>
-              <div class="tool-grid">{stars.map((i) => tile(i, true))}</div>
-            </section>
-          )}
-          {!!recent.length && (
-            <div class="wk-row tool-recent">
-              <strong>最近使用</strong>
-              {recent.map((i) => (
-                <button key={i} onClick={() => go(i)}>
-                  {title(i)}
-                </button>
-              ))}
+      {filtered ? (
+        <section class={favorites ? 'tool-favs' : 'tool-results'}>
+          {favorites && stars.length > 1 && (
+            <div class="wk-row">
+              <button class="wk-action" aria-pressed={editing} onClick={() => edit(!editing)}>
+                {editing ? '完成' : '排序'}
+              </button>
             </div>
           )}
-          <div class="tool-sections">
-            {sections.map((s) => (
-              <section key={s.title}>
-                <h2>{s.title}</h2>
-                <div class="wk-paper">{s.ids.map((i) => tile(i))}</div>
-              </section>
-            ))}
-          </div>
-        </>
+          {filtered.length ? (
+            <div class="tool-grid">{filtered.map((id) => tile(id, favorites))}</div>
+          ) : (
+            <div class="wk-paper tool-empty" role="status">
+              <h2>{q ? '没有找到相关工具' : favorites ? '还没有收藏' : '还没有使用记录'}</h2>
+              {favorites && <p>将鼠标移到工具上，点右侧星标即可收藏。</p>}
+              <button
+                class="wk-action"
+                onClick={() => {
+                  switchView('全部');
+                  search('');
+                }}
+              >
+                查看全部工具
+              </button>
+            </div>
+          )}
+        </section>
+      ) : (
+        <div class="tool-sections">
+          {sections.map(({ title, icon: Icon, ids }) => (
+            <section class="wk-paper" key={title} aria-label={title}>
+              <h2>
+                <span>
+                  <Icon />
+                </span>
+                {title}
+              </h2>
+              <div class="tool-rows">{ids.map((id) => tile(id))}</div>
+            </section>
+          ))}
+        </div>
       )}
     </section>
   );
